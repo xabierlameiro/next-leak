@@ -237,7 +237,14 @@ describe("runBisect", () => {
 });
 
 describe("formatBisect", () => {
-  const base = { route: "/x", range: { good: "16.4.0", bad: "16.4.4" }, canary: false, candidates: [], workDir: "/out" };
+  const base = {
+    mode: "server" as const,
+    route: "/x",
+    range: { good: "16.4.0", bad: "16.4.4" },
+    canary: false,
+    candidates: [],
+    workDir: "/out",
+  };
 
   it("names the first bad version, every step and the compare link", () => {
     const text = formatBisect({
@@ -259,6 +266,26 @@ describe("formatBisect", () => {
     expect(text).toContain("first version that leaks: next 16.4.3 (last that does not: 16.4.2)");
     expect(text).toContain("changes in between: https://github.com/vercel/next.js/compare/v16.4.2...v16.4.3");
     expect(text).toContain("workspaces, runs and bisect.json: /out");
+  });
+
+  // vercel/next.js#100064, bisected live: a build peak, not a leak.
+  it("speaks of a regression on a build bisect", () => {
+    const build = { ...base, mode: "build" as const, route: "next build" };
+    expect(
+      formatBisect({ ...build, outcome: { kind: "found", lastGood: "16.3.8", firstBad: "16.4.0", steps: [] } })
+    ).toContain("first version that regresses: next 16.4.0 (last that does not: 16.3.8)");
+    expect(
+      formatBisect({
+        ...build,
+        outcome: { kind: "ends-disagree", good: { version: "16.3.8", judgement: "good" }, bad: { version: "16.4.0", judgement: "good" }, steps: [] },
+      })
+    ).toContain("the bad end (next 16.4.0) does not regress here");
+    expect(
+      formatBisect({
+        ...build,
+        outcome: { kind: "ambiguous", lastGood: "16.3.8", firstBad: "16.4.1", skipped: ["16.4.0"], steps: [] },
+      })
+    ).toContain("the regression starts after next 16.3.8");
   });
 
   it("prints a step without detail as just the version", () => {

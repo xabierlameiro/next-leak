@@ -107,6 +107,7 @@ export function buildJudge(): (result: BuildRunResult) => { judgement: Judgement
 }
 
 export type BisectReport = {
+  mode: "server" | "build";
   route: string;
   range: VersionRange;
   canary: boolean;
@@ -232,6 +233,7 @@ export async function runBisect(
 
   const outcome = await bisect(good, candidates, judge, () => options.signal?.aborted === true);
   const report: BisectReport = {
+    mode,
     route: options.route,
     range: options.range,
     canary: options.canary,
@@ -249,6 +251,10 @@ export async function runBisect(
 /** The bisect's answer, for the terminal. */
 export function formatBisect(report: BisectReport): string {
   const { outcome } = report;
+  const words =
+    report.mode === "build"
+      ? { does: "regresses", doesNot: "does not regress", noun: "regression" }
+      : { does: "leaks", doesNot: "does not leak", noun: "leak" };
   const lines = [`next-leak bisect — ${report.route}, next ${report.range.good}..${report.range.bad}`, ""];
   for (const step of outcome.steps) {
     const detail = step.detail === undefined ? "" : `  ${step.detail}`;
@@ -258,20 +264,20 @@ export function formatBisect(report: BisectReport): string {
   switch (outcome.kind) {
     case "found":
       lines.push(
-        `first version that leaks: next ${outcome.firstBad} (last that does not: ${outcome.lastGood})`
+        `first version that ${words.does}: next ${outcome.firstBad} (last that does not: ${outcome.lastGood})`
       );
       break;
     case "ambiguous":
       lines.push(
-        `the leak starts after next ${outcome.lastGood} and by next ${outcome.firstBad}; ` +
+        `the ${words.noun} starts after next ${outcome.lastGood} and by next ${outcome.firstBad}; ` +
           `${outcome.skipped.join(", ")} could not be judged in between`
       );
       break;
     case "ends-disagree":
       lines.push(
         outcome.good.judgement !== "good"
-          ? `the good end (next ${outcome.good.version}) leaks too — the change is before this range`
-          : `the bad end (next ${outcome.bad.version}) does not leak here — nothing to search for in this range`
+          ? `the good end (next ${outcome.good.version}) ${words.does} too — the change is before this range`
+          : `the bad end (next ${outcome.bad.version}) ${words.doesNot} here — nothing to search for in this range`
       );
       break;
     case "end-unjudged":
