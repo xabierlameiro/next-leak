@@ -508,7 +508,9 @@ the GitHub compare link between them, and writes `bisect.json`. It also lists
 the pull requests in that range from GitHub's compare API (Next.js squashes
 each change into one commit ending in its number), twenty in the terminal and
 all in `bisect.json`; set `GITHUB_TOKEN` if the anonymous limit of 60 requests
-an hour runs out. Between adjacent releases that list is short — 16.4.2 to
+an hour runs out, or pass `--no-github` to keep the bisect off api.github.com
+(the compare link stays). The bisect names every host it contacts before the
+first request; [SECURITY.md](SECURITY.md) lists them and what each receives. Between adjacent releases that list is short — 16.4.2 to
 16.4.3 is eight pull requests, one of them the revert that ended
 [#100064](https://github.com/vercel/next.js/issues/100064).
 

@@ -200,6 +200,7 @@ async function searchFor(
   return runBisect({
     ...shared,
     canary: options.canary,
+    listPullRequests: !options.noGithub,
     mode: options.mode,
     measurement: {
       ...measurementOptionsFrom(options),

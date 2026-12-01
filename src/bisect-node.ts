@@ -75,6 +75,7 @@ export async function runNodeBisect(
   const cacheDir = options.cacheDir ?? nodeCacheDir();
   await mkdir(workDir, { recursive: true });
 
+  progress("network: nodejs.org (release list, each release's archive and its SHASUMS256.txt)");
   const releases = await deps.releases();
   for (const end of [good, bad]) {
     if (!hasNodeRelease(releases, end, target.indexFile)) {

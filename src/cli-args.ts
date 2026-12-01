@@ -48,6 +48,8 @@ export type CliRunOptions = {
   bisectDev: boolean;
   /** `next-leak bisect`: the `<good>..<bad>` Node.js releases to search, the build held fixed. */
   nodeRange: string | null;
+  /** `next-leak bisect`: do not list pull requests from api.github.com. */
+  noGithub: boolean;
 };
 
 export type CliBuildOptions = {
@@ -228,6 +230,11 @@ const FLAGS: FlagSpec[] = [
     value: "string",
     argName: "<good>..<bad>",
     help: "bisect only: search Node.js releases instead, running the app's existing build, e.g. 22.12.0..22.20.0",
+  },
+  {
+    flag: "--no-github",
+    value: "none",
+    help: "bisect only: do not list the pull requests in the range from api.github.com",
   },
   {
     flag: "--write-config",
@@ -431,6 +438,9 @@ function applyFlag(spec: FlagSpec, value: string, options: CliRunOptions): FlagO
     case "--node-range":
       options.nodeRange = value;
       return FLAG_OK;
+    case "--no-github":
+      options.noGithub = true;
+      return FLAG_OK;
     case "--output":
       // The measured server runs with its cwd in .next/standalone and receives
       // this directory through NEXT_LEAK_DIR. Left relative, the server writes
@@ -611,6 +621,7 @@ export function parseCliArgs(argv: string[]): ParsedCli {
     bisectBuild: false,
     bisectDev: false,
     nodeRange: null,
+    noGithub: false,
   };
 
   for (let index = 0; index < rest.length; index += 1) {
@@ -640,12 +651,13 @@ export function parseCliArgs(argv: string[]): ParsedCli {
     options.nodeRange !== null ||
     options.canary ||
     options.bisectBuild ||
-    options.bisectDev
+    options.bisectDev ||
+    options.noGithub
   ) {
     return {
       kind: "error",
       message:
-        `options "--next", "--node-range", "--canary", "--build" and "--dev" apply only to "next-leak bisect" — ` +
+        `options "--next", "--node-range", "--canary", "--build", "--dev" and "--no-github" apply only to "next-leak bisect" — ` +
         `to measure next dev, run "next-leak dev <app-dir>"`,
     };
   }

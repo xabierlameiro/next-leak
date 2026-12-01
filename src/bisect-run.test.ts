@@ -161,7 +161,8 @@ describe("runBisect", () => {
       outputDir: path.join(outputDir, "runs", "next-16.4.0"),
       loadRequests: 300,
     });
-    expect(progress.slice(0, 4)).toEqual([
+    expect(progress.slice(0, 5)).toEqual([
+      "network: registry.npmjs.org (Next.js versions; the app's package manager installs each one from its registry), api.github.com (pull requests in the range found)",
       "4 version(s) after 16.4.0 up to 16.4.4; at most 4 builds and measurements",
       "next 16.4.0: measuring /blog/[slug]",
       "next 16.4.0: discovering routes",
@@ -169,6 +170,40 @@ describe("runBisect", () => {
     ]);
     const saved = JSON.parse(await readFile(path.join(outputDir, "bisect.json"), "utf8")) as { outcome: { firstBad: string } };
     expect(saved.outcome.firstBad).toBe("16.4.3");
+  });
+
+  it("names no GitHub host and asks it nothing with --no-github", async () => {
+    const outputDir = await mkdtemp(path.join(tmpdir(), "next-leak-bisect-run-"));
+    const { value } = deps({
+      "16.4.0": measured("stable"),
+      "16.4.1": measured("stable"),
+      "16.4.2": measured("stable"),
+      "16.4.3": measured("leak"),
+      "16.4.4": measured("leak"),
+    });
+    value.pullRequests = async () => {
+      throw new Error("api.github.com must not be asked");
+    };
+    const progress: string[] = [];
+    const report = await runBisect(
+      {
+        appDir: "/apps/blog",
+        bootstrapPath: "/fake/bootstrap.js",
+        range: { good: "16.4.0", bad: "16.4.4" },
+        canary: false,
+        route: "/blog/[slug]",
+        outputDir,
+        measurement: {},
+        listPullRequests: false,
+        onProgress: (line) => progress.push(line),
+      },
+      value
+    );
+    expect(progress[0]).not.toContain("api.github.com");
+    expect(progress[0]).toContain("pull requests not listed (--no-github)");
+    expect(report.compare).toBe("https://github.com/vercel/next.js/compare/v16.4.2...v16.4.3");
+    expect(report.pullRequests).toEqual({ ok: false, reason: "not requested (--no-github)" });
+    expect(formatBisect(report)).toContain("candidate pull requests not listed: not requested (--no-github)");
   });
 
   it("skips a version that does not install or cannot be measured", async () => {

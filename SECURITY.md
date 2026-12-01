@@ -1,7 +1,22 @@
 # Security Policy
 
-next-leak runs your app locally and never sends data anywhere: no telemetry,
-no network calls beyond the load it generates against 127.0.0.1.
+next-leak runs your app locally and sends nothing about it anywhere: no
+telemetry. Measuring (`next-leak <dir>`, `next-leak dev`, `next-leak build`)
+makes no network request beyond the load it generates against 127.0.0.1; a test
+follows the imports of those commands and fails if one ever reaches a module
+that leaves the machine.
+
+`next-leak bisect` is the one command that goes online, and it says so before
+its first request:
+
+| Host | When | What it sends |
+| --- | --- | --- |
+| `registry.npmjs.org` | `bisect --next` | a GET for `next`'s version list; the app's package manager then installs each version from its own registry, as `pnpm install` would |
+| `api.github.com` | `bisect --next`, unless `--no-github` | a GET for the compare view between two `vercel/next.js` tags; `GITHUB_TOKEN`, when set, goes in its `Authorization` header and nowhere else |
+| `nodejs.org` | `bisect --node-range` | GETs for the release list, each release's archive and its `SHASUMS256.txt`; an archive that does not match its checksum is not unpacked |
+
+None of these requests carries anything from your app: no routes, code,
+measurements or paths.
 
 Heap snapshots can contain values from your application's memory (tokens,
 user data present in the process at capture time). Treat `.next-leak/`
