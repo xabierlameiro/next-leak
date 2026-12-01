@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { bisect, measurementsFor, type BisectOutcome, type Judgement } from "./bisect.js";
+import { bisect, measurementsFor, type BisectOutcome, type Judge, type Judgement } from "./bisect.js";
 import {
   buildFailureReason,
   prepareWorkspace,
@@ -10,6 +10,7 @@ import {
 import { effectiveVerdict } from "./confidence.js";
 import { candidatePullRequests, type CandidateList } from "./candidate-prs.js";
 import {
+  canariesBetween,
   compareUrl,
   fetchNextVersions,
   versionsBetween,
@@ -119,7 +120,12 @@ export type BisectReport = {
   canary: boolean;
   candidates: string[];
   outcome: BisectOutcome;
-  /** The GitHub compare view, when a first bad version was found or bounded. */
+  /**
+   * The canaries between the stable answer's ends, searched when the bisect
+   * was not asked for canaries and some were published in between.
+   */
+  canaryStage?: { candidates: string[]; outcome: BisectOutcome };
+  /** The GitHub compare view of the narrowest range found or bounded. */
   compare?: string;
   /** The pull requests in that range, or why they could not be listed. */
   pullRequests?: CandidateList;
@@ -239,7 +245,22 @@ export async function runBisect(
     }
   };
 
-  const outcome = await bisect(good, candidates, judge, () => options.signal?.aborted === true);
+  // Each version is measured once: the canary stage asks for its ends again.
+  const judged = new Map<string, ReturnType<Judge>>();
+  const judgeOnce: Judge = (version) => {
+    const known = judged.get(version);
+    if (known !== undefined) {
+      return known;
+    }
+    const pending = judge(version);
+    judged.set(version, pending);
+    return pending;
+  };
+  const stopped = (): boolean => options.signal?.aborted === true;
+
+  const outcome = await bisect(good, candidates, judgeOnce, stopped);
+  const canaryStage = options.canary ? undefined : await narrowToCanaries(outcome);
+  const narrowest = bounded(canaryStage?.outcome) ?? bounded(outcome);
   const report: BisectReport = {
     mode,
     route: options.route,
@@ -247,14 +268,50 @@ export async function runBisect(
     canary: options.canary,
     candidates,
     outcome,
-    ...((outcome.kind === "found" || outcome.kind === "ambiguous") && {
-      compare: compareUrl(outcome.lastGood, outcome.firstBad),
-      pullRequests: await deps.pullRequests(outcome.lastGood, outcome.firstBad),
+    ...(canaryStage !== undefined && { canaryStage }),
+    ...(narrowest !== undefined && {
+      compare: compareUrl(narrowest.lastGood, narrowest.firstBad),
+      pullRequests: await deps.pullRequests(narrowest.lastGood, narrowest.firstBad),
     }),
     workDir,
   };
   await writeFile(path.join(workDir, "bisect.json"), `${JSON.stringify(report, null, 2)}\n`);
   return report;
+
+  /**
+   * A stable answer across a minor release spans its whole development on
+   * main (#97938: 16.2.12 to 16.3.0, 1728 commits); the canaries published in
+   * between narrow it to a day's worth (canary.107 to 16.3.0, 16 commits).
+   */
+  async function narrowToCanaries(
+    stable: BisectOutcome
+  ): Promise<{ candidates: string[]; outcome: BisectOutcome } | undefined> {
+    const range = bounded(stable);
+    if (range === undefined || stopped()) {
+      return undefined;
+    }
+    const canaries = canariesBetween(registry, range.lastGood, range.firstBad);
+    if (canaries.length === 0) {
+      return undefined;
+    }
+    progress(
+      `${canariesCount(canaries.length)} between ${range.lastGood} and ` +
+        `${range.firstBad}; narrowing the range: at most ${measurementsFor(canaries.length + 1) - 2} more builds and measurements`
+    );
+    return {
+      candidates: canaries,
+      outcome: await bisect(range.lastGood, [...canaries, range.firstBad], judgeOnce, stopped),
+    };
+  }
+}
+
+const canariesCount = (count: number): string => `${count} canar${count === 1 ? "y" : "ies"}`;
+
+/** The range an outcome found or bounded, if it got that far. */
+function bounded(outcome: BisectOutcome | undefined): { lastGood: string; firstBad: string } | undefined {
+  return outcome !== undefined && (outcome.kind === "found" || outcome.kind === "ambiguous")
+    ? { lastGood: outcome.lastGood, firstBad: outcome.firstBad }
+    : undefined;
 }
 
 /** The candidate pull requests, or why there are none to show. */
@@ -279,45 +336,58 @@ function pullRequestLines(list: CandidateList | undefined): string[] {
   return lines;
 }
 
+type Words = { does: string; doesNot: string; noun: string };
+
+/** What an outcome says, in one line. */
+function answerLine(outcome: BisectOutcome, words: Words): string {
+  switch (outcome.kind) {
+    case "found":
+      return `first version that ${words.does}: next ${outcome.firstBad} (last that does not: ${outcome.lastGood})`;
+    case "ambiguous":
+      return (
+        `the ${words.noun} starts after next ${outcome.lastGood} and by next ${outcome.firstBad}; ` +
+        `${outcome.skipped.join(", ")} could not be judged in between`
+      );
+    case "ends-disagree":
+      return outcome.good.judgement !== "good"
+        ? `the good end (next ${outcome.good.version}) ${words.does} too — the change is before this range`
+        : `the bad end (next ${outcome.bad.version}) ${words.doesNot} here — nothing to search for in this range`;
+    case "end-unjudged":
+      return `next ${outcome.end.version} could not be judged (${outcome.end.detail ?? "no detail"}) — the search needs both ends`;
+    case "interrupted":
+      return "interrupted — the versions above are what was measured";
+  }
+}
+
+function stepLine(step: BisectOutcome["steps"][number]): string {
+  const detail = step.detail === undefined ? "" : `  ${step.detail}`;
+  return `  ${step.judgement.padEnd(4)}  next ${step.version}${detail}`;
+}
+
 /** The bisect's answer, for the terminal. */
 export function formatBisect(report: BisectReport): string {
-  const { outcome } = report;
-  const words =
+  const { outcome, canaryStage } = report;
+  const words: Words =
     report.mode === "build"
       ? { does: "regresses", doesNot: "does not regress", noun: "regression" }
       : { does: "leaks", doesNot: "does not leak", noun: "leak" };
   const lines = [`next-leak bisect — ${report.route}, next ${report.range.good}..${report.range.bad}`, ""];
-  for (const step of outcome.steps) {
-    const detail = step.detail === undefined ? "" : `  ${step.detail}`;
-    lines.push(`  ${step.judgement.padEnd(4)}  next ${step.version}${detail}`);
+  lines.push(...outcome.steps.map(stepLine));
+  let answer = answerLine(outcome, words);
+  if (canaryStage !== undefined) {
+    const range = bounded(outcome);
+    const seen = new Set(outcome.steps.map((step) => step.version));
+    lines.push(
+      "",
+      `  ${canariesCount(canaryStage.candidates.length)} between ${range?.lastGood ?? "?"} and ${range?.firstBad ?? "?"}:`,
+      ...canaryStage.outcome.steps.filter((step) => !seen.has(step.version)).map(stepLine)
+    );
+    answer =
+      bounded(canaryStage.outcome) === undefined
+        ? `${answer}; narrowing it to canaries: ${answerLine(canaryStage.outcome, words)}`
+        : answerLine(canaryStage.outcome, words);
   }
-  lines.push("");
-  switch (outcome.kind) {
-    case "found":
-      lines.push(
-        `first version that ${words.does}: next ${outcome.firstBad} (last that does not: ${outcome.lastGood})`
-      );
-      break;
-    case "ambiguous":
-      lines.push(
-        `the ${words.noun} starts after next ${outcome.lastGood} and by next ${outcome.firstBad}; ` +
-          `${outcome.skipped.join(", ")} could not be judged in between`
-      );
-      break;
-    case "ends-disagree":
-      lines.push(
-        outcome.good.judgement !== "good"
-          ? `the good end (next ${outcome.good.version}) ${words.does} too — the change is before this range`
-          : `the bad end (next ${outcome.bad.version}) ${words.doesNot} here — nothing to search for in this range`
-      );
-      break;
-    case "end-unjudged":
-      lines.push(`next ${outcome.end.version} could not be judged (${outcome.end.detail ?? "no detail"}) — the search needs both ends`);
-      break;
-    case "interrupted":
-      lines.push("interrupted — the versions above are what was measured");
-      break;
-  }
+  lines.push("", answer);
   if (report.compare !== undefined) {
     lines.push(`changes in between: ${report.compare}`);
   }

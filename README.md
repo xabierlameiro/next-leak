@@ -512,7 +512,17 @@ an hour runs out. Between adjacent releases that list is short — 16.4.2 to
 16.4.3 is eight pull requests, one of them the revert that ended
 [#100064](https://github.com/vercel/next.js/issues/100064).
 
-Expect about log₂(versions) + 2 builds and measurements. The app must build
+A stable answer that crosses a minor release spans that minor's whole
+development: 16.2.x patches come from a backport branch cut at 16.2.0, so
+[#97938](https://github.com/vercel/next.js/issues/97938)'s 16.2.12 to 16.3.0 is
+1728 commits. Without `--canary`, the bisect then goes on through the canaries
+published between those two versions, without measuring them again, and
+reports the narrower range: `16.3.0-canary.107` to 16.3.0, sixteen commits, one
+of them [#96426](https://github.com/vercel/next.js/pull/96426), which dropped
+`renderSignal` from the signal the `use cache` prerender aborts on.
+
+Expect about log₂(versions) + 2 builds and measurements, plus log₂(canaries)
+when it narrows to canaries. The app must build
 with `output: "standalone"`, as for a normal run.
 
 `--build` bisects `next build` itself instead of a route: each version is

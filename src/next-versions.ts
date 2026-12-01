@@ -70,3 +70,16 @@ export async function fetchNextVersions(fetchImpl: RegistryFetch = fetch): Promi
 export function compareUrl(good: string, bad: string): string {
   return `https://github.com/vercel/next.js/compare/v${good}...v${bad}`;
 }
+
+/**
+ * The canaries published strictly between two versions, in semver order.
+ *
+ * Between a backport release and the next minor (16.2.12 and 16.3.0) they are
+ * the whole of the minor's development on main, one a day or so; between two
+ * adjacent patch releases there are none.
+ */
+export function canariesBetween(registry: RegistryDocument, lastGood: string, firstBad: string): string[] {
+  return versionsBetween(registry, { good: lastGood, bad: firstBad }, { canary: true }).filter(
+    (version) => semver.prerelease(version) !== null
+  );
+}
