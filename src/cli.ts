@@ -211,7 +211,7 @@ async function runBisectCommand(options: CliBisectOptions): Promise<void> {
   console.log(formatBisect(report));
   // An answer, even "the range holds no change", is a success; a search that
   // could not judge an end, or was stopped, is not.
-  if (report.outcome.kind === "interrupted") {
+  if (report.outcome.kind === "interrupted" || report.canaryStage?.outcome.kind === "interrupted") {
     process.exitCode = 130;
   } else if (report.outcome.kind === "end-unjudged") {
     process.exitCode = 1;
