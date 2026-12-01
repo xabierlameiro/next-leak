@@ -6,14 +6,18 @@ export type RegistryDocument = { versions: Record<string, unknown> };
 export type VersionRange = { good: string; bad: string };
 
 /** "16.4.2..16.4.3" → its two ends, or an error message. */
-export function parseRange(text: string): VersionRange | string {
+export function parseRange(
+  text: string,
+  product = "Next.js",
+  example = "16.4.2..16.4.3"
+): VersionRange | string {
   const parts = text.split("..");
   const [good, bad] = parts;
   if (parts.length !== 2 || good === undefined || bad === undefined) {
-    return `"${text}" is not a range — write it as <good>..<bad>, e.g. 16.4.2..16.4.3`;
+    return `"${text}" is not a range — write it as <good>..<bad>, e.g. ${example}`;
   }
   if (semver.valid(good) === null || semver.valid(bad) === null) {
-    return `"${text}" needs two exact Next.js versions, e.g. 16.4.2..16.4.3`;
+    return `"${text}" needs two exact ${product} versions, e.g. ${example}`;
   }
   if (!semver.lt(good, bad)) {
     return `the good end (${good}) has to come before the bad end (${bad})`;

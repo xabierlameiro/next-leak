@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { formatBisect, runBisect } from "./bisect-run.js";
+import { runNodeBisect } from "./bisect-node.js";
+import { formatBisect, runBisect, type BisectReport } from "./bisect-run.js";
 import { measurementOptionsFrom } from "./cli-run-options.js";
 import { spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -178,6 +179,35 @@ async function writeConfigSkeleton(appDir: string, dev: boolean): Promise<void> 
   console.log(writtenConfigNote(skeleton));
 }
 
+/** The search the options ask for: Next.js versions, or Node.js releases. */
+async function searchFor(
+  options: CliBisectOptions,
+  signal: AbortSignal,
+  nodeBinaries: NodeBinary[] | undefined
+): Promise<BisectReport> {
+  const shared = {
+    appDir: path.resolve(options.appDir),
+    bootstrapPath: fileURLToPath(new URL("./bootstrap.js", import.meta.url)),
+    range: options.range,
+    route: options.route,
+    ...(options.output !== null && { outputDir: options.output }),
+    signal,
+    onProgress: (message: string): void => console.error(`· ${terminalSafe(message)}`),
+  };
+  if (options.subject === "node") {
+    return runNodeBisect({ ...shared, measurement: measurementOptionsFrom(options) });
+  }
+  return runBisect({
+    ...shared,
+    canary: options.canary,
+    mode: options.mode,
+    measurement: {
+      ...measurementOptionsFrom(options),
+      ...(nodeBinaries !== undefined && { nodeBinaries }),
+    },
+  });
+}
+
 async function runBisectCommand(options: CliBisectOptions): Promise<void> {
   const aborter = installInterruptHandlers();
   let nodeBinaries: NodeBinary[] | undefined;
@@ -193,21 +223,7 @@ async function runBisectCommand(options: CliBisectOptions): Promise<void> {
       return;
     }
   }
-  const report = await runBisect({
-    appDir: path.resolve(options.appDir),
-    bootstrapPath: fileURLToPath(new URL("./bootstrap.js", import.meta.url)),
-    range: options.range,
-    canary: options.canary,
-    mode: options.mode,
-    route: options.route,
-    ...(options.output !== null && { outputDir: options.output }),
-    measurement: {
-      ...measurementOptionsFrom(options),
-      ...(nodeBinaries !== undefined && { nodeBinaries }),
-    },
-    signal: aborter.signal,
-    onProgress: (message) => console.error(`· ${terminalSafe(message)}`),
-  });
+  const report = await searchFor(options, aborter.signal, nodeBinaries);
   console.log(formatBisect(report));
   // An answer, even "the range holds no change", is a success; a search that
   // could not judge an end, or was stopped, is not.

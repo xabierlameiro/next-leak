@@ -117,6 +117,8 @@ export function buildJudge(): (result: BuildRunResult) => { judgement: Judgement
 }
 
 export type BisectReport = {
+  /** What changes between versions: Next.js (default) or the Node.js the app runs on. */
+  subject?: "next" | "node";
   mode: BisectMode;
   route: string;
   range: VersionRange;
@@ -341,43 +343,46 @@ function pullRequestLines(list: CandidateList | undefined): string[] {
   return lines;
 }
 
-type Words = { does: string; doesNot: string; noun: string };
+type Words = { does: string; doesNot: string; noun: string; product: string };
 
 /** What an outcome says, in one line. */
 function answerLine(outcome: BisectOutcome, words: Words): string {
   switch (outcome.kind) {
     case "found":
-      return `first version that ${words.does}: next ${outcome.firstBad} (last that does not: ${outcome.lastGood})`;
+      return `first version that ${words.does}: ${words.product} ${outcome.firstBad} (last that does not: ${outcome.lastGood})`;
     case "ambiguous":
       return (
-        `the ${words.noun} starts after next ${outcome.lastGood} and by next ${outcome.firstBad}; ` +
+        `the ${words.noun} starts after ${words.product} ${outcome.lastGood} and by ${words.product} ${outcome.firstBad}; ` +
         `${outcome.skipped.join(", ")} could not be judged in between`
       );
     case "ends-disagree":
       return outcome.good.judgement !== "good"
-        ? `the good end (next ${outcome.good.version}) ${words.does} too — the change is before this range`
-        : `the bad end (next ${outcome.bad.version}) ${words.doesNot} here — nothing to search for in this range`;
+        ? `the good end (${words.product} ${outcome.good.version}) ${words.does} too — the change is before this range`
+        : `the bad end (${words.product} ${outcome.bad.version}) ${words.doesNot} here — nothing to search for in this range`;
     case "end-unjudged":
-      return `next ${outcome.end.version} could not be judged (${outcome.end.detail ?? "no detail"}) — the search needs both ends`;
+      return `${words.product} ${outcome.end.version} could not be judged (${outcome.end.detail ?? "no detail"}) — the search needs both ends`;
     case "interrupted":
       return "interrupted — the versions above are what was measured";
   }
 }
 
-function stepLine(step: BisectOutcome["steps"][number]): string {
-  const detail = step.detail === undefined ? "" : `  ${step.detail}`;
-  return `  ${step.judgement.padEnd(4)}  next ${step.version}${detail}`;
+function stepLine(product: string): (step: BisectOutcome["steps"][number]) => string {
+  return (step) => {
+    const detail = step.detail === undefined ? "" : `  ${step.detail}`;
+    return `  ${step.judgement.padEnd(4)}  ${product} ${step.version}${detail}`;
+  };
 }
 
 /** The bisect's answer, for the terminal. */
 export function formatBisect(report: BisectReport): string {
   const { outcome, canaryStage } = report;
+  const product = report.subject ?? "next";
   const words: Words =
     report.mode === "build"
-      ? { does: "regresses", doesNot: "does not regress", noun: "regression" }
-      : { does: "leaks", doesNot: "does not leak", noun: "leak" };
-  const lines = [`next-leak bisect — ${report.route}, next ${report.range.good}..${report.range.bad}`, ""];
-  lines.push(...outcome.steps.map(stepLine));
+      ? { does: "regresses", doesNot: "does not regress", noun: "regression", product }
+      : { does: "leaks", doesNot: "does not leak", noun: "leak", product };
+  const lines = [`next-leak bisect — ${report.route}, ${product} ${report.range.good}..${report.range.bad}`, ""];
+  lines.push(...outcome.steps.map(stepLine(product)));
   let answer = answerLine(outcome, words);
   if (canaryStage !== undefined) {
     const range = bounded(outcome);
@@ -385,7 +390,7 @@ export function formatBisect(report: BisectReport): string {
     lines.push(
       "",
       `  ${canariesCount(canaryStage.candidates.length)} between ${range?.lastGood ?? "?"} and ${range?.firstBad ?? "?"}:`,
-      ...canaryStage.outcome.steps.filter((step) => !seen.has(step.version)).map(stepLine)
+      ...canaryStage.outcome.steps.filter((step) => !seen.has(step.version)).map(stepLine(product))
     );
     answer =
       bounded(canaryStage.outcome) === undefined

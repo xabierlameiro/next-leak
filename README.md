@@ -545,6 +545,17 @@ forks to render.
 npx next-leak bisect . --next 16.4.0..16.4.6 --dev --routes /api/items
 ```
 
+`--node-range` holds the app's build fixed and searches Node.js releases
+instead: each release is downloaded from nodejs.org (Linux and macOS), checked
+against its `SHASUMS256.txt`, kept under `~/.cache/next-leak/node`, and runs the
+same standalone server. [#97938](https://github.com/vercel/next.js/issues/97938)
+measured differently on Node 22 and Node 24 with one build; this is the search
+for the release that changed it. Prereleases are left out.
+
+```bash
+npx next-leak bisect . --node-range 22.12.0..22.20.0 --routes /blog/[slug]
+```
+
 ## Why not just use…
 
 | | What it gives you | Where it stops |

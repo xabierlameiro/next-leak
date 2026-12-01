@@ -47,6 +47,7 @@ describe("parseCliArgs", () => {
         canary: false,
         bisectBuild: false,
         bisectDev: false,
+        nodeRange: null,
       },
     });
   });
@@ -86,6 +87,7 @@ describe("parseCliArgs", () => {
       canary: false,
       bisectBuild: false,
       bisectDev: false,
+      nodeRange: null,
     });
   });
 
@@ -532,7 +534,7 @@ describe("next-leak bisect", () => {
   it("needs --next, a valid range and exactly one route", () => {
     expect(parseCliArgs(["bisect", "app", "--routes", "/x"])).toEqual({
       kind: "error",
-      message: '"next-leak bisect" needs --next <good>..<bad>, e.g. --next 16.4.2..16.4.3',
+      message: '"next-leak bisect" needs --next <good>..<bad> (e.g. --next 16.4.2..16.4.3) or --node-range <good>..<bad>',
     });
     expect(parseCliArgs(["bisect", "app", "--next", "16.4.3..16.4.2", "--routes", "/x"])).toEqual({
       kind: "error",
@@ -562,13 +564,40 @@ describe("next-leak bisect", () => {
     expect(parseCliArgs(["app", "--next", "16.4.2..16.4.3"])).toEqual({
       kind: "error",
       message:
-        'options "--next", "--canary", "--build" and "--dev" apply only to "next-leak bisect" — ' +
+        'options "--next", "--node-range", "--canary", "--build" and "--dev" apply only to "next-leak bisect" — ' +
         'to measure next dev, run "next-leak dev <app-dir>"',
     });
     expect(parseCliArgs(["app", "--canary"]).kind).toBe("error");
     expect(parseCliArgs(["app", "--build"]).kind).toBe("error");
     expect(parseCliArgs(["app", "--dev"]).kind).toBe("error");
     expect(parseCliArgs(["dev", "app", "--dev"]).kind).toBe("error");
+  });
+
+  it("bisects Node.js releases with --node-range, on one route of the existing build", () => {
+    const parsed = parseCliArgs(["bisect", "app", "--node-range", "22.12.0..22.20.0", "--routes", "/x", "--cycles", "8"]);
+    if (parsed.kind !== "bisect") throw new Error(`expected bisect, got ${parsed.kind}`);
+    expect(parsed.options.subject).toBe("node");
+    expect(parsed.options.range).toEqual({ good: "22.12.0", bad: "22.20.0" });
+    expect(parsed.options.route).toBe("/x");
+    expect(parsed.options.cycles).toBe(8);
+    expect(parseCliArgs(["bisect", "app", "--node-range", "22..24", "--routes", "/x"])).toEqual({
+      kind: "error",
+      message: 'option "--node-range": "22..24" needs two exact Node.js versions, e.g. 22.12.0..22.20.0',
+    });
+    const fixedBuild =
+      '"--node-range" bisects Node.js with the app\'s build fixed; --next, --canary, --build and --dev do not apply';
+    for (const extra of [["--next", "16.4.2..16.4.3"], ["--canary"], ["--build"], ["--dev"]]) {
+      expect(parseCliArgs(["bisect", "app", "--node-range", "22.12.0..22.20.0", "--routes", "/x", ...extra])).toEqual({
+        kind: "error",
+        message: fixedBuild,
+      });
+    }
+    expect(parseCliArgs(["bisect", "app", "--node-range", "22.12.0..22.20.0", "--routes", "/x", "--node", "/n"])).toEqual({
+      kind: "error",
+      message: '"--node-range" picks the Node binaries itself; drop --node',
+    });
+    expect(parseCliArgs(["bisect", "app", "--node-range", "22.12.0..22.20.0"]).kind).toBe("error");
+    expect(parseCliArgs(["app", "--node-range", "22.12.0..22.20.0"]).kind).toBe("error");
   });
 
   it("shows help without an app directory", () => {
