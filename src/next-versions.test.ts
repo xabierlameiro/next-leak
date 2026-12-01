@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { compareUrl, fetchNextVersions, parseRange, versionsBetween } from "./next-versions.js";
+import {
+  canariesBetween,
+  compareUrl,
+  fetchNextVersions,
+  parseRange,
+  versionsBetween,
+} from "./next-versions.js";
 
 const REGISTRY = {
   versions: Object.fromEntries(
@@ -84,5 +90,15 @@ describe("fetchNextVersions", () => {
 describe("compareUrl", () => {
   it("links the two release tags", () => {
     expect(compareUrl("16.4.2", "16.4.3")).toBe("https://github.com/vercel/next.js/compare/v16.4.2...v16.4.3");
+  });
+});
+
+describe("canariesBetween", () => {
+  it("lists the canaries between a release and the next minor, no betas or stables", () => {
+    expect(canariesBetween(REGISTRY, "16.3.8", "16.4.0")).toEqual(["16.4.0-canary.1", "16.4.0-canary.2"]);
+  });
+
+  it("finds none between adjacent patch releases", () => {
+    expect(canariesBetween(REGISTRY, "16.4.2", "16.4.3")).toEqual([]);
   });
 });

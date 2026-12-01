@@ -522,7 +522,7 @@ function diedOfHeap(
   const { evidence } = cause;
   return {
     route: route.path,
-    status: "died-of-heap",
+    status: cause.limit === "memory" ? "died-of-memory" : "died-of-heap",
     requestPath,
     reason: cause.message,
     memorySamples: evidence.memorySamples,

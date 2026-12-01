@@ -6,14 +6,18 @@ export type RegistryDocument = { versions: Record<string, unknown> };
 export type VersionRange = { good: string; bad: string };
 
 /** "16.4.2..16.4.3" → its two ends, or an error message. */
-export function parseRange(text: string): VersionRange | string {
+export function parseRange(
+  text: string,
+  product = "Next.js",
+  example = "16.4.2..16.4.3"
+): VersionRange | string {
   const parts = text.split("..");
   const [good, bad] = parts;
   if (parts.length !== 2 || good === undefined || bad === undefined) {
-    return `"${text}" is not a range — write it as <good>..<bad>, e.g. 16.4.2..16.4.3`;
+    return `"${text}" is not a range — write it as <good>..<bad>, e.g. ${example}`;
   }
   if (semver.valid(good) === null || semver.valid(bad) === null) {
-    return `"${text}" needs two exact Next.js versions, e.g. 16.4.2..16.4.3`;
+    return `"${text}" needs two exact ${product} versions, e.g. ${example}`;
   }
   if (!semver.lt(good, bad)) {
     return `the good end (${good}) has to come before the bad end (${bad})`;
@@ -69,4 +73,17 @@ export async function fetchNextVersions(fetchImpl: RegistryFetch = fetch): Promi
 /** The GitHub compare view between two Next.js releases. */
 export function compareUrl(good: string, bad: string): string {
   return `https://github.com/vercel/next.js/compare/v${good}...v${bad}`;
+}
+
+/**
+ * The canaries published strictly between two versions, in semver order.
+ *
+ * Between a backport release and the next minor (16.2.12 and 16.3.0) they are
+ * the whole of the minor's development on main, one a day or so; between two
+ * adjacent patch releases there are none.
+ */
+export function canariesBetween(registry: RegistryDocument, lastGood: string, firstBad: string): string[] {
+  return versionsBetween(registry, { good: lastGood, bad: firstBad }, { canary: true }).filter(
+    (version) => semver.prerelease(version) !== null
+  );
 }

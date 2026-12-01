@@ -2082,6 +2082,33 @@ describe("confirming a borderline leak from a fresh server", () => {
       expect(report.routes[0]?.status).toBe("died-of-heap");
     });
 
+    it("reports a pass the system killed for memory as died-of-memory", async () => {
+      const appDir = await makeAppDir({ "/page": "app/page.js" });
+      const report = await runMeasurement(
+        { appDir, bootstrapPath: "/fake/bootstrap.js" },
+        {
+          ...makeDeps([]),
+          ritual: async (options) => {
+            const base = ritualResult(options.route, [29 * MB, 31 * MB]);
+            throw new HeapExhaustedError(
+              "killed by the system's out-of-memory killer",
+              {
+                memorySamples: base.memorySamples,
+                peaks: base.peaks,
+                unreclaimedSamples: [],
+                cyclesCompleted: 1,
+                cyclesRequested: 4,
+                requestsPerCycle: 5000,
+                baselineSnapshot: base.baselineSnapshot,
+              },
+              "memory"
+            );
+          },
+        }
+      );
+      expect(report.routes[0]).toMatchObject({ status: "died-of-memory", cyclesCompleted: 1 });
+    });
+
     it("does not settle when only one stable grew over the threshold", async () => {
       const grew = { verdict: "stable" as const, growth: 2 * minGrowthFor(5000) };
       expect((await run([grew, FLAT])).calls).toBe(2);

@@ -664,6 +664,16 @@ describe("a route that ran out of heap", () => {
     return report;
   };
 
+  it("says when the system killed it for memory instead", () => {
+    const report = withDeath([180 * 1024 * 1024]);
+    const [route] = report.routes;
+    if (route?.status !== "died-of-heap") throw new Error("fixture");
+    report.routes = [{ ...route, status: "died-of-memory", reason: "killed by the out-of-memory killer" }];
+    const output = formatReport(report);
+    expect(output).toContain("leak  (killed for memory after 2 of 4 cycles)");
+    expect(output).toContain("measured all 1 discovered route(s)");
+  });
+
   it("calls it a leak and says how far it got", () => {
     const output = formatReport(withDeath([180 * 1024 * 1024]));
 

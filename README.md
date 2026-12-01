@@ -153,7 +153,7 @@ Every report prints the gate it used.
 | `--connections <n>` | 100 | Concurrent connections |
 | `--idle <seconds>` | 30 | **Maximum** wait before each sample; the run continues as soon as the heap settles |
 | `--warmup <n>` | 200 | Requests before the baseline snapshot. Lower it on apps that cache per request: warm-up fills those caches and the baseline then measures the warm-up, not the app. The run says so when it happens |
-| `--max-old-space <mb>` | 512 | Heap cap of each measured process. Raise it for apps whose legitimate working set is larger, or they die under measurement |
+| `--max-old-space <mb>` | 512 | Heap cap of each measured process. Raise it for apps whose legitimate working set is larger, or they die under measurement. Memory outside the heap is not capped: a process the kernel's out-of-memory killer ends mid-run (its cgroup's `oom_kill` count rose, Linux) is reported `leak`, as `died-of-memory` |
 | `--ready-timeout <seconds>` | 60 | How long each measured process gets to start listening. Raise it for apps that boot slowly. A process that never listens reports whatever it wrote to stderr while trying |
 | `--quick` | off | Fast preset (2000 requests × 4 cycles, 8s idle) — the exact profile the real-app validation ran with. Same cycle count as the default; what it trades away is traffic per cycle, so it sits on the noise floor and is less sensitive to slow leaks. Explicit flags override it |
 | `--no-resolve` | off | Skip the second pass on inconclusive routes and every confirmation from a fresh server |
@@ -498,8 +498,8 @@ without install scripts, built, and measured on the one route with the usual
 run options. Your app directory is not touched, and a later bisect reuses the
 versions already built.
 
-A version is bad when the route comes back `leak` (or runs out of heap), good
-when it settles (`stable`, `saturating`, `pressure`), and skipped when it is
+A version is bad when the route comes back `leak` (or runs out of heap, or the
+system kills it for memory), good when it settles (`stable`, `saturating`, `pressure`), and skipped when it is
 undecided or cannot be installed, built or measured. Both ends are measured
 first: if the good end leaks too, or the bad end does not, the range does not
 hold the change and the bisect says so instead of spending builds. It prints
@@ -512,7 +512,17 @@ an hour runs out. Between adjacent releases that list is short — 16.4.2 to
 16.4.3 is eight pull requests, one of them the revert that ended
 [#100064](https://github.com/vercel/next.js/issues/100064).
 
-Expect about log₂(versions) + 2 builds and measurements. The app must build
+A stable answer that crosses a minor release spans that minor's whole
+development: 16.2.x patches come from a backport branch cut at 16.2.0, so
+[#97938](https://github.com/vercel/next.js/issues/97938)'s 16.2.12 to 16.3.0 is
+1728 commits. Without `--canary`, the bisect then goes on through the canaries
+published between those two versions, without measuring them again, and
+reports the narrower range: `16.3.0-canary.107` to 16.3.0, sixteen commits, one
+of them [#96426](https://github.com/vercel/next.js/pull/96426), which dropped
+`renderSignal` from the signal the `use cache` prerender aborts on.
+
+Expect about log₂(versions) + 2 builds and measurements, plus log₂(canaries)
+when it narrows to canaries. The app must build
 with `output: "standalone"`, as for a normal run.
 
 `--build` bisects `next build` itself instead of a route: each version is
@@ -521,10 +531,29 @@ peak (the highest resident memory of the build's process tree) is the
 reference, and a version is bad when its build peaks at twice that or runs out
 of heap. [#100064](https://github.com/vercel/next.js/issues/100064) went from
 1.72 GiB with 2 loader-pool processes on 16.3.8 to 4.8–5.0 GiB with 55–59 on
-16.4.0–16.4.2. `next dev` is not bisected yet.
+16.4.0–16.4.2.
 
 ```bash
 npx next-leak bisect . --next 16.3.8..16.4.0 --build --canary
+```
+
+`--dev` bisects a route on `next dev`: each version is installed but not built,
+and the route measured as `next-leak dev` measures it, on the process Next
+forks to render.
+
+```bash
+npx next-leak bisect . --next 16.4.0..16.4.6 --dev --routes /api/items
+```
+
+`--node-range` holds the app's build fixed and searches Node.js releases
+instead: each release is downloaded from nodejs.org (Linux and macOS), checked
+against its `SHASUMS256.txt`, kept under `~/.cache/next-leak/node`, and runs the
+same standalone server. [#97938](https://github.com/vercel/next.js/issues/97938)
+measured differently on Node 22 and Node 24 with one build; this is the search
+for the release that changed it. Prereleases are left out.
+
+```bash
+npx next-leak bisect . --node-range 22.12.0..22.20.0 --routes /blog/[slug]
 ```
 
 ## Why not just use…

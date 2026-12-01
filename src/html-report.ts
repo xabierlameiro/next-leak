@@ -188,6 +188,11 @@ function nodeComparisonBlock(route: Extract<RouteReport, { status: "measured" }>
   return text === null ? "" : `<p class="curve">${escapeHtml(text)}</p>`;
 }
 
+const DEATH_CAUSE = {
+  "died-of-heap": "Ran out of heap",
+  "died-of-memory": "Killed by the system's out-of-memory killer",
+} as const;
+
 export function renderHtmlReport(run: RunReport): string {
   const measured = run.routes.filter((route) => route.status === "measured");
   const skipped = run.routes.filter((route) => route.status === "skipped");
@@ -195,7 +200,9 @@ export function renderHtmlReport(run: RunReport): string {
   // Its own section rather than a row among the measured ones: there is no
   // after-snapshot and no complete curve to draw, and leaving it out of the
   // page altogether would drop a leak verdict on the floor.
-  const exhausted = run.routes.filter((route) => route.status === "died-of-heap");
+  const exhausted = run.routes.filter(
+    (route) => route.status === "died-of-heap" || route.status === "died-of-memory"
+  );
   const environment = run.environment;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -226,12 +233,12 @@ code{background:#f4f4f4;padding:0 4px;border-radius:3px}
 ${measured.map((route) => measuredSection(route, run.parameters)).join("\n")}
 ${exhausted
   .map((route) =>
-    route.status !== "died-of-heap"
+    route.status !== "died-of-heap" && route.status !== "died-of-memory"
       ? ""
       : `<h2><span class="badge" style="background:#c0392b">leak</span> <code>${escapeHtml(
           route.route
         )}</code></h2>
-<p class="curve">Ran out of heap after ${route.cyclesCompleted} of ${
+<p class="curve">${DEATH_CAUSE[route.status]} after ${route.cyclesCompleted} of ${
           route.cyclesRequested
         } cycles × ${route.requestsPerCycle} requests. Post-GC heap up to the death: ${route.memorySamples
           .map((sample) => `${(sample.heapUsed / MB).toFixed(1)} MB`)

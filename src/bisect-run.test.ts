@@ -44,6 +44,19 @@ describe("judgementOf", () => {
         requestsPerCycle: 300,
       })
     ).toEqual({ judgement: "bad", detail: "ran out of heap: out of heap at cycle 3" });
+    expect(
+      judgementOf({
+        route: "/x",
+        status: "died-of-memory",
+        requestPath: "/x",
+        reason: "killed by the out-of-memory killer",
+        memorySamples: [],
+        peaks: [],
+        cyclesCompleted: 1,
+        cyclesRequested: 4,
+        requestsPerCycle: 300,
+      })
+    ).toEqual({ judgement: "bad", detail: "killed for memory: killed by the out-of-memory killer" });
   });
 
   it("skips what does not decide", () => {
@@ -222,6 +235,45 @@ describe("runBisect", () => {
     expect(report.pullRequests).toBeUndefined();
   });
 
+  it("measures next dev on an installed, unbuilt workspace with --dev", async () => {
+    const { value } = deps({
+      "16.4.0": measured("stable"),
+      "16.4.1": measured("stable"),
+      "16.4.2": measured("leak"),
+      "16.4.3": measured("leak"),
+      "16.4.4": measured("leak"),
+    });
+    const prepare = value.prepare;
+    const builds: Array<boolean | undefined> = [];
+    value.prepare = async (workspace) => {
+      builds.push(workspace.build);
+      return prepare(workspace);
+    };
+    const devs: Array<boolean | undefined> = [];
+    const measure = value.measure;
+    value.measure = async (runOptions) => {
+      devs.push(runOptions.dev);
+      return measure(runOptions);
+    };
+    const report = await runBisect(
+      {
+        appDir: "/apps/blog",
+        bootstrapPath: "/fake/bootstrap.js",
+        range: { good: "16.4.0", bad: "16.4.4" },
+        canary: false,
+        mode: "dev",
+        route: "/blog/[slug]",
+        outputDir: await mkdtemp(path.join(tmpdir(), "next-leak-bisect-run-")),
+        measurement: {},
+      },
+      value
+    );
+    expect(report.mode).toBe("dev");
+    expect(builds.every((build) => build === false)).toBe(true);
+    expect(devs.every((dev) => dev === true)).toBe(true);
+    expect(formatBisect(report)).toContain("first version that leaks: next 16.4.2 (last that does not: 16.4.1)");
+  });
+
   it("refuses ends the registry does not have", async () => {
     const outputDir = await mkdtemp(path.join(tmpdir(), "next-leak-bisect-run-"));
     const base = {
@@ -241,6 +293,88 @@ describe("runBisect", () => {
     await expect(
       runBisect({ ...base, range: { good: "16.3.9", bad: "16.4.4" } }, deps({}).value)
     ).rejects.toThrow("next 16.3.9 is not a published release");
+  });
+});
+
+// vercel/next.js#97938's shape: a stable answer across a minor release, then its canaries.
+const MINOR_REGISTRY = {
+  versions: Object.fromEntries(
+    ["16.3.0", "16.4.0-canary.0", "16.4.0-canary.1", "16.4.0-canary.2", "16.4.0-canary.3", "16.4.0", "16.4.1"].map(
+      (v) => [v, {}]
+    )
+  ),
+};
+
+describe("runBisect narrowing to canaries", () => {
+  const verdicts = {
+    "16.3.0": measured("stable"),
+    "16.4.0-canary.0": measured("stable"),
+    "16.4.0-canary.1": measured("stable"),
+    "16.4.0-canary.2": measured("leak"),
+    "16.4.0-canary.3": measured("leak"),
+    "16.4.0": measured("leak"),
+    "16.4.1": measured("leak"),
+  };
+  const options = async (canary: boolean) => ({
+    appDir: "/apps/blog",
+    bootstrapPath: "/fake/bootstrap.js",
+    range: { good: "16.3.0", bad: "16.4.1" },
+    canary,
+    route: "/blog/[slug]",
+    outputDir: await mkdtemp(path.join(tmpdir(), "next-leak-bisect-run-")),
+    measurement: {},
+  });
+
+  it("searches the canaries between a stable answer's ends, measuring each version once", async () => {
+    const { value, prepared } = deps(verdicts);
+    value.versions = async () => MINOR_REGISTRY;
+    const progress: string[] = [];
+    const report = await runBisect({ ...(await options(false)), onProgress: (line) => progress.push(line) }, value);
+
+    expect(report.outcome).toMatchObject({ kind: "found", lastGood: "16.3.0", firstBad: "16.4.0" });
+    expect(report.canaryStage?.candidates).toEqual([
+      "16.4.0-canary.0",
+      "16.4.0-canary.1",
+      "16.4.0-canary.2",
+      "16.4.0-canary.3",
+    ]);
+    expect(report.canaryStage?.outcome).toMatchObject({
+      kind: "found",
+      lastGood: "16.4.0-canary.1",
+      firstBad: "16.4.0-canary.2",
+    });
+    expect(report.compare).toBe("https://github.com/vercel/next.js/compare/v16.4.0-canary.1...v16.4.0-canary.2");
+    expect(report.pullRequests).toMatchObject({ prs: [{ title: "between 16.4.0-canary.1 and 16.4.0-canary.2" }] });
+    expect(new Set(prepared).size).toBe(prepared.length);
+    expect(progress).toContain(
+      "4 canaries between 16.3.0 and 16.4.0; narrowing the range: at most 3 more builds and measurements"
+    );
+  });
+
+  it("leaves the canaries alone when they were searched already", async () => {
+    const { value } = deps(verdicts);
+    value.versions = async () => MINOR_REGISTRY;
+    const report = await runBisect(await options(true), value);
+    expect(report.canaryStage).toBeUndefined();
+    expect(report.outcome).toMatchObject({ kind: "found", lastGood: "16.4.0-canary.1", firstBad: "16.4.0-canary.2" });
+  });
+
+  it("keeps the stable range when the canary search is interrupted", async () => {
+    const controller = new AbortController();
+    const { value } = deps(verdicts);
+    value.versions = async () => MINOR_REGISTRY;
+    const measure = value.measure;
+    value.measure = async (runOptions) => {
+      const report = await measure(runOptions);
+      if (runOptions.appDir.includes("canary")) controller.abort();
+      return report;
+    };
+    const report = await runBisect({ ...(await options(false)), signal: controller.signal }, value);
+    expect(report.canaryStage?.outcome.kind).toBe("interrupted");
+    expect(report.compare).toBe("https://github.com/vercel/next.js/compare/v16.3.0...v16.4.0");
+    expect(formatBisect(report)).toContain(
+      "first version that leaks: next 16.4.0 (last that does not: 16.3.0); narrowing it to canaries: interrupted"
+    );
   });
 });
 
@@ -325,6 +459,43 @@ describe("formatBisect", () => {
     expect(
       formatBisect({ ...base, outcome: found, pullRequests: { ok: false, reason: "could not reach GitHub: offline" } })
     ).toContain("candidate pull requests not listed: could not reach GitHub: offline");
+  });
+
+  it("prints the canary stage after the stable one, without repeating its ends", () => {
+    const text = formatBisect({
+      ...base,
+      outcome: {
+        kind: "found",
+        lastGood: "16.4.0",
+        firstBad: "16.4.1",
+        steps: [
+          { version: "16.4.0", judgement: "good" },
+          { version: "16.4.1", judgement: "bad" },
+        ],
+      },
+      canaryStage: {
+        candidates: ["16.4.1-canary.0", "16.4.1-canary.1"],
+        outcome: {
+          kind: "found",
+          lastGood: "16.4.1-canary.1",
+          firstBad: "16.4.1",
+          steps: [
+            { version: "16.4.0", judgement: "good" },
+            { version: "16.4.1", judgement: "bad" },
+            { version: "16.4.1-canary.1", judgement: "good" },
+          ],
+        },
+      },
+    });
+    expect(text.split("\n").slice(2, 8)).toEqual([
+      "  good  next 16.4.0",
+      "  bad   next 16.4.1",
+      "",
+      "  2 canaries between 16.4.0 and 16.4.1:",
+      "  good  next 16.4.1-canary.1",
+      "",
+    ]);
+    expect(text).toContain("first version that leaks: next 16.4.1 (last that does not: 16.4.1-canary.1)");
   });
 
   it("prints a step without detail as just the version", () => {
