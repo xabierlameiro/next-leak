@@ -68,7 +68,8 @@
     "src/bisect-run.ts",
     "src/bisect-workspace.ts",
     "src/harness-noise.ts",
-    "src/cli-run-options.ts"
+    "src/cli-run-options.ts",
+    "src/candidate-prs.ts"
   ],
   "thresholds": {
     "high": 90,

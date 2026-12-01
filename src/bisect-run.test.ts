@@ -102,6 +102,12 @@ function deps(verdicts: Record<string, RouteReport | "install-fails" | "throws">
       throw new Error("not a build bisect");
     },
     clearCompilerCache: async () => {},
+    pullRequests: async (good, bad) => ({
+      ok: true,
+      prs: [{ number: 100438, title: `between ${good} and ${bad}`, url: "https://github.com/vercel/next.js/pull/100438" }],
+      totalCommits: 9,
+      listedCommits: 9,
+    }),
   };
   return { value, prepared, measuredWith, signals };
 }
@@ -133,6 +139,7 @@ describe("runBisect", () => {
 
     expect(report.outcome).toMatchObject({ kind: "found", lastGood: "16.4.2", firstBad: "16.4.3" });
     expect(report.compare).toBe("https://github.com/vercel/next.js/compare/v16.4.2...v16.4.3");
+    expect(report.pullRequests).toMatchObject({ ok: true, prs: [{ title: "between 16.4.2 and 16.4.3" }] });
     expect(report.candidates).toEqual(["16.4.1", "16.4.2", "16.4.3", "16.4.4"]);
     // Each version measured from its own workspace, on the one route, into its own run directory.
     expect(measuredWith[0]).toEqual({
@@ -212,6 +219,7 @@ describe("runBisect", () => {
     expect(report.outcome.kind).toBe("interrupted");
     expect(prepared).toEqual(["16.4.0"]);
     expect(report.compare).toBeUndefined();
+    expect(report.pullRequests).toBeUndefined();
   });
 
   it("refuses ends the registry does not have", async () => {
@@ -286,6 +294,37 @@ describe("formatBisect", () => {
         outcome: { kind: "ambiguous", lastGood: "16.3.8", firstBad: "16.4.1", skipped: ["16.4.0"], steps: [] },
       })
     ).toContain("the regression starts after next 16.3.8");
+  });
+
+  it("lists the candidate pull requests, at most twenty, or why there are none", () => {
+    const found = { kind: "found" as const, lastGood: "16.4.2", firstBad: "16.4.3", steps: [] };
+    const prs = Array.from({ length: 22 }, (_, i) => ({
+      number: 100_000 + i,
+      title: `change ${i}`,
+      url: `https://github.com/vercel/next.js/pull/${100_000 + i}`,
+    }));
+    const text = formatBisect({
+      ...base,
+      outcome: found,
+      pullRequests: { ok: true, prs, totalCommits: 300, listedCommits: 250 },
+    });
+    expect(text).toContain("22 candidate pull request(s) in 300 commits, the first 250 read:");
+    expect(text).toContain("  #100000  change 0");
+    expect(text).toContain("  #100019  change 19");
+    expect(text).not.toContain("#100020");
+    expect(text).toContain("  … 2 more in bisect.json");
+
+    const few = formatBisect({
+      ...base,
+      outcome: found,
+      pullRequests: { ok: true, prs: prs.slice(0, 1), totalCommits: 9, listedCommits: 9 },
+    });
+    expect(few).toContain("1 candidate pull request(s) in 9 commit(s):");
+    expect(few).not.toContain("more in bisect.json");
+
+    expect(
+      formatBisect({ ...base, outcome: found, pullRequests: { ok: false, reason: "could not reach GitHub: offline" } })
+    ).toContain("candidate pull requests not listed: could not reach GitHub: offline");
   });
 
   it("prints a step without detail as just the version", () => {
