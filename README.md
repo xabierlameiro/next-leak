@@ -504,7 +504,13 @@ undecided or cannot be installed, built or measured. Both ends are measured
 first: if the good end leaks too, or the bad end does not, the range does not
 hold the change and the bisect says so instead of spending builds. It prints
 every version's verdict, the first that leaks and the last that does not, and
-the GitHub compare link between them, and writes `bisect.json`.
+the GitHub compare link between them, and writes `bisect.json`. It also lists
+the pull requests in that range from GitHub's compare API (Next.js squashes
+each change into one commit ending in its number), twenty in the terminal and
+all in `bisect.json`; set `GITHUB_TOKEN` if the anonymous limit of 60 requests
+an hour runs out. Between adjacent releases that list is short — 16.4.2 to
+16.4.3 is eight pull requests, one of them the revert that ended
+[#100064](https://github.com/vercel/next.js/issues/100064).
 
 Expect about log₂(versions) + 2 builds and measurements. The app must build
 with `output: "standalone"`, as for a normal run.

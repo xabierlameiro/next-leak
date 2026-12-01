@@ -8,6 +8,7 @@ import {
   type WorkspaceResult,
 } from "./bisect-workspace.js";
 import { effectiveVerdict } from "./confidence.js";
+import { candidatePullRequests, type CandidateList } from "./candidate-prs.js";
 import {
   compareUrl,
   fetchNextVersions,
@@ -46,6 +47,7 @@ export type BisectRunDeps = {
   measure: (options: RunOptions) => Promise<RunReport>;
   measureBuild: (options: BuildRunOptions) => Promise<BuildRunResult>;
   clearCompilerCache: (appDir: string) => Promise<void>;
+  pullRequests: (good: string, bad: string) => Promise<CandidateList>;
 };
 
 const defaultDeps: BisectRunDeps = {
@@ -54,7 +56,11 @@ const defaultDeps: BisectRunDeps = {
   measure: (options) => runMeasurement(options),
   measureBuild: (options) => runBuildMeasurement(options),
   clearCompilerCache,
+  pullRequests: (good, bad) => candidatePullRequests(good, bad),
 };
+
+/** Pull requests printed in the terminal; bisect.json keeps them all. */
+const PULL_REQUESTS_SHOWN = 20;
 
 /**
  * How much more than the good end a build's peak has to reach to count as the
@@ -115,6 +121,8 @@ export type BisectReport = {
   outcome: BisectOutcome;
   /** The GitHub compare view, when a first bad version was found or bounded. */
   compare?: string;
+  /** The pull requests in that range, or why they could not be listed. */
+  pullRequests?: CandidateList;
   workDir: string;
 };
 
@@ -241,11 +249,34 @@ export async function runBisect(
     outcome,
     ...((outcome.kind === "found" || outcome.kind === "ambiguous") && {
       compare: compareUrl(outcome.lastGood, outcome.firstBad),
+      pullRequests: await deps.pullRequests(outcome.lastGood, outcome.firstBad),
     }),
     workDir,
   };
   await writeFile(path.join(workDir, "bisect.json"), `${JSON.stringify(report, null, 2)}\n`);
   return report;
+}
+
+/** The candidate pull requests, or why there are none to show. */
+function pullRequestLines(list: CandidateList | undefined): string[] {
+  if (list === undefined) {
+    return [];
+  }
+  if (!list.ok) {
+    return [`candidate pull requests not listed: ${list.reason}`];
+  }
+  const commits =
+    list.listedCommits < list.totalCommits
+      ? `${list.totalCommits} commits, the first ${list.listedCommits} read`
+      : `${list.totalCommits} commit(s)`;
+  const lines = [`${list.prs.length} candidate pull request(s) in ${commits}:`];
+  for (const pr of list.prs.slice(0, PULL_REQUESTS_SHOWN)) {
+    lines.push(`  #${pr.number}  ${pr.title}`);
+  }
+  if (list.prs.length > PULL_REQUESTS_SHOWN) {
+    lines.push(`  … ${list.prs.length - PULL_REQUESTS_SHOWN} more in bisect.json`);
+  }
+  return lines;
 }
 
 /** The bisect's answer, for the terminal. */
@@ -290,6 +321,9 @@ export function formatBisect(report: BisectReport): string {
   if (report.compare !== undefined) {
     lines.push(`changes in between: ${report.compare}`);
   }
-  lines.push(`workspaces, runs and bisect.json: ${report.workDir}`);
+  lines.push(
+    ...pullRequestLines(report.pullRequests),
+    `workspaces, runs and bisect.json: ${report.workDir}`
+  );
   return lines.join("\n");
 }
