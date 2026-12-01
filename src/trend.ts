@@ -592,6 +592,35 @@ export function isLongSeriesLeak(
   return theilSenSlope(lastThird) >= slope * CREEP_MIN_SLOPE_RATIO;
 }
 
+/** Share of the whole series' slope under which its last third counts as flat. */
+const PLATEAU_MAX_SLOPE_SHARE = 0.25;
+
+/**
+ * A long series that filled up and then stopped.
+ *
+ * Over sixteen cycles a bounded store can fill in the first few and sit flat
+ * for the rest: vercel/next.js#100492's slug route at 6000 requests a cycle
+ * grew 3–6 MB a cycle for five cycles, then held at 68.8 MB for ten. The mean
+ * cleared the gate six times over, nothing was handed back, and the stepwise
+ * rule called it a leak. A leak keeps climbing at the end; this one stopped.
+ * The last third has to be under the gate and under a quarter of the whole
+ * series' slope: the noisy #97938 leaks end at 58–110% of theirs, some of
+ * them under the gate.
+ */
+function endsOnPlateau(
+  samples: readonly number[],
+  deltas: readonly number[],
+  minGrowth: number
+): boolean {
+  if (deltas.length < LONG_SERIES_MIN_DELTAS) {
+    return false;
+  }
+  const series = samples.slice(1);
+  const lastThird = series.slice(-(Math.floor(series.length / 3) + 1));
+  const endSlope = theilSenSlope(lastThird);
+  return endSlope < minGrowth && endSlope < theilSenSlope(series) * PLATEAU_MAX_SLOPE_SHARE;
+}
+
 /** The verdict itself, decided from the shape of the series and nothing else. */
 function classifyShape(samples: readonly number[], options: TrendOptions): TrendResult {
   const minGrowth = options.minGrowthPerCycle ?? MIN_GROWTH_NOISE_FLOOR;
@@ -641,14 +670,14 @@ function classifyShape(samples: readonly number[], options: TrendOptions): Trend
   if (isSaturating(deltas, minGrowth)) {
     return { verdict: "saturating", growthPerCycle: mean, deltas, source: "heap" };
   }
-  if (allGrow) {
-    return { verdict: "leak", growthPerCycle: mean, deltas, source: "heap" };
-  }
-  if (isStepwiseGrowth(samples, deltas, growingCycles, mean, minGrowth)) {
-    return { verdict: "leak", growthPerCycle: mean, deltas, source: "heap" };
-  }
-  if (isLongSeriesLeak(samples, deltas, minGrowth)) {
-    return { verdict: "leak", growthPerCycle: mean, deltas, source: "heap" };
+  const leakShape =
+    allGrow ||
+    isStepwiseGrowth(samples, deltas, growingCycles, mean, minGrowth) ||
+    isLongSeriesLeak(samples, deltas, minGrowth);
+  if (leakShape) {
+    // Only a leak shape is vetoed: a flat series ends flat too.
+    const verdict = endsOnPlateau(samples, deltas, minGrowth) ? "saturating" : "leak";
+    return { verdict, growthPerCycle: mean, deltas, source: "heap" };
   }
   if (anyFlatOrDown || mean < minGrowth) {
     if (isTooLargeToAcquit(deltas, mean, minGrowth)) {
