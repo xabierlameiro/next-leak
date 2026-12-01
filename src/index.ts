@@ -1,3 +1,5 @@
+// First: zod has to be jitless before any module defines a schema.
+import "./zod-jitless.js";
 export { classifyTrend } from "./trend.js";
 export type { TrendOptions, TrendResult, TrendVerdict } from "./trend.js";
 export { discoverRoutes, appPathsManifestSchema, routesManifestSchema } from "./manifests.js";

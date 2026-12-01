@@ -68,10 +68,18 @@ variable or names an external host that this section does not.
 | **URL strings** | `127.0.0.1` for the load and the control channel; the three hosts above; `github.com` links to issues, pull requests and compare views printed in reports and issue drafts, never requested | throughout `src/` |
 | **Files written** | the run directory (`.next-leak/` by default) with snapshots and reports; bisect workspaces under it; downloaded Node releases under `~/.cache/next-leak/node`; it deletes only the ISR cache entries its own load wrote | `src/runner.ts`, `src/bisect-workspace.ts`, `src/node-dist.ts`, `src/isr-cleanup.ts` |
 
-Socket's *dependency* alerts on 0.17.0 (an AI-detected code anomaly, URL strings,
-environment variable access) are listed against the two runtime dependencies,
-`semver` and `zod`, not against next-leak's own code; the table above covers
-next-leak itself.
+Socket's *dependency* alerts are about the two runtime dependencies, not
+next-leak's own code:
+
+- **`zod`, "AI-detected code anomaly" (×3, `v4/core/doc.js`)**: zod compiles a
+  fast validator for each object schema with `new Function`. The generated
+  source comes from the schema's keys, which are fixed in next-leak's code,
+  never from the data validated. next-leak sets `z.config({ jitless: true })`
+  before any schema exists (`src/zod-jitless.ts`, imported first by each entry
+  point), so that path never runs; `src/zod-jitless.test.ts` fails if defining
+  or parsing a schema reaches the `Function` constructor.
+- **`semver`, URL strings and environment variable access**: the `semver.org`
+  link in its sources and `NODE_DEBUG`, read by its debug logger.
 
 ## Supply chain
 
