@@ -372,6 +372,32 @@ function applyConfirmBudgetFlag(value: string, options: CliRunOptions): FlagOutc
   return FLAG_OK;
 }
 
+/** The option each numeric flag sets. */
+const NUMERIC_FIELDS: Partial<
+  Record<
+    string,
+    | "cycles"
+    | "repeat"
+    | "requests"
+    | "connections"
+    | "idleSeconds"
+    | "warmupRequests"
+    | "maxOldSpaceMb"
+    | "readyTimeoutSeconds"
+    | "keepRuns"
+  >
+> = {
+  "--cycles": "cycles",
+  "--repeat": "repeat",
+  "--requests": "requests",
+  "--connections": "connections",
+  "--idle": "idleSeconds",
+  "--warmup": "warmupRequests",
+  "--max-old-space": "maxOldSpaceMb",
+  "--ready-timeout": "readyTimeoutSeconds",
+  "--keep-runs": "keepRuns",
+};
+
 function applyNumericFlag(flag: string, value: string, options: CliRunOptions): FlagOutcome {
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed <= 0) {
@@ -392,15 +418,10 @@ function applyNumericFlag(flag: string, value: string, options: CliRunOptions): 
         `below that the measured app cannot start`
     );
   }
-  if (flag === "--cycles") options.cycles = parsed;
-  if (flag === "--repeat") options.repeat = parsed;
-  if (flag === "--requests") options.requests = parsed;
-  if (flag === "--connections") options.connections = parsed;
-  if (flag === "--idle") options.idleSeconds = parsed;
-  if (flag === "--warmup") options.warmupRequests = parsed;
-  if (flag === "--max-old-space") options.maxOldSpaceMb = parsed;
-  if (flag === "--ready-timeout") options.readyTimeoutSeconds = parsed;
-  if (flag === "--keep-runs") options.keepRuns = parsed;
+  const field = NUMERIC_FIELDS[flag];
+  if (field !== undefined) {
+    options[field] = parsed;
+  }
   return FLAG_OK;
 }
 

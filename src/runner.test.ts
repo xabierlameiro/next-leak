@@ -406,7 +406,7 @@ describe("mutation-hardening: runner, second pass", () => {
         },
         writingDeps()
       );
-      expect((await snapshotsUnder(report.workDir)).length).toBe(2);
+      expect(await snapshotsUnder(report.workDir)).toHaveLength(2);
       expect((await readdir(outputDir)).sort()).toEqual(
         ["2020-01-02T00-00-00-000Z", path.basename(report.workDir)].sort()
       );

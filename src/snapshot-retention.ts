@@ -30,23 +30,25 @@ export function keepsSnapshots(
  * Returns the bytes removed. Nothing but `.heapsnapshot` files is touched.
  */
 export async function removeRouteSnapshots(workDir: string, routeDir: string): Promise<number> {
-  let removed = 0;
-  const entries = await readdir(workDir, { withFileTypes: true });
-  for (const entry of entries) {
-    if (!entry.isDirectory() || (entry.name !== routeDir && !entry.name.startsWith(`${routeDir}-`))) {
-      continue;
-    }
-    const dir = path.join(workDir, entry.name);
-    for (const file of await readdir(dir)) {
-      if (!file.endsWith(SNAPSHOT)) {
-        continue;
-      }
-      const target = path.join(dir, file);
-      removed += (await stat(target)).size;
-      await rm(target, { force: true });
-    }
-  }
-  return removed;
+  const passDirs = (await readdir(workDir, { withFileTypes: true }))
+    .filter((entry) => entry.isDirectory())
+    .filter((entry) => entry.name === routeDir || entry.name.startsWith(`${routeDir}-`))
+    .map((entry) => path.join(workDir, entry.name));
+  const snapshots = (
+    await Promise.all(
+      passDirs.map(async (dir) =>
+        (await readdir(dir)).filter((file) => file.endsWith(SNAPSHOT)).map((file) => path.join(dir, file))
+      )
+    )
+  ).flat();
+  const sizes = await Promise.all(
+    snapshots.map(async (file) => {
+      const { size } = await stat(file);
+      await rm(file, { force: true });
+      return size;
+    })
+  );
+  return sizes.reduce((total, size) => total + size, 0);
 }
 
 /**
@@ -58,11 +60,10 @@ export async function pruneRuns(outputDir: string, keep: number): Promise<string
   const runs = (await readdir(outputDir, { withFileTypes: true }))
     .filter((entry) => entry.isDirectory() && RUN_DIR.test(entry.name))
     .map((entry) => entry.name)
-    .sort();
+    // Fixed-width ISO times: lexical order is time order.
+    .sort((a, b) => a.localeCompare(b));
   const stale = runs.slice(0, Math.max(0, runs.length - keep));
-  for (const name of stale) {
-    await rm(path.join(outputDir, name), { recursive: true, force: true });
-  }
+  await Promise.all(stale.map((name) => rm(path.join(outputDir, name), { recursive: true, force: true })));
   return stale;
 }
 

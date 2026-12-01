@@ -484,22 +484,24 @@ async function dropUnusedSnapshots(
   options: RunOptions,
   progress: ProgressFn
 ): Promise<void> {
-  for (const [index, route] of reports.entries()) {
-    if (route.status !== "measured") {
-      continue;
-    }
-    const verdict = effectiveVerdict(route);
-    if (keepsSnapshots(verdict, options)) {
-      continue;
-    }
-    const routeDir = `${String(index + 1).padStart(2, "0")}-${routeSlug(route.route)}`;
-    const bytes = await removeRouteSnapshots(workDir, routeDir);
-    if (bytes > 0) {
-      reports[index] = { ...route, snapshotsRemoved: true };
-      progress(
-        `removed ${(bytes / (1024 * 1024)).toFixed(1)} MB of snapshots for ${route.route} ` +
-          `(${verdict}: never diffed; --keep-snapshots keeps them)`
-      );
-    }
-  }
+  await Promise.all(
+    reports.map(async (route, index) => {
+      if (route.status !== "measured") {
+        return;
+      }
+      const verdict = effectiveVerdict(route);
+      if (keepsSnapshots(verdict, options)) {
+        return;
+      }
+      const routeDir = `${String(index + 1).padStart(2, "0")}-${routeSlug(route.route)}`;
+      const bytes = await removeRouteSnapshots(workDir, routeDir);
+      if (bytes > 0) {
+        reports[index] = { ...route, snapshotsRemoved: true };
+        progress(
+          `removed ${(bytes / (1024 * 1024)).toFixed(1)} MB of snapshots for ${route.route} ` +
+            `(${verdict}: never diffed; --keep-snapshots keeps them)`
+        );
+      }
+    })
+  );
 }
