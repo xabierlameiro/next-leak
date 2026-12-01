@@ -135,11 +135,17 @@ export type HeapExhaustedEvidence = {
  */
 export class HeapExhaustedError extends Error {
   readonly evidence: HeapExhaustedEvidence;
+  /**
+   * Which limit it broke: V8's heap, or the memory the machine or container
+   * allows (the kernel's out-of-memory killer ended it).
+   */
+  readonly limit: "heap" | "memory";
 
-  constructor(message: string, evidence: HeapExhaustedEvidence) {
+  constructor(message: string, evidence: HeapExhaustedEvidence, limit: "heap" | "memory" = "heap") {
     super(message);
     this.name = "HeapExhaustedError";
     this.evidence = evidence;
+    this.limit = limit;
   }
 }
 
@@ -586,7 +592,7 @@ export async function runRitual(
     // the more useful error — and heap exhaustion is a finding, not noise.
     const death = app.explainExit();
     if (death !== null) {
-      if (death.heapExhausted) {
+      if (death.heapExhausted || death.memoryExhausted) {
         // The outcome decides, the same way it does for a build worker: a
         // process that could not survive its own load leaked, whatever shape
         // the truncated curve has. Carrying the samples out means the report
@@ -599,7 +605,7 @@ export async function runRitual(
           cyclesRequested: cycles,
           requestsPerCycle: loadRequests,
           baselineSnapshot,
-        });
+        }, death.heapExhausted ? "heap" : "memory");
       }
       throw new Error(death.reason);
     }

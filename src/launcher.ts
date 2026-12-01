@@ -5,6 +5,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { CONTROL_TOKEN_HEADER } from "./control-server.js";
+import { watchOomKills } from "./oom-kill.js";
 
 const controlFileSchema = z.object({ port: z.number(), pid: z.number() });
 
@@ -94,6 +95,12 @@ export type LaunchedApp = {
 export type RuntimeDeath = {
   reason: string;
   heapExhausted: boolean;
+  /**
+   * The kernel's out-of-memory killer ended it: memory outside the V8 heap,
+   * which --max-old-space-size does not bound, outgrew the machine or the
+   * container. A finding too, for the same reason as heap exhaustion.
+   */
+  memoryExhausted: boolean;
 };
 
 export class LaunchError extends Error {
@@ -185,6 +192,17 @@ export function explainRuntimeFailure(stderr: string, maxOldSpaceMb: number): st
     );
   }
   return `the measured process exited mid-run. ${explainStartupFailure(stderr)}`;
+}
+
+/** A process the kernel's out-of-memory killer ended, in one sentence a reader can act on. */
+export function explainMemoryKill(maxOldSpaceMb: number): string {
+  return (
+    `the measured process was killed by the system's out-of-memory killer mid-run ` +
+    `(its memory cgroup recorded the kill). That is the measurement: under this load ` +
+    `it outgrew the memory this machine or container allows, outside the V8 heap — ` +
+    `--max-old-space-size=${maxOldSpaceMb} MB does not bound Buffers or native memory. ` +
+    `Lower --requests/--connections to measure a lighter regime.`
+  );
 }
 
 /**
@@ -407,8 +425,12 @@ export async function launchInstrumented(options: LaunchOptions): Promise<Launch
   if (options.dev !== undefined) {
     devServers.add(child);
   }
-  child.once("exit", () => {
+  // Read before the load starts: an OOM kill shows as this count rising.
+  const killedForMemory = child.pid === undefined ? () => false : watchOomKills(child.pid);
+  let exitSignal: NodeJS.Signals | null = null;
+  child.once("exit", (_code, signal) => {
     exited = true;
+    exitSignal = signal;
     activeChildren.delete(child);
   });
   const failed = (): string | undefined =>
@@ -493,12 +515,14 @@ export async function launchInstrumented(options: LaunchOptions): Promise<Launch
           return null;
         }
         const stderr = stderrWindow();
+        const heapExhausted = stderrShowsHeapExhaustion(stderr);
+        const memoryExhausted = !heapExhausted && killedForMemory(exitSignal);
         return {
-          reason: explainRuntimeFailure(
-            stderr,
-            options.maxOldSpaceMb ?? DEFAULT_MAX_OLD_SPACE_MB
-          ),
-          heapExhausted: stderrShowsHeapExhaustion(stderr),
+          reason: memoryExhausted
+            ? explainMemoryKill(options.maxOldSpaceMb ?? DEFAULT_MAX_OLD_SPACE_MB)
+            : explainRuntimeFailure(stderr, options.maxOldSpaceMb ?? DEFAULT_MAX_OLD_SPACE_MB),
+          heapExhausted,
+          memoryExhausted,
         };
       },
       close: async () => {

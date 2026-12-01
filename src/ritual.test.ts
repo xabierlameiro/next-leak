@@ -539,7 +539,7 @@ describe("mutation-hardening: ritual", () => {
         const app = await harness!.deps.launch(options);
         return {
           ...app,
-          explainExit: () => ({ reason: "the app exited mid-run", heapExhausted: false }),
+          explainExit: () => ({ reason: "the app exited mid-run", heapExhausted: false, memoryExhausted: false }),
         };
       },
     };
@@ -561,6 +561,7 @@ describe("mutation-hardening: ritual", () => {
           explainExit: () => ({
             reason: "the measured process ran out of heap (limit 512 MB)",
             heapExhausted: true,
+            memoryExhausted: false,
           }),
         };
       },
@@ -578,6 +579,28 @@ describe("mutation-hardening: ritual", () => {
     expect(error.evidence.cyclesRequested).toBeGreaterThan(0);
   });
 
+  // vercel/next.js#97938 on 16.3.0 with Node 22: 13.7 GB outside the heap.
+  it("raises an out-of-memory kill as the same finding, naming the limit", async () => {
+    harness = await makeHarness([29 * MB, 31 * MB], { failLoadCall: 2 });
+    const killed = {
+      ...harness.deps,
+      launch: async (options: Parameters<RitualDeps["launch"]>[0]) => {
+        const app = await harness!.deps.launch(options);
+        return {
+          ...app,
+          explainExit: () => ({
+            reason: "killed by the system's out-of-memory killer",
+            heapExhausted: false,
+            memoryExhausted: true,
+          }),
+        };
+      },
+    };
+    const raised = await runRitual(await baseOptions(), killed).catch((cause: unknown) => cause);
+    expect(raised).toBeInstanceOf(HeapExhaustedError);
+    expect((raised as HeapExhaustedError).limit).toBe("memory");
+  });
+
   it("does not treat a non-heap death as a finding", async () => {
     harness = await makeHarness([29 * MB, 31 * MB], { failLoadCall: 2 });
     const other = {
@@ -586,7 +609,7 @@ describe("mutation-hardening: ritual", () => {
         const app = await harness!.deps.launch(options);
         return {
           ...app,
-          explainExit: () => ({ reason: "the port was taken", heapExhausted: false }),
+          explainExit: () => ({ reason: "the port was taken", heapExhausted: false, memoryExhausted: false }),
         };
       },
     };

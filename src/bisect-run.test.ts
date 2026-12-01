@@ -44,6 +44,19 @@ describe("judgementOf", () => {
         requestsPerCycle: 300,
       })
     ).toEqual({ judgement: "bad", detail: "ran out of heap: out of heap at cycle 3" });
+    expect(
+      judgementOf({
+        route: "/x",
+        status: "died-of-memory",
+        requestPath: "/x",
+        reason: "killed by the out-of-memory killer",
+        memorySamples: [],
+        peaks: [],
+        cyclesCompleted: 1,
+        cyclesRequested: 4,
+        requestsPerCycle: 300,
+      })
+    ).toEqual({ judgement: "bad", detail: "killed for memory: killed by the out-of-memory killer" });
   });
 
   it("skips what does not decide", () => {

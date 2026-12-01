@@ -37,6 +37,19 @@ export type NodeVersionResult = {
   heldBytes?: number;
 };
 
+/** What a route that died mid-run left behind. */
+export type DiedMidRun = {
+  route: string;
+  requestPath: string;
+  reason: string;
+  /** Post-GC readings up to the death; may be as short as the baseline. */
+  memorySamples: HeapSample[];
+  peaks: PeakSample[];
+  cyclesCompleted: number;
+  cyclesRequested: number;
+  requestsPerCycle: number;
+};
+
 export type RouteReport =
   | { route: string; status: "skipped"; reason: string }
   | { route: string; status: "failed"; reason: string }
@@ -49,19 +62,16 @@ export type RouteReport =
    * Kept apart from `measured` because there is no after-snapshot and no
    * complete trend, and dressing it as a full measurement would claim data
    * that does not exist.
+   *
+   * `died-of-heap`: V8 stopped it at --max-old-space-size.
    */
-  | {
-      route: string;
-      status: "died-of-heap";
-      requestPath: string;
-      reason: string;
-      /** Post-GC readings up to the death; may be as short as the baseline. */
-      memorySamples: HeapSample[];
-      peaks: PeakSample[];
-      cyclesCompleted: number;
-      cyclesRequested: number;
-      requestsPerCycle: number;
-    }
+  | ({ status: "died-of-heap" } & DiedMidRun)
+  /**
+   * The kernel's out-of-memory killer stopped it: memory outside the heap
+   * (Buffers, native caches) outgrew the machine or container, which
+   * --max-old-space-size does not bound. The same finding as a heap death.
+   */
+  | ({ status: "died-of-memory" } & DiedMidRun)
   /**
    * The route was reachable, but the load could not have exercised the code
    * path it represents — so no verdict is emitted. Measuring an ISR route
@@ -350,4 +360,3 @@ export type MeasurementContext = {
   /** Saves the route's best result so far, before a further pass starts. */
   checkpoint?: (inProgress: RouteReport) => Promise<void>;
 };
-

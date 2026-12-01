@@ -345,7 +345,8 @@ async function main(): Promise<void> {
   // run did produce a finding and must not also claim it measured nothing.
   if (
     !report.routes.some(
-      (route) => route.status === "measured" || route.status === "died-of-heap"
+      (route) =>
+        route.status === "measured" || route.status === "died-of-heap" || route.status === "died-of-memory"
     )
   ) {
     console.error("error: no route was measured — nothing above is a verdict about your app");

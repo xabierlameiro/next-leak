@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   appNeverListened,
+  explainMemoryKill,
   explainRuntimeFailure,
   explainStartupFailure,
   meansNotListening,
@@ -93,6 +94,15 @@ describe("explainRuntimeFailure", () => {
 // The app port staying shut is the one failure the launcher used to describe
 // by naming the port and nothing else — while holding the process's own
 // explanation in a buffer it only printed if the process had died (#71).
+describe("explainMemoryKill", () => {
+  it("names the killer, the heap cap that did not bound it, and what to change", () => {
+    const text = explainMemoryKill(3072);
+    expect(text).toContain("killed by the system's out-of-memory killer mid-run");
+    expect(text).toContain("--max-old-space-size=3072 MB does not bound Buffers or native memory");
+    expect(text).toContain("Lower --requests/--connections");
+  });
+});
+
 describe("appNeverListened", () => {
   it("hands over what the process wrote while starting", () => {
     const message = appNeverListened("127.0.0.1", 44203, 60_000, "Error: DATABASE_URL is not set\n");

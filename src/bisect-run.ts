@@ -152,6 +152,9 @@ export function judgementOf(route: RouteReport | undefined): { judgement: Judgem
   if (route.status === "died-of-heap") {
     return { judgement: "bad", detail: `ran out of heap: ${route.reason}` };
   }
+  if (route.status === "died-of-memory") {
+    return { judgement: "bad", detail: `killed for memory: ${route.reason}` };
+  }
   if (route.status !== "measured") {
     return { judgement: "skip", detail: `${route.status}: ${route.reason}` };
   }

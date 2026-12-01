@@ -153,7 +153,7 @@ Every report prints the gate it used.
 | `--connections <n>` | 100 | Concurrent connections |
 | `--idle <seconds>` | 30 | **Maximum** wait before each sample; the run continues as soon as the heap settles |
 | `--warmup <n>` | 200 | Requests before the baseline snapshot. Lower it on apps that cache per request: warm-up fills those caches and the baseline then measures the warm-up, not the app. The run says so when it happens |
-| `--max-old-space <mb>` | 512 | Heap cap of each measured process. Raise it for apps whose legitimate working set is larger, or they die under measurement |
+| `--max-old-space <mb>` | 512 | Heap cap of each measured process. Raise it for apps whose legitimate working set is larger, or they die under measurement. Memory outside the heap is not capped: a process the kernel's out-of-memory killer ends mid-run (its cgroup's `oom_kill` count rose, Linux) is reported `leak`, as `died-of-memory` |
 | `--ready-timeout <seconds>` | 60 | How long each measured process gets to start listening. Raise it for apps that boot slowly. A process that never listens reports whatever it wrote to stderr while trying |
 | `--quick` | off | Fast preset (2000 requests × 4 cycles, 8s idle) — the exact profile the real-app validation ran with. Same cycle count as the default; what it trades away is traffic per cycle, so it sits on the noise floor and is less sensitive to slow leaks. Explicit flags override it |
 | `--no-resolve` | off | Skip the second pass on inconclusive routes and every confirmation from a fresh server |
@@ -498,8 +498,8 @@ without install scripts, built, and measured on the one route with the usual
 run options. Your app directory is not touched, and a later bisect reuses the
 versions already built.
 
-A version is bad when the route comes back `leak` (or runs out of heap), good
-when it settles (`stable`, `saturating`, `pressure`), and skipped when it is
+A version is bad when the route comes back `leak` (or runs out of heap, or the
+system kills it for memory), good when it settles (`stable`, `saturating`, `pressure`), and skipped when it is
 undecided or cannot be installed, built or measured. Both ends are measured
 first: if the good end leaks too, or the bad end does not, the range does not
 hold the change and the bisect says so instead of spending builds. It prints

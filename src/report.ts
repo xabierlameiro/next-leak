@@ -408,10 +408,11 @@ function routeLines(route: RouteReport, parameters: RunParameters): string[] {
   // A process that could not survive its own load leaked, and says so with the
   // same word as any other leak. The curve is shown truncated because it is:
   // what makes this a verdict is the death, not the slope.
-  if (route.status === "died-of-heap") {
+  if (route.status === "died-of-heap" || route.status === "died-of-memory") {
     const curve = route.memorySamples.map((sample) => formatMb(sample.heapUsed)).join(" → ");
+    const death = route.status === "died-of-heap" ? "ran out of heap" : "killed for memory";
     return [
-      `  ${VERDICT_ICON.leak} ${route.route}  leak  (ran out of heap after ` +
+      `  ${VERDICT_ICON.leak} ${route.route}  leak  (${death} after ` +
         `${route.cyclesCompleted} of ${route.cyclesRequested} cycles)` +
         (curve === "" ? "" : `  heap ${curve}`),
       `      ${route.reason}`,
@@ -491,7 +492,8 @@ function coverageLine(report: RunReport): string {
   // summary must not tell the reader nothing was measured on the same screen
   // where the verdict says `leak`.
   const measured = report.routes.filter(
-    (route) => route.status === "measured" || route.status === "died-of-heap"
+    (route) =>
+      route.status === "measured" || route.status === "died-of-heap" || route.status === "died-of-memory"
   ).length;
   if (measured === total) {
     return `measured all ${total} discovered route(s)`;

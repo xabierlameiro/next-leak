@@ -320,6 +320,15 @@ describe("a route that ran out of heap", () => {
     return report;
   };
 
+  it("shows a route killed for memory the same way, with its own cause", () => {
+    const report = withDeath();
+    report.routes = report.routes.map((route) =>
+      route.status === "died-of-heap" ? { ...route, status: "died-of-memory" as const } : route
+    );
+    const html = renderHtmlReport(report);
+    expect(html).toContain("Killed by the system's out-of-memory killer after 1 of 4 cycles");
+  });
+
   it("shows it as a leak rather than dropping it from the page", () => {
     const html = renderHtmlReport(withDeath());
 
