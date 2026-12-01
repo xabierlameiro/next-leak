@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { formatBisect, runBisect } from "./bisect-run.js";
+import { measurementOptionsFrom } from "./cli-run-options.js";
 import { spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -9,7 +11,7 @@ import { formatBuildReport } from "./build-report.js";
 import { runBuildMeasurement } from "./build-run.js";
 import { discardPendingSnapshotsSync } from "./build-snapshot.js";
 import { validateDevTarget } from "./dev-target.js";
-import { helpText, parseCliArgs, type ParsedCli } from "./cli-args.js";
+import { helpText, parseCliArgs, type CliBisectOptions, type ParsedCli } from "./cli-args.js";
 import { checkRuntime } from "./guards.js";
 import { NodeBinaryError, resolveNodeBinaries, type NodeBinary } from "./node-binaries.js";
 import { runSelfCheck } from "./self-check.js";
@@ -176,6 +178,45 @@ async function writeConfigSkeleton(appDir: string, dev: boolean): Promise<void> 
   console.log(writtenConfigNote(skeleton));
 }
 
+async function runBisectCommand(options: CliBisectOptions): Promise<void> {
+  const aborter = installInterruptHandlers();
+  let nodeBinaries: NodeBinary[] | undefined;
+  if (options.node !== null) {
+    try {
+      nodeBinaries = await resolveNodeBinaries(options.node);
+    } catch (cause) {
+      if (!(cause instanceof NodeBinaryError)) {
+        throw cause;
+      }
+      console.error(`error: ${terminalSafe(cause.message)}`);
+      process.exitCode = 1;
+      return;
+    }
+  }
+  const report = await runBisect({
+    appDir: path.resolve(options.appDir),
+    bootstrapPath: fileURLToPath(new URL("./bootstrap.js", import.meta.url)),
+    range: options.range,
+    canary: options.canary,
+    route: options.route,
+    ...(options.output !== null && { outputDir: options.output }),
+    measurement: {
+      ...measurementOptionsFrom(options),
+      ...(nodeBinaries !== undefined && { nodeBinaries }),
+    },
+    signal: aborter.signal,
+    onProgress: (message) => console.error(`· ${terminalSafe(message)}`),
+  });
+  console.log(formatBisect(report));
+  // An answer, even "the range holds no change", is a success; a search that
+  // could not judge an end, or was stopped, is not.
+  if (report.outcome.kind === "interrupted") {
+    process.exitCode = 130;
+  } else if (report.outcome.kind === "end-unjudged") {
+    process.exitCode = 1;
+  }
+}
+
 async function main(): Promise<void> {
   const parsed = parseCliArgs(process.argv.slice(2));
   if (handleNonRunCommand(parsed)) {
@@ -187,6 +228,14 @@ async function main(): Promise<void> {
       parsed.options.output,
       parsed.options.attributeBuild
     );
+    return;
+  }
+  if (parsed.kind === "bisect") {
+    if (!hasHeapHeadroom()) {
+      reexecWithHeadroom();
+      return;
+    }
+    await runBisectCommand(parsed.options);
     return;
   }
   if (parsed.kind !== "run") {
@@ -209,9 +258,6 @@ async function main(): Promise<void> {
   // default cycle count — what it trades away is traffic per cycle, so the
   // gate sits on its noise floor and the run is less sensitive to slow leaks.
   // Explicit flags override it, so `--quick --cycles 6` works.
-  const quickPreset = options.quick
-    ? { loadRequests: 2000, cycles: 4, idleMs: 8000 }
-    : {};
   const bootstrapPath = fileURLToPath(new URL("./bootstrap.js", import.meta.url));
 
   let nodeBinaries: NodeBinary[] | undefined;
@@ -262,25 +308,11 @@ async function main(): Promise<void> {
     signal: aborter.signal,
     ...(harnessVerifiedAt !== undefined && { harnessVerifiedAt }),
     ...(harnessNoise !== undefined && { harnessNoise }),
-    ...quickPreset,
+    ...measurementOptionsFrom(options),
     ...(options.routes !== null && { routeFilter: options.routes }),
-    ...(options.cycles !== null && { cycles: options.cycles }),
     ...(options.repeat !== null && { repeat: options.repeat }),
-    ...(options.confirmBudgetMinutes !== null && {
-      confirmBudgetMs: options.confirmBudgetMinutes * 60_000,
-    }),
     ...(nodeBinaries !== undefined && { nodeBinaries }),
     ...(options.dev && { dev: true }),
-    ...(options.requests !== null && { loadRequests: options.requests }),
-    ...(options.connections !== null && { connections: options.connections }),
-    ...(options.idleSeconds !== null && { idleMs: options.idleSeconds * 1000 }),
-    ...(options.warmupRequests !== null && { warmupRequests: options.warmupRequests }),
-    ...(options.maxOldSpaceMb !== null && { maxOldSpaceMb: options.maxOldSpaceMb }),
-    ...(options.readyTimeoutSeconds !== null && {
-      readyTimeoutMs: options.readyTimeoutSeconds * 1000,
-    }),
-    ...(options.diffAll && { diffAll: true }),
-    ...(options.noResolve && { resolveInconclusive: false }),
     ...(options.output !== null && { outputDir: options.output }),
     onProgress: (message) => console.error(`· ${terminalSafe(message)}`),
   });

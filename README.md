@@ -482,6 +482,34 @@ the markup.
 
 Snapshots are the ground truth: load them in Chrome DevTools (Memory → Load → Comparison) and check every claim yourself. Runs accumulate — each keeps its snapshots (tens of MB per route); delete old timestamp folders when done.
 
+## Which version broke it: `next-leak bisect`
+
+```bash
+npx next-leak bisect . --next 16.4.2..16.4.6 --routes /blog/[slug] --requests 300
+```
+
+Maintainers ask which release regressed. `bisect` takes a version that does
+not leak and one that does, lists the published releases between them from
+the npm registry (stable only, or canaries too with `--canary`), and searches
+them by halves. Each version gets its own copy of the app under
+`.next-leak/bisect-<good>-<bad>/workspaces/`, with `next` (and `@next/*`,
+`eslint-config-next`) pinned, installed with the app's package manager
+without install scripts, built, and measured on the one route with the usual
+run options. Your app directory is not touched, and a later bisect reuses the
+versions already built.
+
+A version is bad when the route comes back `leak` (or runs out of heap), good
+when it settles (`stable`, `saturating`, `pressure`), and skipped when it is
+undecided or cannot be installed, built or measured. Both ends are measured
+first: if the good end leaks too, or the bad end does not, the range does not
+hold the change and the bisect says so instead of spending builds. It prints
+every version's verdict, the first that leaks and the last that does not, and
+the GitHub compare link between them, and writes `bisect.json`.
+
+Expect about log₂(versions) + 2 builds and measurements. The app must build
+with `output: "standalone"`, as for a normal run. `next dev` and
+`next build` are not bisected yet.
+
 ## Why not just use…
 
 | | What it gives you | Where it stops |

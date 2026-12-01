@@ -62,7 +62,13 @@
     "src/corpus.ts",
     "src/eta.ts",
     "src/format-duration.ts",
-    "src/isr-cleanup.ts"
+    "src/isr-cleanup.ts",
+    "src/bisect.ts",
+    "src/next-versions.ts",
+    "src/bisect-run.ts",
+    "src/bisect-workspace.ts",
+    "src/harness-noise.ts",
+    "src/cli-run-options.ts"
   ],
   "thresholds": {
     "high": 90,

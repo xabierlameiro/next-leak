@@ -1,0 +1,35 @@
+import type { CliRunOptions } from "./cli-args.js";
+import type { RunOptions } from "./run-types.js";
+
+/**
+ * How each route is loaded and judged, from the command line: everything a
+ * run and a bisect share. Where to measure, which routes and on which Node
+ * are each command's own business.
+ */
+export function measurementOptionsFrom(
+  options: CliRunOptions
+): Partial<Omit<RunOptions, "appDir" | "bootstrapPath">> {
+  // The exact profile the real-app revalidation ran with (22 routes, zero
+  // false positives): fast enough to finish over coffee. It matches the
+  // default cycle count — what it trades away is traffic per cycle, so the
+  // gate sits on its noise floor and the run is less sensitive to slow leaks.
+  // Explicit flags override it, so `--quick --cycles 6` works.
+  const quickPreset = options.quick ? { loadRequests: 2000, cycles: 4, idleMs: 8000 } : {};
+  return {
+    ...quickPreset,
+    ...(options.cycles !== null && { cycles: options.cycles }),
+    ...(options.confirmBudgetMinutes !== null && {
+      confirmBudgetMs: options.confirmBudgetMinutes * 60_000,
+    }),
+    ...(options.requests !== null && { loadRequests: options.requests }),
+    ...(options.connections !== null && { connections: options.connections }),
+    ...(options.idleSeconds !== null && { idleMs: options.idleSeconds * 1000 }),
+    ...(options.warmupRequests !== null && { warmupRequests: options.warmupRequests }),
+    ...(options.maxOldSpaceMb !== null && { maxOldSpaceMb: options.maxOldSpaceMb }),
+    ...(options.readyTimeoutSeconds !== null && {
+      readyTimeoutMs: options.readyTimeoutSeconds * 1000,
+    }),
+    ...(options.diffAll && { diffAll: true }),
+    ...(options.noResolve && { resolveInconclusive: false }),
+  };
+}

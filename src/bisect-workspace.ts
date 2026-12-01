@@ -1,0 +1,163 @@
+import { spawn } from "node:child_process";
+import { cp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+/**
+ * One version of the app, installed and built in a directory of its own.
+ *
+ * The user's app is never touched: it is copied, `next` is pinned in the copy,
+ * and the copy is installed and built. Workspaces are kept under the bisect's
+ * output directory, so a second bisect over an overlapping range reuses every
+ * version already built.
+ */
+
+/** Directories never copied: what an install or a build makes again. */
+const NOT_COPIED = new Set(["node_modules", ".next", ".next-leak", ".git"]);
+
+/** Written last, so a workspace that has it was built to the end. */
+const BUILT_MARKER = ".next-leak-bisect.json";
+
+export type PackageManager = "pnpm" | "yarn" | "npm";
+
+export type ExecResult = { code: number | null; output: string };
+export type Exec = (command: string, args: readonly string[], cwd: string) => Promise<ExecResult>;
+
+export type WorkspaceResult =
+  | { ok: true; dir: string; reused: boolean }
+  | { ok: false; dir: string; stage: "install" | "build"; reason: string };
+
+/** The package manager the app's lockfile names; npm when there is none. */
+export async function packageManagerOf(appDir: string): Promise<PackageManager> {
+  if (await exists(path.join(appDir, "pnpm-lock.yaml"))) return "pnpm";
+  if (await exists(path.join(appDir, "yarn.lock"))) return "yarn";
+  return "npm";
+}
+
+/**
+ * Pins `next` and the packages released with it (`@next/*`,
+ * `eslint-config-next`) to one version. Anything else stays as the app has it.
+ */
+export function pinNext(packageJson: Record<string, unknown>, version: string): Record<string, unknown> {
+  const pinned: Record<string, unknown> = { ...packageJson };
+  for (const field of ["dependencies", "devDependencies"] as const) {
+    const deps = packageJson[field];
+    if (typeof deps !== "object" || deps === null) {
+      continue;
+    }
+    pinned[field] = Object.fromEntries(
+      Object.entries(deps as Record<string, string>).map(([name, range]) => [
+        name,
+        name === "next" || name === "eslint-config-next" || name.startsWith("@next/") ? version : range,
+      ])
+    );
+  }
+  return pinned;
+}
+
+/**
+ * The install command for a workspace whose `next` was just changed.
+ *
+ * The lockfile cannot be frozen: it pins the old version. Install scripts are
+ * skipped, as in every reproduction measured here; Next ships its compiler as
+ * optional packages, not through a script.
+ */
+export function installCommand(manager: PackageManager): { command: string; args: string[] } {
+  switch (manager) {
+    case "pnpm":
+      return { command: "pnpm", args: ["install", "--no-frozen-lockfile", "--ignore-scripts"] };
+    case "yarn":
+      return { command: "yarn", args: ["install", "--no-immutable", "--ignore-scripts"] };
+    case "npm":
+      return { command: "npm", args: ["install", "--ignore-scripts", "--no-audit", "--no-fund"] };
+  }
+}
+
+export type WorkspaceOptions = {
+  appDir: string;
+  version: string;
+  /** Parent of every version's workspace. */
+  root: string;
+  exec?: Exec;
+  onProgress?: (message: string) => void;
+};
+
+/** Copies, pins, installs and builds one version; reuses a workspace already built. */
+export async function prepareWorkspace(options: WorkspaceOptions): Promise<WorkspaceResult> {
+  const exec = options.exec ?? spawnExec;
+  const progress = options.onProgress ?? (() => {});
+  const dir = path.join(options.root, `next-${options.version}`);
+  if (await builtFor(dir, options.version)) {
+    progress(`next ${options.version}: reusing the workspace built before`);
+    return { ok: true, dir, reused: true };
+  }
+
+  await rm(dir, { recursive: true, force: true });
+  await mkdir(dir, { recursive: true });
+  await cp(options.appDir, dir, {
+    recursive: true,
+    filter: (source) => !NOT_COPIED.has(path.basename(source)) || source === options.appDir,
+  });
+  const packagePath = path.join(dir, "package.json");
+  const packageJson = JSON.parse(await readFile(packagePath, "utf8")) as Record<string, unknown>;
+  await writeFile(packagePath, `${JSON.stringify(pinNext(packageJson, options.version), null, 2)}\n`);
+
+  const manager = await packageManagerOf(dir);
+  const install = installCommand(manager);
+  progress(`next ${options.version}: installing with ${manager}`);
+  const installed = await exec(install.command, install.args, dir);
+  if (installed.code !== 0) {
+    return { ok: false, dir, stage: "install", reason: lastLines(installed.output) };
+  }
+
+  progress(`next ${options.version}: building`);
+  const built = await exec(
+    process.execPath,
+    [path.join(dir, "node_modules", "next", "dist", "bin", "next"), "build"],
+    dir
+  );
+  if (built.code !== 0) {
+    return { ok: false, dir, stage: "build", reason: lastLines(built.output) };
+  }
+  await writeFile(path.join(dir, BUILT_MARKER), `${JSON.stringify({ version: options.version })}\n`);
+  return { ok: true, dir, reused: false };
+}
+
+async function builtFor(dir: string, version: string): Promise<boolean> {
+  try {
+    const marker = JSON.parse(await readFile(path.join(dir, BUILT_MARKER), "utf8")) as {
+      version?: unknown;
+    };
+    return marker.version === version;
+  } catch {
+    return false;
+  }
+}
+
+async function exists(file: string): Promise<boolean> {
+  try {
+    await stat(file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The tail of a command's output: where installers and builds say what broke. */
+export function lastLines(output: string, count = 12): string {
+  return output.trimEnd().split("\n").slice(-count).join("\n");
+}
+
+/** Runs a command, output and errors interleaved, never throwing on a non-zero exit. */
+export const spawnExec: Exec = (command, args, cwd) =>
+  new Promise((resolve) => {
+    const child = spawn(command, args, { cwd, env: process.env, stdio: ["ignore", "pipe", "pipe"] });
+    let output = "";
+    const keep = (chunk: Buffer): void => {
+      // The tail is what gets reported; a build log can run to megabytes.
+      output = (output + chunk.toString()).slice(-64 * 1024);
+    };
+    child.stdout.on("data", keep);
+    child.stderr.on("data", keep);
+    child.on("error", (cause) => resolve({ code: null, output: `${output}\n${cause.message}` }));
+    child.on("close", (code) => resolve({ code, output }));
+  });
