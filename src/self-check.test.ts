@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { RitualOptions, RitualResult } from "./ritual.js";
 import { runSelfCheck } from "./self-check.js";
+import { minGrowthFor } from "./trend.js";
 
 const MB = 1024 * 1024;
 
 function ritualResult(
   options: RitualOptions,
   verdict: "leak" | "stable",
-  growthPerCycle: number
+  growthPerCycle: number,
+  deltas: number[] = []
 ): RitualResult {
   return {
     route: options.route,
@@ -21,7 +23,7 @@ function ritualResult(
     unreclaimedTrend: { verdict: "inconclusive", growthPerCycle: 0, deltas: [] },
     baselineSnapshot: "/tmp/baseline.heapsnapshot",
     afterSnapshot: "/tmp/after.heapsnapshot",
-    trend: { verdict, growthPerCycle, deltas: [] },
+    trend: { verdict, growthPerCycle, deltas },
     requestsPerCycle: 5000,
     minGrowthPerCycle: 256 * 1024,
   };
@@ -80,6 +82,37 @@ describe("runSelfCheck", () => {
     expect(seen?.loadRequests).toBe(300);
     expect(seen?.connections).toBe(8);
     expect(seen?.maxOldSpaceMb).toBe(1024);
+    // At least eight cycles, so the noise estimate rests on seven deltas.
+    expect(seen?.cycles).toBe(8);
+  });
+
+  it("keeps more cycles when the caller asked for them", async () => {
+    let seen: RitualOptions | undefined;
+    await runSelfCheck(
+      { bootstrapPath: "/fake/bootstrap.js", appPort: 65_002, cycles: 12 },
+      {
+        ritual: async (options) => {
+          seen = options;
+          return ritualResult(options, "leak", 5 * MB);
+        },
+      }
+    );
+    expect(seen?.cycles).toBe(12);
+  });
+
+  it("measures the harness's noise from the spread of the planted deltas", async () => {
+    // Deltas around 40 MB with one wild cycle: the median absolute deviation
+    // ignores it. Deviations from 40.0: 0.1, 0, 0.1, 0.2, 5, 0, 0.1 MB → MAD 0.1 MB.
+    const deltas = [40.1, 40.0, 39.9, 40.2, 45.0, 40.0, 39.9].map((mb) => mb * MB);
+    const result = await runSelfCheck(
+      { bootstrapPath: "/fake/bootstrap.js", appPort: 65_003 },
+      { ritual: async (options) => ritualResult(options, "leak", 40 * MB, deltas) }
+    );
+
+    expect(result.noisePerCycle).toBeCloseTo(1.4826 * 0.1 * MB, -2);
+    // The gate the routes' verdicts use at 5000 requests a cycle.
+    expect(result.gatePerCycle).toBe(minGrowthFor(5000));
+    expect(result.summary).toContain("Harness noise 152 KB/cycle against a");
   });
 
   it("cleans up the planted server even when the ritual throws", async () => {

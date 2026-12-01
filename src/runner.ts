@@ -409,7 +409,11 @@ export async function runMeasurement(
     harness:
       options.harnessVerifiedAt === undefined
         ? { verified: false }
-        : { verified: true, growthPer1000Requests: options.harnessVerifiedAt },
+        : {
+            verified: true,
+            growthPer1000Requests: options.harnessVerifiedAt,
+            ...options.harnessNoise,
+          },
     environment: captureEnvironment(
       nextVersion,
       (options.nodeBinaries ?? []).map((binary) => binary.version),

@@ -157,7 +157,7 @@ Every report prints the gate it used.
 | `--ready-timeout <seconds>` | 60 | How long each measured process gets to start listening. Raise it for apps that boot slowly. A process that never listens reports whatever it wrote to stderr while trying |
 | `--quick` | off | Fast preset (2000 requests × 4 cycles, 8s idle) — the exact profile the real-app validation ran with. Same cycle count as the default; what it trades away is traffic per cycle, so it sits on the noise floor and is less sensitive to slow leaks. Explicit flags override it |
 | `--no-resolve` | off | Skip the second pass on inconclusive routes and every confirmation from a fresh server |
-| `--self-check` | off | Measure a planted leak first to prove the harness works here. Costs one route's worth of time; a run that cannot detect 8 KB per request produces verdicts worth nothing |
+| `--self-check` | off | Measure a planted leak first to prove the harness works here. Costs one route's worth of time; a run that cannot detect 8 KB per request produces verdicts worth nothing. It also measures the harness's own noise a cycle (over at least 8 cycles, from the spread of the planted deltas) and prints it next to the growth gate, warning when three times the noise reaches the gate. The gate itself does not move |
 | `--diff-all` | off | Diff snapshots for stable routes too |
 | `--attribute` | off | **`build` only.** Also name *what* the worker retains, not only that it retains |
 | `--output <dir>` | `<app>/.next-leak` | Where runs are written |
@@ -481,6 +481,45 @@ fonts to fetch: it opens offline from a CI artifact. The file above is
 the markup.
 
 Snapshots are the ground truth: load them in Chrome DevTools (Memory → Load → Comparison) and check every claim yourself. Runs accumulate — each keeps its snapshots (tens of MB per route); delete old timestamp folders when done.
+
+## Which version broke it: `next-leak bisect`
+
+```bash
+npx next-leak bisect . --next 16.4.2..16.4.6 --routes /blog/[slug] --requests 300
+```
+
+Maintainers ask which release regressed. `bisect` takes a version that does
+not leak and one that does, lists the published releases between them from
+the npm registry (stable only, or canaries too with `--canary`), and searches
+them by halves. Each version gets its own copy of the app under
+`.next-leak/bisect-<good>-<bad>/workspaces/`, with `next` (and `@next/*`,
+`eslint-config-next`) pinned, installed with the app's package manager
+without install scripts, built, and measured on the one route with the usual
+run options. Your app directory is not touched, and a later bisect reuses the
+versions already built.
+
+A version is bad when the route comes back `leak` (or runs out of heap), good
+when it settles (`stable`, `saturating`, `pressure`), and skipped when it is
+undecided or cannot be installed, built or measured. Both ends are measured
+first: if the good end leaks too, or the bad end does not, the range does not
+hold the change and the bisect says so instead of spending builds. It prints
+every version's verdict, the first that leaks and the last that does not, and
+the GitHub compare link between them, and writes `bisect.json`.
+
+Expect about log₂(versions) + 2 builds and measurements. The app must build
+with `output: "standalone"`, as for a normal run.
+
+`--build` bisects `next build` itself instead of a route: each version is
+installed, and its build measured as `next-leak build` does. The good end's
+peak (the highest resident memory of the build's process tree) is the
+reference, and a version is bad when its build peaks at twice that or runs out
+of heap. [#100064](https://github.com/vercel/next.js/issues/100064) went from
+1.72 GiB with 2 loader-pool processes on 16.3.8 to 4.8–5.0 GiB with 55–59 on
+16.4.0–16.4.2. `next dev` is not bisected yet.
+
+```bash
+npx next-leak bisect . --next 16.3.8..16.4.0 --build --canary
+```
 
 ## Why not just use…
 

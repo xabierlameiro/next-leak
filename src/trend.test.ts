@@ -955,3 +955,53 @@ describe("mannKendallP", () => {
     expect(mannKendallP([])).toBe(1);
   });
 });
+
+// vercel/next.js#100492's slug route, 16 cycles of 6000 requests: a bounded
+// store filled in five cycles and held for ten, and the stepwise rule called
+// it a leak.
+describe("a long series that ends on a plateau", () => {
+  const FILLED_THEN_FLAT = [
+    33284680, 40878640, 46876480, 52571976, 57386640, 61925672, 65144408, 65790000, 66552632,
+    66817960, 66853648, 68779608, 68760024, 68717536, 68820208, 68757696, 68806928,
+  ];
+  const FLAT_ROOT = [
+    27278984, 27992272, 27181712, 26973168, 27147944, 27231096, 27355872, 27284248, 27396056,
+    27321928, 27390064, 27394528, 27417672, 27378312, 27429168, 27405824, 27460432,
+  ];
+  const gate6000 = { minGrowthPerCycle: minGrowthFor(6000), requestsPerCycle: 6000 };
+
+  it("calls the store that filled and stopped saturating", () => {
+    expect(classifyTrend(FILLED_THEN_FLAT, gate6000).verdict).toBe("saturating");
+  });
+
+  it("leaves a flat route stable: only a leak shape is vetoed", () => {
+    expect(classifyTrend(FLAT_ROOT, { minGrowthPerCycle: minGrowthFor(2000) }).verdict).toBe("stable");
+  });
+
+  it("keeps a short run's verdict: the veto needs twelve deltas", () => {
+    // Six 2 MB steps then four flat cycles: ten deltas, still the stepwise rule's.
+    const out = [0, 50 * MB];
+    for (let i = 0; i < 7; i += 1) out.push((out.at(-1) ?? 0) + 2 * MB);
+    for (let i = 0; i < 4; i += 1) out.push(out.at(-1) ?? 0);
+    expect(classifyTrend(out, { minGrowthPerCycle: 256 * KIB }).verdict).toBe("leak");
+  });
+
+  it("vetoes only an end both under the gate and under a quarter of the slope", () => {
+    // Six 2 MB steps, then six of `end`: a stepwise climb either way.
+    const series = (end: number) => {
+      const out = [0, 50 * MB];
+      for (let i = 0; i < 7; i += 1) out.push((out.at(-1) ?? 0) + 2 * MB);
+      for (let i = 0; i < 6; i += 1) out.push((out.at(-1) ?? 0) + end);
+      return out;
+    };
+    const gate = { minGrowthPerCycle: 256 * KIB };
+    expect(classifyTrend(series(0), gate).verdict).toBe("saturating");
+    // Still above the gate at the end: a leak, however much it slowed.
+    expect(classifyTrend(series(300 * KIB), gate).verdict).toBe("leak");
+    // Under a quarter of the slope but still over the gate: not a plateau.
+    const steep = [0, 50 * MB];
+    for (let i = 0; i < 7; i += 1) steep.push((steep.at(-1) ?? 0) + 4 * MB);
+    for (let i = 0; i < 6; i += 1) steep.push((steep.at(-1) ?? 0) + 400 * KIB);
+    expect(classifyTrend(steep, gate).verdict).toBe("leak");
+  });
+});

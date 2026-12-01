@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { warmCompilerCache } from "./build-cache.js";
+import { clearCompilerCache, warmCompilerCache } from "./build-cache.js";
 
 async function project(caches: Record<string, string[]>): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), "next-leak-build-cache-"));
@@ -64,5 +64,22 @@ describe("warmCompilerCache", () => {
     expect(await readdir(path.join(dir, ".next", "cache", "next-agentic-upgrade-retries"))).toEqual([
       "r.json",
     ]);
+  });
+});
+
+describe("clearCompilerCache", () => {
+  it("removes the compiler caches and keeps the rest of .next/cache", async () => {
+    const app = await mkdtemp(path.join(tmpdir(), "next-leak-clear-"));
+    for (const dir of ["turbopack", "webpack", "next-agentic-upgrade-retries", "images"]) {
+      await mkdir(path.join(app, ".next", "cache", dir), { recursive: true });
+      await writeFile(path.join(app, ".next", "cache", dir, "entry"), "x");
+    }
+    await clearCompilerCache(app);
+    expect((await readdir(path.join(app, ".next", "cache"))).sort()).toEqual([
+      "images",
+      "next-agentic-upgrade-retries",
+    ]);
+    // Nothing to clear is not an error.
+    await clearCompilerCache(app);
   });
 });

@@ -1,8 +1,9 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { runRitual, type RitualOptions, type RitualResult } from "./ritual.js";
-import type { TrendVerdict } from "./trend.js";
+import { RITUAL_DEFAULTS, runRitual, type RitualOptions, type RitualResult } from "./ritual.js";
+import { noiseSentence, robustSpread } from "./harness-noise.js";
+import { minGrowthFor, type TrendVerdict } from "./trend.js";
 
 /**
  * A server that leaks on purpose, written out at run time.
@@ -32,6 +33,9 @@ http
   .listen(port, hostname);
 `;
 
+/** Fewest cycles the self-check runs, so its noise estimate rests on seven deltas. */
+export const SELF_CHECK_MIN_CYCLES = 8;
+
 /** Bytes the planted server retains per request. */
 export const PLANTED_LEAK_BYTES_PER_REQUEST = 8192;
 
@@ -40,6 +44,14 @@ export type SelfCheckResult = {
   passed: boolean;
   verdict: TrendVerdict;
   growthPer1000Requests: number;
+  /**
+   * How much the harness itself moves a cycle, in bytes: 1.4826 x the median
+   * absolute deviation of the planted deltas. The planted leak is constant,
+   * so what varies between its cycles is the measuring, not the app.
+   */
+  noisePerCycle: number;
+  /** The growth gate this run's verdicts use, for comparison with the noise. */
+  gatePerCycle: number;
   /** What the run should say about it, pass or fail. */
   summary: string;
 };
@@ -89,7 +101,8 @@ export async function runSelfCheck(
       ...(options.warmupRequests !== undefined && { warmupRequests: options.warmupRequests }),
       ...(options.loadRequests !== undefined && { loadRequests: options.loadRequests }),
       ...(options.connections !== undefined && { connections: options.connections }),
-      ...(options.cycles !== undefined && { cycles: options.cycles }),
+      // Enough deltas for a spread to mean something.
+      cycles: Math.max(options.cycles ?? RITUAL_DEFAULTS.cycles, SELF_CHECK_MIN_CYCLES),
       ...(options.idleMs !== undefined && { idleMs: options.idleMs }),
       ...(options.maxOldSpaceMb !== undefined && { maxOldSpaceMb: options.maxOldSpaceMb }),
     });
@@ -98,15 +111,19 @@ export async function runSelfCheck(
       (result.trend.growthPerCycle / result.requestsPerCycle) * 1000;
     const rate = `${(growthPer1000Requests / (1024 * 1024)).toFixed(2)} MB/1000 req`;
     const passed = result.trend.verdict === "leak";
+    const noisePerCycle = robustSpread(result.trend.deltas);
+    const gatePerCycle = minGrowthFor(result.requestsPerCycle);
 
     return {
       passed,
       verdict: result.trend.verdict,
       growthPer1000Requests,
+      noisePerCycle,
+      gatePerCycle,
       summary: passed
         ? `harness detected the planted leak at ${rate} — it responds to ` +
           `retention in this environment; the routes' own figures are not ` +
-          `checked by this`
+          `checked by this. ${noiseSentence(noisePerCycle, gatePerCycle)}`
         : `harness NOT verified: a leak of ${PLANTED_LEAK_BYTES_PER_REQUEST} bytes per ` +
           `request came back ${result.trend.verdict} at ${rate}. Verdicts measured in ` +
           `this environment cannot be trusted — a flat curve here means the measurement ` +

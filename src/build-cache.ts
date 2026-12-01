@@ -1,4 +1,4 @@
-import { readdir } from "node:fs/promises";
+import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
 
 /**
@@ -7,6 +7,18 @@ import path from "node:path";
  * #100064 spend their memory.
  */
 const COMPILER_CACHES = ["turbopack", "webpack"] as const;
+
+/**
+ * Deletes the compiler caches only, for a cold build. The rest of
+ * `.next/cache` stays: it holds Next's security-upgrade retry receipt.
+ */
+export async function clearCompilerCache(appDir: string): Promise<void> {
+  await Promise.all(
+    COMPILER_CACHES.map((name) =>
+      rm(path.join(appDir, ".next", "cache", name), { recursive: true, force: true })
+    )
+  );
+}
 
 async function holdsEntries(dir: string): Promise<boolean> {
   try {
