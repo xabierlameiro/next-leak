@@ -351,7 +351,22 @@ describe("buildJudge", () => {
       judgement: "skip",
       detail: "cannot-sample: no ps",
     });
-    expect(judge(buildResult(1, 2, { status: "build-failed" }))).toEqual({ judgement: "skip", detail: "build-failed" });
+    expect(judge(buildResult(1, 2, { status: "build-failed", exitCode: 1 }))).toEqual({
+      judgement: "skip",
+      detail: "build-failed: exit 1",
+    });
+    expect(
+      judge(buildResult(1, 2, { status: "build-failed", output: "compiling\nType error: x is not assignable" }))
+    ).toEqual({ judgement: "skip", detail: "build-failed: compiling\nType error: x is not assignable" });
+    // vercel/next.js 16.4 stops a clean build once when it detects an AI agent.
+    expect(
+      judge(buildResult(1, 2, { status: "build-failed", output: "> Build error occurred\nError [SecurityFatalError]: ..." }))
+    ).toEqual({
+      judgement: "skip",
+      detail:
+        "build-failed: Next stopped the build to recommend a security upgrade (once per clean build when it " +
+        "detects an AI agent); run the bisect again to let it through — the workspace keeps .next/cache",
+    });
     // Neither set the reference: the first measured build still does.
     expect(judge(buildResult(1.7, 2)).detail).toMatch(/the reference$/);
   });

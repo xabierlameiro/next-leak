@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  buildFailureReason,
+  SECURITY_STOP_REASON,
   installCommand,
   lastLines,
   packageManagerOf,
@@ -195,6 +197,25 @@ describe("prepareWorkspace", () => {
     expect(failedBuild).toMatchObject({ ok: false, stage: "build", reason: "Killed" });
     // Not marked built, so the next bisect tries it again.
     expect(await readdir(path.join(root, "next-16.4.4"))).not.toContain(".next-leak-bisect.json");
+  });
+});
+
+describe("buildFailureReason", () => {
+  it("names Next's security stop instead of dumping its output", () => {
+    expect(buildFailureReason("x\nError [SecurityFatalError]: Your version ...")).toMatch(
+      /^Next stopped the build to recommend a security upgrade/
+    );
+    expect(buildFailureReason("a\nType error")).toBe("a\nType error");
+  });
+
+  it("reports a build stopped that way from a workspace", async () => {
+    const result = await prepareWorkspace({
+      appDir: app,
+      version: "16.4.0",
+      root,
+      exec: recorder([{ code: 0, output: "" }, { code: 1, output: "Error [SecurityFatalError]: ..." }]).exec,
+    });
+    expect(result).toMatchObject({ ok: false, stage: "build", reason: SECURITY_STOP_REASON });
   });
 });
 

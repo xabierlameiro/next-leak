@@ -1,7 +1,12 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { bisect, measurementsFor, type BisectOutcome, type Judgement } from "./bisect.js";
-import { prepareWorkspace, type WorkspaceOptions, type WorkspaceResult } from "./bisect-workspace.js";
+import {
+  buildFailureReason,
+  prepareWorkspace,
+  type WorkspaceOptions,
+  type WorkspaceResult,
+} from "./bisect-workspace.js";
 import { effectiveVerdict } from "./confidence.js";
 import {
   compareUrl,
@@ -63,6 +68,14 @@ export function peakTreeBytes(result: BuildRunResult): number {
 
 const gib = (bytes: number): string => `${(bytes / 1024 ** 3).toFixed(2)} GiB`;
 
+/** Why a build gave nothing to judge: the sampler's reason, Next's, or the end of its output. */
+function unmeasuredReason(result: BuildRunResult): string {
+  if (result.samplingFailure !== null) {
+    return result.samplingFailure;
+  }
+  return buildFailureReason(result.output) || `exit ${result.exitCode ?? "unknown"}`;
+}
+
 /**
  * A build judge: the first build it sees (the good end, measured first) sets
  * the reference, and a version is bad when its peak reaches twice that, or
@@ -75,7 +88,7 @@ export function buildJudge(): (result: BuildRunResult) => { judgement: Judgement
       return { judgement: "bad", detail: "the build ran out of heap" };
     }
     if (result.status !== "measured") {
-      return { judgement: "skip", detail: `${result.status}${result.samplingFailure === null ? "" : `: ${result.samplingFailure}`}` };
+      return { judgement: "skip", detail: `${result.status}: ${unmeasuredReason(result)}` };
     }
     const peak = peakTreeBytes(result);
     const pools = result.treeSamples.reduce((most, sample) => Math.max(most, sample.poolProcesses), 0);

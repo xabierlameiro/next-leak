@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { cp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { stoppedForSecurityUpgrade } from "./security-stop.js";
 
 /**
  * One version of the app, installed and built in a directory of its own.
@@ -129,7 +130,7 @@ export async function prepareWorkspace(options: WorkspaceOptions): Promise<Works
     dir
   );
   if (built.code !== 0) {
-    return { ok: false, dir, stage: "build", reason: lastLines(built.output) };
+    return { ok: false, dir, stage: "build", reason: buildFailureReason(built.output) };
   }
   await writeFile(
     path.join(dir, BUILT_MARKER),
@@ -161,6 +162,21 @@ async function exists(file: string): Promise<boolean> {
 }
 
 /** The tail of a command's output: where installers and builds say what broke. */
+/**
+ * Next 16.4 stops a clean `next build` once to recommend a security upgrade
+ * when it detects an AI agent, and lets the next run through while a receipt
+ * in `.next/cache` survives. Every bisect workspace is a clean build, so it
+ * meets that stop; the bisect reports it rather than retrying past it.
+ */
+export const SECURITY_STOP_REASON =
+  "Next stopped the build to recommend a security upgrade (once per clean build when it " +
+  "detects an AI agent); run the bisect again to let it through — the workspace keeps .next/cache";
+
+/** Why a build failed, in one line where Next's own reason is known. */
+export function buildFailureReason(output: string): string {
+  return stoppedForSecurityUpgrade(output) ? SECURITY_STOP_REASON : lastLines(output);
+}
+
 export function lastLines(output: string, count = 12): string {
   return output.trimEnd().split("\n").slice(-count).join("\n");
 }
