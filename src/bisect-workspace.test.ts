@@ -135,7 +135,31 @@ describe("prepareWorkspace", () => {
     });
     expect(result).toMatchObject({ ok: true, reused: true });
     expect(again.calls).toEqual([]);
-    expect(progress).toEqual(["next 16.4.3: reusing the workspace built before"]);
+    expect(progress).toEqual(["next 16.4.3: reusing the workspace prepared before"]);
+  });
+
+  it("stops after the install when the build is measured separately, and reuses it either way", async () => {
+    const first = recorder();
+    const result = await prepareWorkspace({ appDir: app, version: "16.4.3", root, build: false, exec: first.exec });
+    expect(result).toMatchObject({ ok: true, reused: false });
+    expect(first.calls.map((call) => call.command)).toEqual(["npm"]);
+
+    // Installed but not built: good enough for another build bisect, not for a server one.
+    const again = recorder();
+    expect(
+      await prepareWorkspace({ appDir: app, version: "16.4.3", root, build: false, exec: again.exec })
+    ).toMatchObject({ reused: true });
+    const server = recorder();
+    expect(
+      await prepareWorkspace({ appDir: app, version: "16.4.3", root, exec: server.exec })
+    ).toMatchObject({ ok: true, reused: false });
+    expect(server.calls).toHaveLength(2);
+
+    // Built: good for both.
+    const afterBuild = recorder();
+    expect(
+      await prepareWorkspace({ appDir: app, version: "16.4.3", root, build: false, exec: afterBuild.exec })
+    ).toMatchObject({ reused: true });
   });
 
   it("starts over when the workspace was left half-built", async () => {

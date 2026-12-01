@@ -2,7 +2,8 @@ import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { formatBisect, judgementOf, runBisect, type BisectRunDeps } from "./bisect-run.js";
+import { buildJudge, formatBisect, judgementOf, peakTreeBytes, runBisect, type BisectRunDeps } from "./bisect-run.js";
+import type { BuildRunResult } from "./build-run.js";
 import { makeRunReport } from "./run-report.fixture.js";
 import type { RouteReport, RunReport } from "./run-types.js";
 
@@ -96,6 +97,9 @@ function deps(verdicts: Record<string, RouteReport | "install-fails" | "throws">
           : [{ route: "/other", status: "skipped", reason: "not selected" }, route];
       const report: RunReport = { ...makeRunReport(), routes };
       return report;
+    },
+    measureBuild: async () => {
+      throw new Error("not a build bisect");
     },
   };
   return { value, prepared, measuredWith, signals };
@@ -284,5 +288,141 @@ describe("formatBisect", () => {
     expect(
       formatBisect({ ...base, outcome: { kind: "ambiguous", lastGood: "16.4.0", firstBad: "16.4.3", skipped: ["16.4.1", "16.4.2"], steps: [] } })
     ).toContain("the leak starts after next 16.4.0 and by next 16.4.3; 16.4.1, 16.4.2 could not be judged in between");
+  });
+});
+
+const GIB = 1024 ** 3;
+
+function buildResult(peakGib: number, pools: number, overrides: Partial<BuildRunResult> = {}): BuildRunResult {
+  return {
+    appDir: "/w",
+    status: "measured",
+    samplingFailure: null,
+    verdict: null,
+    trend: null,
+    levels: [],
+    workers: [],
+    parentSamples: [],
+    treeSamples: [
+      { atMs: 0, rssBytes: 0.5 * GIB, processes: 3, poolProcesses: 1, poolRssBytes: 0 },
+      { atMs: 1000, rssBytes: peakGib * GIB, processes: pools + 3, poolProcesses: pools, poolRssBytes: 0 },
+    ],
+    peakWorkerRssBytes: 0,
+    netGrowthBytes: 0,
+    pagesGenerated: null,
+    retentionPerPageBytes: null,
+    heapExhausted: false,
+    capture: null,
+    captureRequested: false,
+    captureFailure: null,
+    strippedCapWarning: null,
+    warmCacheWarning: null,
+    exitCode: 0,
+    output: "",
+    ...overrides,
+  };
+}
+
+// vercel/next.js#100064: 1.72 GiB with 2 pool processes on 16.3.8, 4.8-5.0
+// GiB with 55-59 on 16.4.0-16.4.2, 1.68 GiB on 16.4.3.
+describe("buildJudge", () => {
+  it("takes the first build as the reference and calls twice its peak bad", () => {
+    const judge = buildJudge();
+    expect(judge(buildResult(1.72, 2))).toEqual({
+      judgement: "good",
+      detail: "peak 1.72 GiB, 2 loader-pool process(es) — the reference",
+    });
+    expect(judge(buildResult(4.9, 57))).toEqual({
+      judgement: "bad",
+      detail: "peak 4.90 GiB, 57 loader-pool process(es), 2.8x the good end",
+    });
+    expect(judge(buildResult(1.68, 2)).judgement).toBe("good");
+    expect(judge(buildResult(3.44, 2)).judgement).toBe("bad");
+    expect(judge(buildResult(3.43, 2)).judgement).toBe("good");
+  });
+
+  it("calls a build that ran out of heap bad, and skips one that did not measure", () => {
+    const judge = buildJudge();
+    expect(judge(buildResult(1, 2, { status: "build-failed", heapExhausted: true }))).toEqual({
+      judgement: "bad",
+      detail: "the build ran out of heap",
+    });
+    expect(judge(buildResult(1, 2, { status: "cannot-sample", samplingFailure: "no ps" }))).toEqual({
+      judgement: "skip",
+      detail: "cannot-sample: no ps",
+    });
+    expect(judge(buildResult(1, 2, { status: "build-failed" }))).toEqual({ judgement: "skip", detail: "build-failed" });
+    // Neither set the reference: the first measured build still does.
+    expect(judge(buildResult(1.7, 2)).detail).toMatch(/the reference$/);
+  });
+});
+
+describe("peakTreeBytes", () => {
+  it("is the highest tree RSS sampled, 0 without samples", () => {
+    expect(peakTreeBytes(buildResult(2, 1))).toBe(2 * GIB);
+    expect(peakTreeBytes(buildResult(2, 1, { treeSamples: [] }))).toBe(0);
+  });
+});
+
+describe("runBisect on next build", () => {
+  it("installs without building, measures the build and finds the version whose peak doubled", async () => {
+    const outputDir = await mkdtemp(path.join(tmpdir(), "next-leak-bisect-build-"));
+    const peaks: Record<string, number> = { "16.4.0": 1.72, "16.4.1": 1.7, "16.4.2": 1.75, "16.4.3": 4.9, "16.4.4": 5 };
+    const builds: Array<{ build: boolean | undefined }> = [];
+    const measuredBuilds: string[] = [];
+    const { value } = deps({});
+    value.prepare = async ({ version, root, build }) => {
+      builds.push({ build });
+      return { ok: true, dir: path.join(root, `next-${version}`), reused: false };
+    };
+    value.measureBuild = async ({ appDir }) => {
+      const version = path.basename(appDir).replace("next-", "");
+      measuredBuilds.push(version);
+      return buildResult(peaks[version] ?? 0, 2);
+    };
+    const report = await runBisect(
+      {
+        appDir: "/apps/site",
+        bootstrapPath: "/fake/bootstrap.js",
+        range: { good: "16.4.0", bad: "16.4.4" },
+        canary: false,
+        mode: "build",
+        route: "next build",
+        outputDir,
+        measurement: {},
+      },
+      value
+    );
+    expect(report.outcome).toMatchObject({ kind: "found", lastGood: "16.4.2", firstBad: "16.4.3" });
+    expect(measuredBuilds[0]).toBe("16.4.0");
+    expect(builds.every((entry) => entry.build === false)).toBe(true);
+  });
+
+  it("skips a build that throws", async () => {
+    const outputDir = await mkdtemp(path.join(tmpdir(), "next-leak-bisect-build-"));
+    const { value } = deps({});
+    value.prepare = async ({ version, root }) => ({ ok: true, dir: path.join(root, `next-${version}`), reused: false });
+    value.measureBuild = async ({ appDir }) => {
+      if (appDir.endsWith("16.4.4")) throw new Error("no next.config");
+      return buildResult(1.7, 2);
+    };
+    const progress: string[] = [];
+    const report = await runBisect(
+      {
+        appDir: "/apps/site",
+        bootstrapPath: "/fake/bootstrap.js",
+        range: { good: "16.4.0", bad: "16.4.4" },
+        canary: false,
+        mode: "build",
+        route: "next build",
+        outputDir,
+        measurement: {},
+        onProgress: (line) => progress.push(line),
+      },
+      value
+    );
+    expect(report.outcome).toMatchObject({ kind: "end-unjudged", end: { version: "16.4.4" } });
+    expect(progress).toContain("next 16.4.4: could not be measured (no next.config) — skipping it");
+    expect(progress).toContain("next 16.4.0: measuring next build");
   });
 });

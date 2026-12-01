@@ -10,6 +10,7 @@ import {
   type RegistryDocument,
   type VersionRange,
 } from "./next-versions.js";
+import { runBuildMeasurement, type BuildRunOptions, type BuildRunResult } from "./build-run.js";
 import { runMeasurement } from "./runner.js";
 import type { RouteReport, RunOptions, RunReport } from "./run-types.js";
 
@@ -18,6 +19,12 @@ export type BisectRunOptions = {
   bootstrapPath: string;
   range: VersionRange;
   canary: boolean;
+  /**
+   * `server`: the route's verdict decides. `build`: `next build`'s peak memory
+   * decides, against the good end's. Default `server`.
+   */
+  mode?: "server" | "build";
+  /** The route a server bisect measures; ignored by a build bisect. */
   route: string;
   /** Default `<appDir>/.next-leak/bisect-<good>-<bad>`. */
   outputDir?: string;
@@ -31,13 +38,57 @@ export type BisectRunDeps = {
   versions: () => Promise<RegistryDocument>;
   prepare: (options: WorkspaceOptions) => Promise<WorkspaceResult>;
   measure: (options: RunOptions) => Promise<RunReport>;
+  measureBuild: (options: BuildRunOptions) => Promise<BuildRunResult>;
 };
 
 const defaultDeps: BisectRunDeps = {
   versions: () => fetchNextVersions(),
   prepare: prepareWorkspace,
   measure: (options) => runMeasurement(options),
+  measureBuild: (options) => runBuildMeasurement(options),
 };
+
+/**
+ * How much more than the good end a build's peak has to reach to count as the
+ * regression. vercel/next.js#100064 went from 1.72 GiB on 16.3.8 to 4.8–5.0
+ * GiB on 16.4.0–16.4.2 (55–59 loader-pool processes instead of 2) and back to
+ * 1.68 GiB on 16.4.3; run-to-run spread on one version was a few percent.
+ */
+export const BUILD_REGRESSION_FACTOR = 2;
+
+/** The highest resident memory the build's process tree reached. */
+export function peakTreeBytes(result: BuildRunResult): number {
+  return result.treeSamples.reduce((peak, sample) => Math.max(peak, sample.rssBytes), 0);
+}
+
+const gib = (bytes: number): string => `${(bytes / 1024 ** 3).toFixed(2)} GiB`;
+
+/**
+ * A build judge: the first build it sees (the good end, measured first) sets
+ * the reference, and a version is bad when its peak reaches twice that, or
+ * when the build runs out of heap.
+ */
+export function buildJudge(): (result: BuildRunResult) => { judgement: Judgement; detail: string } {
+  let reference: number | null = null;
+  return (result) => {
+    if (result.heapExhausted) {
+      return { judgement: "bad", detail: "the build ran out of heap" };
+    }
+    if (result.status !== "measured") {
+      return { judgement: "skip", detail: `${result.status}${result.samplingFailure === null ? "" : `: ${result.samplingFailure}`}` };
+    }
+    const peak = peakTreeBytes(result);
+    const pools = result.treeSamples.reduce((most, sample) => Math.max(most, sample.poolProcesses), 0);
+    const described = `peak ${gib(peak)}, ${pools} loader-pool process(es)`;
+    if (reference === null) {
+      reference = peak;
+      return { judgement: "good", detail: `${described} — the reference` };
+    }
+    return peak >= reference * BUILD_REGRESSION_FACTOR
+      ? { judgement: "bad", detail: `${described}, ${(peak / reference).toFixed(1)}x the good end` }
+      : { judgement: "good", detail: `${described}, ${(peak / reference).toFixed(1)}x the good end` };
+  };
+}
 
 export type BisectReport = {
   route: string;
@@ -106,16 +157,37 @@ export async function runBisect(
       `${measurementsFor(candidates.length)} builds and measurements`
   );
 
+  const mode = options.mode ?? "server";
+  const judgeBuild = buildJudge();
   const judge = async (version: string): Promise<{ judgement: Judgement; detail: string }> => {
     const workspace = await deps.prepare({
       appDir: options.appDir,
       version,
       root: path.join(workDir, "workspaces"),
+      build: mode === "server",
       onProgress: progress,
     });
     if (!workspace.ok) {
       progress(`next ${version}: ${workspace.stage} failed — skipping it`);
       return { judgement: "skip", detail: `${workspace.stage} failed: ${workspace.reason}` };
+    }
+    if (mode === "build") {
+      progress(`next ${version}: measuring next build`);
+      try {
+        const result = judgeBuild(
+          await deps.measureBuild({
+            appDir: workspace.dir,
+            ...(options.signal !== undefined && { signal: options.signal }),
+            onProgress: (message) => progress(`next ${version}: ${message}`),
+          })
+        );
+        progress(`next ${version}: ${result.judgement} — ${result.detail}`);
+        return result;
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : String(cause);
+        progress(`next ${version}: could not be measured (${message}) — skipping it`);
+        return { judgement: "skip", detail: `not measured: ${message}` };
+      }
     }
     progress(`next ${version}: measuring ${options.route}`);
     try {

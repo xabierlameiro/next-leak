@@ -77,6 +77,11 @@ export type WorkspaceOptions = {
   version: string;
   /** Parent of every version's workspace. */
   root: string;
+  /**
+   * Stop after the install: `next-leak build` runs the build itself, as the
+   * thing it measures. Default true.
+   */
+  build?: boolean;
   exec?: Exec;
   onProgress?: (message: string) => void;
 };
@@ -86,8 +91,9 @@ export async function prepareWorkspace(options: WorkspaceOptions): Promise<Works
   const exec = options.exec ?? spawnExec;
   const progress = options.onProgress ?? (() => {});
   const dir = path.join(options.root, `next-${options.version}`);
-  if (await builtFor(dir, options.version)) {
-    progress(`next ${options.version}: reusing the workspace built before`);
+  const build = options.build ?? true;
+  if (await readyFor(dir, options.version, build)) {
+    progress(`next ${options.version}: reusing the workspace prepared before`);
     return { ok: true, dir, reused: true };
   }
 
@@ -109,6 +115,13 @@ export async function prepareWorkspace(options: WorkspaceOptions): Promise<Works
     return { ok: false, dir, stage: "install", reason: lastLines(installed.output) };
   }
 
+  if (!build) {
+    await writeFile(
+      path.join(dir, BUILT_MARKER),
+      `${JSON.stringify({ version: options.version, built: false })}\n`
+    );
+    return { ok: true, dir, reused: false };
+  }
   progress(`next ${options.version}: building`);
   const built = await exec(
     process.execPath,
@@ -118,16 +131,21 @@ export async function prepareWorkspace(options: WorkspaceOptions): Promise<Works
   if (built.code !== 0) {
     return { ok: false, dir, stage: "build", reason: lastLines(built.output) };
   }
-  await writeFile(path.join(dir, BUILT_MARKER), `${JSON.stringify({ version: options.version })}\n`);
+  await writeFile(
+    path.join(dir, BUILT_MARKER),
+    `${JSON.stringify({ version: options.version, built: true })}\n`
+  );
   return { ok: true, dir, reused: false };
 }
 
-async function builtFor(dir: string, version: string): Promise<boolean> {
+/** Whether `dir` holds `version`, installed, and built when a build is wanted. */
+async function readyFor(dir: string, version: string, build: boolean): Promise<boolean> {
   try {
     const marker = JSON.parse(await readFile(path.join(dir, BUILT_MARKER), "utf8")) as {
       version?: unknown;
+      built?: unknown;
     };
-    return marker.version === version;
+    return marker.version === version && (marker.built === true || !build);
   } catch {
     return false;
   }

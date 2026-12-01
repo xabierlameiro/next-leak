@@ -198,6 +198,7 @@ async function runBisectCommand(options: CliBisectOptions): Promise<void> {
     bootstrapPath: fileURLToPath(new URL("./bootstrap.js", import.meta.url)),
     range: options.range,
     canary: options.canary,
+    mode: options.mode,
     route: options.route,
     ...(options.output !== null && { outputDir: options.output }),
     measurement: {

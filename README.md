@@ -507,8 +507,19 @@ every version's verdict, the first that leaks and the last that does not, and
 the GitHub compare link between them, and writes `bisect.json`.
 
 Expect about log₂(versions) + 2 builds and measurements. The app must build
-with `output: "standalone"`, as for a normal run. `next dev` and
-`next build` are not bisected yet.
+with `output: "standalone"`, as for a normal run.
+
+`--build` bisects `next build` itself instead of a route: each version is
+installed, and its build measured as `next-leak build` does. The good end's
+peak (the highest resident memory of the build's process tree) is the
+reference, and a version is bad when its build peaks at twice that or runs out
+of heap. [#100064](https://github.com/vercel/next.js/issues/100064) went from
+1.72 GiB with 2 loader-pool processes on 16.3.8 to 4.8–5.0 GiB with 55–59 on
+16.4.0–16.4.2. `next dev` is not bisected yet.
+
+```bash
+npx next-leak bisect . --next 16.3.8..16.4.0 --build --canary
+```
 
 ## Why not just use…
 

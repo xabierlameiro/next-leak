@@ -45,6 +45,7 @@ describe("parseCliArgs", () => {
         output: null,
         nextRange: null,
         canary: false,
+        bisectBuild: false,
       },
     });
   });
@@ -82,6 +83,7 @@ describe("parseCliArgs", () => {
       output: "/tmp/out",
       nextRange: null,
       canary: false,
+      bisectBuild: false,
     });
   });
 
@@ -498,6 +500,19 @@ describe("next-leak bisect", () => {
     expect(parsed.options.requests).toBe(300);
     expect(parsed.options.cycles).toBe(4);
     expect(parsed.options.appDir).toBe("app");
+    expect(parsed.options.mode).toBe("server");
+  });
+
+  it("bisects next build with --build, without a route or load options", () => {
+    const parsed = parseCliArgs(["bisect", "app", "--next", "16.3.8..16.4.0", "--build", "--canary"]);
+    if (parsed.kind !== "bisect") throw new Error(`expected bisect, got ${parsed.kind}`);
+    expect(parsed.options.mode).toBe("build");
+    expect(parsed.options.route).toBe("next build");
+    expect(parsed.options.canary).toBe(true);
+    expect(parseCliArgs(["bisect", "app", "--next", "16.3.8..16.4.0", "--build", "--routes", "/x"])).toEqual({
+      kind: "error",
+      message: 'option "--routes" shapes HTTP load and does not apply to "next-leak bisect --build"',
+    });
   });
 
   it("needs --next, a valid range and exactly one route", () => {
@@ -532,9 +547,10 @@ describe("next-leak bisect", () => {
   it("keeps --next and --canary to the bisect", () => {
     expect(parseCliArgs(["app", "--next", "16.4.2..16.4.3"])).toEqual({
       kind: "error",
-      message: 'options "--next" and "--canary" apply only to "next-leak bisect" — see --help',
+      message: 'options "--next", "--canary" and "--build" apply only to "next-leak bisect" — see --help',
     });
     expect(parseCliArgs(["app", "--canary"]).kind).toBe("error");
+    expect(parseCliArgs(["app", "--build"]).kind).toBe("error");
   });
 
   it("shows help without an app directory", () => {
