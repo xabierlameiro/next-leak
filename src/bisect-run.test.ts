@@ -101,6 +101,7 @@ function deps(verdicts: Record<string, RouteReport | "install-fails" | "throws">
     measureBuild: async () => {
       throw new Error("not a build bisect");
     },
+    clearCompilerCache: async () => {},
   };
   return { value, prepared, measuredWith, signals };
 }
@@ -385,7 +386,11 @@ describe("runBisect on next build", () => {
     const peaks: Record<string, number> = { "16.4.0": 1.72, "16.4.1": 1.7, "16.4.2": 1.75, "16.4.3": 4.9, "16.4.4": 5 };
     const builds: Array<{ build: boolean | undefined }> = [];
     const measuredBuilds: string[] = [];
+    const events: string[] = [];
     const { value } = deps({});
+    value.clearCompilerCache = async (dir) => {
+      events.push(`clear ${path.basename(dir)}`);
+    };
     value.prepare = async ({ version, root, build }) => {
       builds.push({ build });
       return { ok: true, dir: path.join(root, `next-${version}`), reused: false };
@@ -393,6 +398,7 @@ describe("runBisect on next build", () => {
     value.measureBuild = async ({ appDir }) => {
       const version = path.basename(appDir).replace("next-", "");
       measuredBuilds.push(version);
+      events.push(`build ${path.basename(appDir)}`);
       return buildResult(peaks[version] ?? 0, 2);
     };
     const report = await runBisect(
@@ -411,6 +417,8 @@ describe("runBisect on next build", () => {
     expect(report.outcome).toMatchObject({ kind: "found", lastGood: "16.4.2", firstBad: "16.4.3" });
     expect(measuredBuilds[0]).toBe("16.4.0");
     expect(builds.every((entry) => entry.build === false)).toBe(true);
+    // Every build measured cold.
+    expect(events.slice(0, 4)).toEqual(["clear next-16.4.0", "build next-16.4.0", "clear next-16.4.4", "build next-16.4.4"]);
   });
 
   it("skips a build that throws", async () => {

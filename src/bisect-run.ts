@@ -15,6 +15,7 @@ import {
   type RegistryDocument,
   type VersionRange,
 } from "./next-versions.js";
+import { clearCompilerCache } from "./build-cache.js";
 import { runBuildMeasurement, type BuildRunOptions, type BuildRunResult } from "./build-run.js";
 import { runMeasurement } from "./runner.js";
 import type { RouteReport, RunOptions, RunReport } from "./run-types.js";
@@ -44,6 +45,7 @@ export type BisectRunDeps = {
   prepare: (options: WorkspaceOptions) => Promise<WorkspaceResult>;
   measure: (options: RunOptions) => Promise<RunReport>;
   measureBuild: (options: BuildRunOptions) => Promise<BuildRunResult>;
+  clearCompilerCache: (appDir: string) => Promise<void>;
 };
 
 const defaultDeps: BisectRunDeps = {
@@ -51,6 +53,7 @@ const defaultDeps: BisectRunDeps = {
   prepare: prepareWorkspace,
   measure: (options) => runMeasurement(options),
   measureBuild: (options) => runBuildMeasurement(options),
+  clearCompilerCache,
 };
 
 /**
@@ -187,6 +190,10 @@ export async function runBisect(
     if (mode === "build") {
       progress(`next ${version}: measuring next build`);
       try {
+        // A reused workspace keeps the last build's compiler cache: measured
+        // warm, #100064's 16.3.8 peaked at 0.50 GiB with no loader pool
+        // instead of 1.66 GiB with two.
+        await deps.clearCompilerCache(workspace.dir);
         const result = judgeBuild(
           await deps.measureBuild({
             appDir: workspace.dir,
