@@ -159,7 +159,8 @@ export function formatBisect(report: BisectReport): string {
   const { outcome } = report;
   const lines = [`next-leak bisect — ${report.route}, next ${report.range.good}..${report.range.bad}`, ""];
   for (const step of outcome.steps) {
-    lines.push(`  ${step.judgement.padEnd(4)}  next ${step.version}${step.detail === undefined ? "" : `  ${step.detail}`}`);
+    const detail = step.detail === undefined ? "" : `  ${step.detail}`;
+    lines.push(`  ${step.judgement.padEnd(4)}  next ${step.version}${detail}`);
   }
   lines.push("");
   switch (outcome.kind) {

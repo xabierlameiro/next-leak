@@ -543,22 +543,27 @@ export function parseCliArgs(argv: string[]): ParsedCli {
     };
   }
   if (isBuild) {
-    const misplaced = runOnlyFlagUsed(options);
-    if (misplaced !== null) {
-      return {
-        kind: "error",
-        message: `option "${misplaced}" shapes HTTP load and does not apply to "next-leak build" — see --help`,
-      };
-    }
-    return {
-      kind: "build",
-      options: {
-        appDir: options.appDir,
-        output: options.output,
-        attributeBuild: options.attributeBuild,
-      },
-    };
+    return buildCommand(options);
   }
   const conflict = runConflict(options);
   return conflict === null ? { kind: "run", options } : { kind: "error", message: conflict };
+}
+
+/** `next-leak build`: only what applies to a build. */
+function buildCommand(options: CliRunOptions): ParsedCli {
+  const misplaced = runOnlyFlagUsed(options);
+  if (misplaced !== null) {
+    return {
+      kind: "error",
+      message: `option "${misplaced}" shapes HTTP load and does not apply to "next-leak build" — see --help`,
+    };
+  }
+  return {
+    kind: "build",
+    options: {
+      appDir: options.appDir,
+      output: options.output,
+      attributeBuild: options.attributeBuild,
+    },
+  };
 }
