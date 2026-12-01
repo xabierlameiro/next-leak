@@ -72,7 +72,7 @@ export async function fetchNodeReleases(fetchImpl: DistFetch = fetch): Promise<N
   }
   const body = (await response.json()) as unknown;
   if (!Array.isArray(body)) {
-    throw new Error("nodejs.org's release list is not a list");
+    throw new TypeError("nodejs.org's release list is not a list");
   }
   return body as NodeRelease[];
 }
