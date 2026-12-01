@@ -133,7 +133,7 @@ async function makeHarness(
     appPort: 65_000,
     controlPort,
     controlToken: "test-token",
-    explainExit: () => null,
+    explainExit: async () => null,
     close: async () => {
       closed = true;
     },
@@ -539,7 +539,7 @@ describe("mutation-hardening: ritual", () => {
         const app = await harness!.deps.launch(options);
         return {
           ...app,
-          explainExit: () => ({ reason: "the app exited mid-run", heapExhausted: false, memoryExhausted: false }),
+          explainExit: async () => ({ reason: "the app exited mid-run", heapExhausted: false, memoryExhausted: false }),
         };
       },
     };
@@ -558,7 +558,7 @@ describe("mutation-hardening: ritual", () => {
         const app = await harness!.deps.launch(options);
         return {
           ...app,
-          explainExit: () => ({
+          explainExit: async () => ({
             reason: "the measured process ran out of heap (limit 512 MB)",
             heapExhausted: true,
             memoryExhausted: false,
@@ -588,7 +588,7 @@ describe("mutation-hardening: ritual", () => {
         const app = await harness!.deps.launch(options);
         return {
           ...app,
-          explainExit: () => ({
+          explainExit: async () => ({
             reason: "killed by the system's out-of-memory killer",
             heapExhausted: false,
             memoryExhausted: true,
@@ -609,7 +609,7 @@ describe("mutation-hardening: ritual", () => {
         const app = await harness!.deps.launch(options);
         return {
           ...app,
-          explainExit: () => ({ reason: "the port was taken", heapExhausted: false, memoryExhausted: false }),
+          explainExit: async () => ({ reason: "the port was taken", heapExhausted: false, memoryExhausted: false }),
         };
       },
     };

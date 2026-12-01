@@ -590,7 +590,7 @@ export async function runRitual(
     // A dead child makes every later call fail with "fetch failed", which
     // reads like a bug in the tool. When the process is gone, its own exit is
     // the more useful error — and heap exhaustion is a finding, not noise.
-    const death = app.explainExit();
+    const death = await app.explainExit();
     if (death !== null) {
       if (death.heapExhausted || death.memoryExhausted) {
         // The outcome decides, the same way it does for a build worker: a

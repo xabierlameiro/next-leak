@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import type { ChildProcess } from "node:child_process";
+import { EventEmitter } from "node:events";
+import { describe, expect, it, vi } from "vitest";
 import {
   appNeverListened,
   explainMemoryKill,
@@ -6,6 +8,7 @@ import {
   explainStartupFailure,
   meansNotListening,
   probeFailure,
+  waitForExit,
 } from "./launcher.js";
 
 // Pure message functions, split from launcher.test.ts (which boots real
@@ -159,5 +162,39 @@ describe("appNeverListened, on a port that really was closed", () => {
   it("names the refusal it kept seeing", () => {
     const message = appNeverListened("127.0.0.1", 44203, 60_000, "", "ECONNREFUSED");
     expect(message).toContain("never accepted a connection (ECONNREFUSED) within 60s");
+  });
+});
+
+describe("waitForExit", () => {
+  it("resolves when the exit arrives after the failed call", async () => {
+    vi.useFakeTimers();
+    try {
+      const child = new EventEmitter() as unknown as ChildProcess;
+      let done = false;
+      const waiting = waitForExit(child, 2000).then(() => {
+        done = true;
+      });
+      await vi.advanceTimersByTimeAsync(10);
+      expect(done).toBe(false);
+      child.emit("exit", null, "SIGKILL");
+      await waiting;
+      expect(done).toBe(true);
+      expect(child.listenerCount("exit")).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("gives up after the wait when the process is still alive", async () => {
+    vi.useFakeTimers();
+    try {
+      const child = new EventEmitter() as unknown as ChildProcess;
+      const waiting = waitForExit(child, 2000);
+      await vi.advanceTimersByTimeAsync(2000);
+      await waiting;
+      expect(child.listenerCount("exit")).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

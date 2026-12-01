@@ -82,7 +82,7 @@ export type LaunchedApp = {
    * `heapExhausted` separates that one death from every other, because it is
    * the only one the run is allowed to call a verdict rather than a failure.
    */
-  explainExit: () => RuntimeDeath | null;
+  explainExit: () => Promise<RuntimeDeath | null>;
   /** SIGTERM, then SIGKILL after a grace period. Resolves when the child exited. */
   close: () => Promise<void>;
 };
@@ -510,7 +510,12 @@ export async function launchInstrumented(options: LaunchOptions): Promise<Launch
       appPort: options.appPort,
       controlPort,
       controlToken,
-      explainExit: () => {
+      explainExit: async () => {
+        // The request that failed can fail before Node reports the exit: a
+        // SIGKILL refuses the connection at once, and the exit event follows.
+        if (!exited) {
+          await waitForExit(child, EXIT_GRACE_MS);
+        }
         if (!exited) {
           return null;
         }
@@ -544,6 +549,26 @@ export async function launchInstrumented(options: LaunchOptions): Promise<Launch
     stop(child, "SIGKILL", options.dev !== undefined);
     throw cause;
   }
+}
+
+/**
+ * How long a failed call waits for the measured process's exit to be
+ * reported before calling it alive. #97938's 16.3.0 on Node 22, killed by the
+ * OOM killer, refused /gc before its exit event arrived.
+ */
+const EXIT_GRACE_MS = 2000;
+
+/** Resolves when the child exits or the wait runs out, whichever comes first. */
+export function waitForExit(child: ChildProcess, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const done = (): void => {
+      clearTimeout(timer);
+      child.off("exit", done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    child.once("exit", done);
+  });
 }
 
 /** Signals the measured process, or its whole group when it is a dev server. */
