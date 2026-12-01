@@ -222,6 +222,45 @@ describe("runBisect", () => {
     expect(report.pullRequests).toBeUndefined();
   });
 
+  it("measures next dev on an installed, unbuilt workspace with --dev", async () => {
+    const { value } = deps({
+      "16.4.0": measured("stable"),
+      "16.4.1": measured("stable"),
+      "16.4.2": measured("leak"),
+      "16.4.3": measured("leak"),
+      "16.4.4": measured("leak"),
+    });
+    const prepare = value.prepare;
+    const builds: Array<boolean | undefined> = [];
+    value.prepare = async (workspace) => {
+      builds.push(workspace.build);
+      return prepare(workspace);
+    };
+    const devs: Array<boolean | undefined> = [];
+    const measure = value.measure;
+    value.measure = async (runOptions) => {
+      devs.push(runOptions.dev);
+      return measure(runOptions);
+    };
+    const report = await runBisect(
+      {
+        appDir: "/apps/blog",
+        bootstrapPath: "/fake/bootstrap.js",
+        range: { good: "16.4.0", bad: "16.4.4" },
+        canary: false,
+        mode: "dev",
+        route: "/blog/[slug]",
+        outputDir: await mkdtemp(path.join(tmpdir(), "next-leak-bisect-run-")),
+        measurement: {},
+      },
+      value
+    );
+    expect(report.mode).toBe("dev");
+    expect(builds.every((build) => build === false)).toBe(true);
+    expect(devs.every((dev) => dev === true)).toBe(true);
+    expect(formatBisect(report)).toContain("first version that leaks: next 16.4.2 (last that does not: 16.4.1)");
+  });
+
   it("refuses ends the registry does not have", async () => {
     const outputDir = await mkdtemp(path.join(tmpdir(), "next-leak-bisect-run-"));
     const base = {

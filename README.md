@@ -531,10 +531,18 @@ peak (the highest resident memory of the build's process tree) is the
 reference, and a version is bad when its build peaks at twice that or runs out
 of heap. [#100064](https://github.com/vercel/next.js/issues/100064) went from
 1.72 GiB with 2 loader-pool processes on 16.3.8 to 4.8–5.0 GiB with 55–59 on
-16.4.0–16.4.2. `next dev` is not bisected yet.
+16.4.0–16.4.2.
 
 ```bash
 npx next-leak bisect . --next 16.3.8..16.4.0 --build --canary
+```
+
+`--dev` bisects a route on `next dev`: each version is installed but not built,
+and the route measured as `next-leak dev` measures it, on the process Next
+forks to render.
+
+```bash
+npx next-leak bisect . --next 16.4.0..16.4.6 --dev --routes /api/items
 ```
 
 ## Why not just use…

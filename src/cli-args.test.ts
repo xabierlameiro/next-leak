@@ -46,6 +46,7 @@ describe("parseCliArgs", () => {
         nextRange: null,
         canary: false,
         bisectBuild: false,
+        bisectDev: false,
       },
     });
   });
@@ -84,6 +85,7 @@ describe("parseCliArgs", () => {
       nextRange: null,
       canary: false,
       bisectBuild: false,
+      bisectDev: false,
     });
   });
 
@@ -515,6 +517,18 @@ describe("next-leak bisect", () => {
     });
   });
 
+  it("bisects next dev with --dev, on one route", () => {
+    const parsed = parseCliArgs(["bisect", "app", "--next", "16.3.0..16.3.5", "--dev", "--routes", "/api/x"]);
+    if (parsed.kind !== "bisect") throw new Error(`expected bisect, got ${parsed.kind}`);
+    expect(parsed.options.mode).toBe("dev");
+    expect(parsed.options.route).toBe("/api/x");
+    expect(parseCliArgs(["bisect", "app", "--next", "16.3.0..16.3.5", "--dev", "--build"])).toEqual({
+      kind: "error",
+      message: '"--build" and "--dev" are two different bisects — pick one',
+    });
+    expect(helpText("0.0.0")).toContain("--routes <route> --dev [options]");
+  });
+
   it("needs --next, a valid range and exactly one route", () => {
     expect(parseCliArgs(["bisect", "app", "--routes", "/x"])).toEqual({
       kind: "error",
@@ -547,10 +561,14 @@ describe("next-leak bisect", () => {
   it("keeps --next and --canary to the bisect", () => {
     expect(parseCliArgs(["app", "--next", "16.4.2..16.4.3"])).toEqual({
       kind: "error",
-      message: 'options "--next", "--canary" and "--build" apply only to "next-leak bisect" — see --help',
+      message:
+        'options "--next", "--canary", "--build" and "--dev" apply only to "next-leak bisect" — ' +
+        'to measure next dev, run "next-leak dev <app-dir>"',
     });
     expect(parseCliArgs(["app", "--canary"]).kind).toBe("error");
     expect(parseCliArgs(["app", "--build"]).kind).toBe("error");
+    expect(parseCliArgs(["app", "--dev"]).kind).toBe("error");
+    expect(parseCliArgs(["dev", "app", "--dev"]).kind).toBe("error");
   });
 
   it("shows help without an app directory", () => {

@@ -22,17 +22,20 @@ import { runBuildMeasurement, type BuildRunOptions, type BuildRunResult } from "
 import { runMeasurement } from "./runner.js";
 import type { RouteReport, RunOptions, RunReport } from "./run-types.js";
 
+export type BisectMode = "server" | "build" | "dev";
+
 export type BisectRunOptions = {
   appDir: string;
   bootstrapPath: string;
   range: VersionRange;
   canary: boolean;
   /**
-   * `server`: the route's verdict decides. `build`: `next build`'s peak memory
-   * decides, against the good end's. Default `server`.
+   * `server`: the route's verdict on a built server decides. `dev`: its
+   * verdict on `next dev`. `build`: `next build`'s peak memory decides,
+   * against the good end's. Default `server`.
    */
-  mode?: "server" | "build";
-  /** The route a server bisect measures; ignored by a build bisect. */
+  mode?: BisectMode;
+  /** The route a server or dev bisect measures; ignored by a build bisect. */
   route: string;
   /** Default `<appDir>/.next-leak/bisect-<good>-<bad>`. */
   outputDir?: string;
@@ -114,7 +117,7 @@ export function buildJudge(): (result: BuildRunResult) => { judgement: Judgement
 }
 
 export type BisectReport = {
-  mode: "server" | "build";
+  mode: BisectMode;
   route: string;
   range: VersionRange;
   canary: boolean;
@@ -195,6 +198,7 @@ export async function runBisect(
       appDir: options.appDir,
       version,
       root: path.join(workDir, "workspaces"),
+      // A build bisect runs the build as what it measures; next dev needs none.
       build: mode === "server",
       onProgress: progress,
     });
@@ -231,6 +235,7 @@ export async function runBisect(
         appDir: workspace.dir,
         bootstrapPath: options.bootstrapPath,
         routeFilter: [options.route],
+        ...(mode === "dev" && { dev: true }),
         outputDir: path.join(workDir, "runs", `next-${version}`),
         ...(options.signal !== undefined && { signal: options.signal }),
         onProgress: (message) => progress(`next ${version}: ${message}`),

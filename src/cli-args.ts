@@ -44,6 +44,8 @@ export type CliRunOptions = {
   canary: boolean;
   /** `next-leak bisect`: judge `next build`'s peak memory instead of a route. */
   bisectBuild: boolean;
+  /** `next-leak bisect`: measure the route on `next dev` instead of a built server. */
+  bisectDev: boolean;
 };
 
 export type CliBuildOptions = {
@@ -55,9 +57,9 @@ export type CliBuildOptions = {
 
 export type CliBisectOptions = CliRunOptions & {
   range: VersionRange;
-  /** A route for a server bisect; "next build" for a build bisect. */
+  /** A route for a server or dev bisect; "next build" for a build bisect. */
   route: string;
-  mode: "server" | "build";
+  mode: "server" | "build" | "dev";
 };
 
 export type ParsedCli =
@@ -213,6 +215,11 @@ const FLAGS: FlagSpec[] = [
     help: "bisect only: judge next build's peak memory (bad at twice the good end's) instead of a route",
   },
   {
+    flag: "--dev",
+    value: "none",
+    help: "bisect only: measure the route on next dev instead of a built server",
+  },
+  {
     flag: "--write-config",
     value: "none",
     help: "Write next-leak.config.json for the routes that need sample params, then exit (never overwrites)",
@@ -239,6 +246,8 @@ Usage:
   next-leak build <app-dir>            measure the memory of "next build"
   next-leak bisect <app-dir> --next <good>..<bad> --routes <route> [options]
                                        find the first Next.js version where the route leaks
+  next-leak bisect <app-dir> --next <good>..<bad> --routes <route> --dev [options]
+                                       the same on next dev
   next-leak bisect <app-dir> --next <good>..<bad> --build
                                        find the first version whose next build peaks at twice the good end
 
@@ -404,6 +413,9 @@ function applyFlag(spec: FlagSpec, value: string, options: CliRunOptions): FlagO
     case "--build":
       options.bisectBuild = true;
       return FLAG_OK;
+    case "--dev":
+      options.bisectDev = true;
+      return FLAG_OK;
     case "--output":
       // The measured server runs with its cwd in .next/standalone and receives
       // this directory through NEXT_LEAK_DIR. Left relative, the server writes
@@ -479,6 +491,9 @@ function bisectCommand(options: CliRunOptions): ParsedCli {
   if (typeof range === "string") {
     return { kind: "error", message: `option "--next": ${range}` };
   }
+  if (options.bisectBuild && options.bisectDev) {
+    return { kind: "error", message: `"--build" and "--dev" are two different bisects — pick one` };
+  }
   if (options.bisectBuild) {
     const misplaced = runOnlyFlagUsed(options);
     if (misplaced !== null) {
@@ -496,16 +511,16 @@ function bisectCommand(options: CliRunOptions): ParsedCli {
       message: `"next-leak bisect" measures one route — pass it with --routes, e.g. --routes /blog/[slug]`,
     };
   }
-  if (options.dev || options.attributeBuild || options.writeConfig || options.selfCheck) {
+  if (options.attributeBuild || options.writeConfig || options.selfCheck) {
     return {
       kind: "error",
-      message: `"next-leak bisect" measures a built server; --attribute, --write-config and --self-check do not apply`,
+      message: `"next-leak bisect" measures one route per version; --attribute, --write-config and --self-check do not apply`,
     };
   }
   if ((options.node?.length ?? 0) > 1 || (options.repeat ?? 1) > 1) {
     return { kind: "error", message: `"next-leak bisect" takes one --node binary and no --repeat` };
   }
-  return { kind: "bisect", options: { ...options, range, route, mode: "server" } };
+  return { kind: "bisect", options: { ...options, range, route, mode: options.bisectDev ? "dev" : "server" } };
 }
 
 export function parseCliArgs(argv: string[]): ParsedCli {
@@ -540,6 +555,7 @@ export function parseCliArgs(argv: string[]): ParsedCli {
     nextRange: null,
     canary: false,
     bisectBuild: false,
+    bisectDev: false,
   };
 
   for (let index = 0; index < rest.length; index += 1) {
@@ -564,10 +580,12 @@ export function parseCliArgs(argv: string[]): ParsedCli {
   if (isBisect) {
     return bisectCommand(options);
   }
-  if (options.nextRange !== null || options.canary || options.bisectBuild) {
+  if (options.nextRange !== null || options.canary || options.bisectBuild || options.bisectDev) {
     return {
       kind: "error",
-      message: `options "--next", "--canary" and "--build" apply only to "next-leak bisect" — see --help`,
+      message:
+        `options "--next", "--canary", "--build" and "--dev" apply only to "next-leak bisect" — ` +
+        `to measure next dev, run "next-leak dev <app-dir>"`,
     };
   }
   if (isBuild) {
