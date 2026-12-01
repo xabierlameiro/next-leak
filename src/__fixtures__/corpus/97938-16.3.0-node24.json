@@ -1,0 +1,149 @@
+{
+  "id": "97938-16.3.0-node24",
+  "arm": "97938-16.3.0-node24",
+  "issue": "vercel/next.js#97938",
+  "next": "16.3.0",
+  "node": "v24.22.3",
+  "mode": "server",
+  "route": "/[slug]",
+  "measuredOn": "2026-12-01",
+  "truth": "leak",
+  "accept": [
+    "leak"
+  ],
+  "note": "first leaking release (bisect: canary.107 is pressure); caused by #96426 dropping renderSignal from AbortSignal.any",
+  "reported": "leak",
+  "input": {
+    "memorySamples": [
+      {
+        "gcExposed": true,
+        "heapUsed": 48983832,
+        "rss": 398630912,
+        "external": 32753591,
+        "arrayBuffers": 28548709
+      },
+      {
+        "gcExposed": true,
+        "heapUsed": 337895168,
+        "rss": 1341194240,
+        "external": 627655506,
+        "arrayBuffers": 623457437
+      },
+      {
+        "gcExposed": true,
+        "heapUsed": 646198312,
+        "rss": 2336546816,
+        "external": 1259949574,
+        "arrayBuffers": 1255751505
+      },
+      {
+        "gcExposed": true,
+        "heapUsed": 953284096,
+        "rss": 3285721088,
+        "external": 1892440250,
+        "arrayBuffers": 1888242181
+      },
+      {
+        "gcExposed": true,
+        "heapUsed": 1260154336,
+        "rss": 4258828288,
+        "external": 2524865390,
+        "arrayBuffers": 2520667321
+      }
+    ],
+    "peaks": [
+      {
+        "phase": "cycle 1",
+        "heapUsed": 481649544,
+        "external": 657907358,
+        "arrayBuffers": 653709249,
+        "rss": 1366216704,
+        "polls": 88
+      },
+      {
+        "phase": "cycle 2",
+        "heapUsed": 804361120,
+        "external": 1284895014,
+        "arrayBuffers": 1280696845,
+        "rss": 2352873472,
+        "polls": 95
+      },
+      {
+        "phase": "cycle 3",
+        "heapUsed": 1141102624,
+        "external": 1924162085,
+        "arrayBuffers": 1919963976,
+        "rss": 3331305472,
+        "polls": 102
+      },
+      {
+        "phase": "cycle 4",
+        "heapUsed": 1458205536,
+        "external": 2555798184,
+        "arrayBuffers": 2551600075,
+        "rss": 4288319488,
+        "polls": 92
+      }
+    ],
+    "requestsPerCycle": 300,
+    "maxOldSpaceMb": 3072,
+    "warmupRequests": 20,
+    "loadOutcomes": [
+      {
+        "phase": "cycle 1",
+        "sent": 300,
+        "ok2xx": 300,
+        "non2xx": 0,
+        "errors": 0,
+        "timeouts": 0
+      },
+      {
+        "phase": "cycle 2",
+        "sent": 300,
+        "ok2xx": 300,
+        "non2xx": 0,
+        "errors": 0,
+        "timeouts": 0
+      },
+      {
+        "phase": "cycle 3",
+        "sent": 300,
+        "ok2xx": 300,
+        "non2xx": 0,
+        "errors": 0,
+        "timeouts": 0
+      },
+      {
+        "phase": "cycle 4",
+        "sent": 300,
+        "ok2xx": 300,
+        "non2xx": 0,
+        "errors": 0,
+        "timeouts": 0
+      }
+    ],
+    "settleOutcomes": [
+      {
+        "phase": "cycle 1",
+        "status": "settled",
+        "polls": 2
+      },
+      {
+        "phase": "cycle 2",
+        "status": "settled",
+        "polls": 2
+      },
+      {
+        "phase": "cycle 3",
+        "status": "settled",
+        "polls": 2
+      },
+      {
+        "phase": "cycle 4",
+        "status": "settled",
+        "polls": 2
+      }
+    ],
+    "revalidatesFromCache": true
+  }
+}
