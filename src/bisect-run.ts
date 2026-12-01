@@ -321,7 +321,9 @@ export function formatBisect(report: BisectReport): string {
   if (report.compare !== undefined) {
     lines.push(`changes in between: ${report.compare}`);
   }
-  lines.push(...pullRequestLines(report.pullRequests));
-  lines.push(`workspaces, runs and bisect.json: ${report.workDir}`);
+  lines.push(
+    ...pullRequestLines(report.pullRequests),
+    `workspaces, runs and bisect.json: ${report.workDir}`
+  );
   return lines.join("\n");
 }

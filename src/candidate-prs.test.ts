@@ -30,6 +30,13 @@ describe("pullRequestOf", () => {
     });
     expect(pullRequestOf("v16.4.3")).toBeNull();
     expect(pullRequestOf("fix (#12) in the middle")).toBeNull();
+    expect(pullRequestOf("no number (#)")).toBeNull();
+    expect(pullRequestOf("not a number (#12a)")).toBeNull();
+    expect(pullRequestOf("trailing space (#12)  ")).toEqual({ number: 12, title: "trailing space" });
+    expect(pullRequestOf("(#7)")).toEqual({ number: 7, title: "" });
+    expect(pullRequestOf("not a number (#a12)")).toBeNull();
+    expect(pullRequestOf("(5)")).toBeNull();
+    expect(pullRequestOf("Revert Merge pull request #1 from someone/branch")).toBeNull();
   });
 });
 

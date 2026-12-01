@@ -16,9 +16,13 @@ export type CandidateList =
 
 /** The pull request a commit subject names at its end, or null. */
 export function pullRequestOf(subject: string): { number: number; title: string } | null {
-  const squashed = /^(.*?)\s*\(#(\d+)\)\s*$/.exec(subject);
-  if (squashed?.[1] !== undefined && squashed[2] !== undefined) {
-    return { number: Number(squashed[2]), title: squashed[1] };
+  // Read from the end without a backtracking pattern: subjects are arbitrary
+  // text, and the number is the last "(#digits)" before the end.
+  const trimmed = subject.trimEnd();
+  const open = trimmed.lastIndexOf("(#");
+  const digits = open === -1 ? "" : trimmed.slice(open + 2, -1);
+  if (trimmed.endsWith(")") && /^\d+$/.test(digits)) {
+    return { number: Number(digits), title: trimmed.slice(0, open).trimEnd() };
   }
   const merged = /^Merge pull request #(\d+) from \S+/.exec(subject);
   if (merged?.[1] !== undefined) {
