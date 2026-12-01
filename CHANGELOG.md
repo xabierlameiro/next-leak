@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.19.0](https://github.com/xabierlameiro/next-leak/compare/v0.18.0...v0.19.0) (2026-12-01)
+
+
+### Features
+
+* say what next-leak touches: hosts, capabilities, snapshots ([#140](https://github.com/xabierlameiro/next-leak/issues/140)) ([ae5727a](https://github.com/xabierlameiro/next-leak/commit/ae5727a53ce45e25fe6b19f71895e5dc2cdbffb7))
+
+
+### Bug Fixes
+
+* **security:** run zod jitless so no validator is compiled with new Function ([#142](https://github.com/xabierlameiro/next-leak/issues/142)) ([2c68451](https://github.com/xabierlameiro/next-leak/commit/2c6845105769e57a456a2ea9fc559ca16cfe1a6f))
+
 ## [0.18.0](https://github.com/xabierlameiro/next-leak/compare/v0.17.0...v0.18.0) (2026-12-01)
 
 
