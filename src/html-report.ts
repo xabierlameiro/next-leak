@@ -188,6 +188,11 @@ function nodeComparisonBlock(route: Extract<RouteReport, { status: "measured" }>
   return text === null ? "" : `<p class="curve">${escapeHtml(text)}</p>`;
 }
 
+const DEATH_CAUSE = {
+  "died-of-heap": "Ran out of heap",
+  "died-of-memory": "Killed by the system's out-of-memory killer",
+} as const;
+
 export function renderHtmlReport(run: RunReport): string {
   const measured = run.routes.filter((route) => route.status === "measured");
   const skipped = run.routes.filter((route) => route.status === "skipped");
@@ -233,7 +238,7 @@ ${exhausted
       : `<h2><span class="badge" style="background:#c0392b">leak</span> <code>${escapeHtml(
           route.route
         )}</code></h2>
-<p class="curve">${route.status === "died-of-heap" ? "Ran out of heap" : "Killed by the system's out-of-memory killer"} after ${route.cyclesCompleted} of ${
+<p class="curve">${DEATH_CAUSE[route.status]} after ${route.cyclesCompleted} of ${
           route.cyclesRequested
         } cycles × ${route.requestsPerCycle} requests. Post-GC heap up to the death: ${route.memorySamples
           .map((sample) => `${(sample.heapUsed / MB).toFixed(1)} MB`)
