@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/xabierlameiro/next-leak/compare/v0.17.0...v0.18.0) (2026-12-01)
+
+
+### Features
+
+* **bisect:** narrow to canaries, bisect next dev and Node.js releases ([#138](https://github.com/xabierlameiro/next-leak/issues/138)) ([ce99db5](https://github.com/xabierlameiro/next-leak/commit/ce99db5d700c7fee1bf5de30fee5952005d565b4))
+
 ## [0.17.0](https://github.com/xabierlameiro/next-leak/compare/v0.16.0...v0.17.0) (2026-12-01)
 
 
