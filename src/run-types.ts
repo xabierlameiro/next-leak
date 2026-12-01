@@ -171,6 +171,12 @@ export type RouteReport =
       growthPer1000Requests: number;
       baselineSnapshot: string;
       afterSnapshot: string;
+      /**
+       * The route's snapshots were deleted when the run ended: its verdict
+       * was `stable` or `pressure`, which are never diffed, and neither
+       * `--diff-all` nor `--keep-snapshots` asked to keep them.
+       */
+      snapshotsRemoved?: true;
       /** Null when the verdict is stable and diffAll was not requested. */
       diff: HeapDiff | null;
       /**
@@ -287,6 +293,10 @@ export type RunOptions = {
   readyTimeoutMs?: number;
   /** Also diff routes with a stable verdict. Default false: diffs are slow. */
   diffAll?: boolean;
+  /** Keep the snapshots of routes whose verdict is `stable` or `pressure`. */
+  keepSnapshots?: boolean;
+  /** Delete the oldest run directories beyond this many when the run ends. */
+  keepRuns?: number;
   /** Only measure routes matching these templates or prefixes. */
   routeFilter?: string[];
   /**

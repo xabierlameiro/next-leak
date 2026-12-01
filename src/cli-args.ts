@@ -35,6 +35,8 @@ export type CliRunOptions = {
   noResolve: boolean;
   selfCheck: boolean;
   diffAll: boolean;
+  keepSnapshots: boolean;
+  keepRuns: number | null;
   attributeBuild: boolean;
   writeConfig: boolean;
   output: string | null;
@@ -48,6 +50,8 @@ export type CliRunOptions = {
   bisectDev: boolean;
   /** `next-leak bisect`: the `<good>..<bad>` Node.js releases to search, the build held fixed. */
   nodeRange: string | null;
+  /** `next-leak bisect`: do not list pull requests from api.github.com. */
+  noGithub: boolean;
 };
 
 export type CliBuildOptions = {
@@ -104,6 +108,8 @@ const RUN_ONLY_FLAGS: ReadonlyArray<[keyof CliRunOptions, string]> = [
   ["noResolve", "--no-resolve"],
   ["selfCheck", "--self-check"],
   ["diffAll", "--diff-all"],
+  ["keepSnapshots", "--keep-snapshots"],
+  ["keepRuns", "--keep-runs"],
   ["writeConfig", "--write-config"],
 ];
 
@@ -187,6 +193,17 @@ const FLAGS: FlagSpec[] = [
   },
   { flag: "--diff-all", value: "none", help: "Diff snapshots for stable routes too (slow)" },
   {
+    flag: "--keep-snapshots",
+    value: "none",
+    help: "Keep the heap snapshots of stable and pressure routes (deleted by default: they are never diffed)",
+  },
+  {
+    flag: "--keep-runs",
+    value: "int",
+    argName: "<n>",
+    help: "Delete the oldest run directories under the output directory beyond the n most recent",
+  },
+  {
     flag: "--attribute",
     value: "none",
     help: "build only: also name what the worker retains — signals it for heap snapshots, which can stall the build",
@@ -228,6 +245,11 @@ const FLAGS: FlagSpec[] = [
     value: "string",
     argName: "<good>..<bad>",
     help: "bisect only: search Node.js releases instead, running the app's existing build, e.g. 22.12.0..22.20.0",
+  },
+  {
+    flag: "--no-github",
+    value: "none",
+    help: "bisect only: do not list the pull requests in the range from api.github.com",
   },
   {
     flag: "--write-config",
@@ -350,6 +372,32 @@ function applyConfirmBudgetFlag(value: string, options: CliRunOptions): FlagOutc
   return FLAG_OK;
 }
 
+/** The option each numeric flag sets. */
+const NUMERIC_FIELDS: Partial<
+  Record<
+    string,
+    | "cycles"
+    | "repeat"
+    | "requests"
+    | "connections"
+    | "idleSeconds"
+    | "warmupRequests"
+    | "maxOldSpaceMb"
+    | "readyTimeoutSeconds"
+    | "keepRuns"
+  >
+> = {
+  "--cycles": "cycles",
+  "--repeat": "repeat",
+  "--requests": "requests",
+  "--connections": "connections",
+  "--idle": "idleSeconds",
+  "--warmup": "warmupRequests",
+  "--max-old-space": "maxOldSpaceMb",
+  "--ready-timeout": "readyTimeoutSeconds",
+  "--keep-runs": "keepRuns",
+};
+
 function applyNumericFlag(flag: string, value: string, options: CliRunOptions): FlagOutcome {
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed <= 0) {
@@ -370,14 +418,10 @@ function applyNumericFlag(flag: string, value: string, options: CliRunOptions): 
         `below that the measured app cannot start`
     );
   }
-  if (flag === "--cycles") options.cycles = parsed;
-  if (flag === "--repeat") options.repeat = parsed;
-  if (flag === "--requests") options.requests = parsed;
-  if (flag === "--connections") options.connections = parsed;
-  if (flag === "--idle") options.idleSeconds = parsed;
-  if (flag === "--warmup") options.warmupRequests = parsed;
-  if (flag === "--max-old-space") options.maxOldSpaceMb = parsed;
-  if (flag === "--ready-timeout") options.readyTimeoutSeconds = parsed;
+  const field = NUMERIC_FIELDS[flag];
+  if (field !== undefined) {
+    options[field] = parsed;
+  }
   return FLAG_OK;
 }
 
@@ -397,12 +441,16 @@ function applyFlag(spec: FlagSpec, value: string, options: CliRunOptions): FlagO
     case "--warmup":
     case "--max-old-space":
     case "--ready-timeout":
+    case "--keep-runs":
       return applyNumericFlag(spec.flag, value, options);
     case "--quick":
       options.quick = true;
       return FLAG_OK;
     case "--diff-all":
       options.diffAll = true;
+      return FLAG_OK;
+    case "--keep-snapshots":
+      options.keepSnapshots = true;
       return FLAG_OK;
     case "--attribute":
       options.attributeBuild = true;
@@ -430,6 +478,9 @@ function applyFlag(spec: FlagSpec, value: string, options: CliRunOptions): FlagO
       return FLAG_OK;
     case "--node-range":
       options.nodeRange = value;
+      return FLAG_OK;
+    case "--no-github":
+      options.noGithub = true;
       return FLAG_OK;
     case "--output":
       // The measured server runs with its cwd in .next/standalone and receives
@@ -603,6 +654,8 @@ export function parseCliArgs(argv: string[]): ParsedCli {
     noResolve: false,
     selfCheck: false,
     diffAll: false,
+    keepSnapshots: false,
+    keepRuns: null,
     attributeBuild: false,
     writeConfig: false,
     output: null,
@@ -611,6 +664,7 @@ export function parseCliArgs(argv: string[]): ParsedCli {
     bisectBuild: false,
     bisectDev: false,
     nodeRange: null,
+    noGithub: false,
   };
 
   for (let index = 0; index < rest.length; index += 1) {
@@ -640,12 +694,13 @@ export function parseCliArgs(argv: string[]): ParsedCli {
     options.nodeRange !== null ||
     options.canary ||
     options.bisectBuild ||
-    options.bisectDev
+    options.bisectDev ||
+    options.noGithub
   ) {
     return {
       kind: "error",
       message:
-        `options "--next", "--node-range", "--canary", "--build" and "--dev" apply only to "next-leak bisect" — ` +
+        `options "--next", "--node-range", "--canary", "--build", "--dev" and "--no-github" apply only to "next-leak bisect" — ` +
         `to measure next dev, run "next-leak dev <app-dir>"`,
     };
   }

@@ -1,7 +1,8 @@
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import path from "node:path";
-import { resolveCycles, settleCycles, warrantsIssueDraft } from "./confidence.js";
+import { effectiveVerdict, resolveCycles, settleCycles, warrantsIssueDraft } from "./confidence.js";
+import { keepsSnapshots, pruneRuns, removeRouteSnapshots } from "./snapshot-retention.js";
 import { captureEnvironment, memoryLimitBytes, memoryLimitWarning } from "./environment.js";
 import { diffSnapshotFiles } from "./heap-diff.js";
 import { DEFAULT_MAX_OLD_SPACE_MB } from "./launcher.js";
@@ -459,8 +460,48 @@ export async function runMeasurement(
     await persist(buildReport());
   }
 
+  await dropUnusedSnapshots(reports, workDir, options, progress);
   const report = buildReport();
   await writeEvidenceBundle(report, workDir);
   await persist(report);
+  if (options.keepRuns !== undefined) {
+    const removed = await pruneRuns(path.dirname(workDir), options.keepRuns);
+    if (removed.length > 0) {
+      progress(`removed ${removed.length} older run(s) beyond --keep-runs ${options.keepRuns}`);
+    }
+  }
   return report;
+}
+
+/**
+ * Deletes the snapshots of routes whose verdict never uses them, once the run
+ * knows every route's final verdict: a pass that came back stable can be
+ * followed by one that leaks, and that one keeps its own.
+ */
+async function dropUnusedSnapshots(
+  reports: RouteReport[],
+  workDir: string,
+  options: RunOptions,
+  progress: ProgressFn
+): Promise<void> {
+  await Promise.all(
+    reports.map(async (route, index) => {
+      if (route.status !== "measured") {
+        return;
+      }
+      const verdict = effectiveVerdict(route);
+      if (keepsSnapshots(verdict, options)) {
+        return;
+      }
+      const routeDir = `${String(index + 1).padStart(2, "0")}-${routeSlug(route.route)}`;
+      const bytes = await removeRouteSnapshots(workDir, routeDir);
+      if (bytes > 0) {
+        reports[index] = { ...route, snapshotsRemoved: true };
+        progress(
+          `removed ${(bytes / (1024 * 1024)).toFixed(1)} MB of snapshots for ${route.route} ` +
+            `(${verdict}: never diffed; --keep-snapshots keeps them)`
+        );
+      }
+    })
+  );
 }

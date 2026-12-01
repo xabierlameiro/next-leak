@@ -41,6 +41,11 @@ export type BisectRunOptions = {
   outputDir?: string;
   /** How each version is loaded and judged: the same options as a run. */
   measurement: Partial<Omit<RunOptions, "appDir" | "bootstrapPath" | "routeFilter" | "outputDir">>;
+  /**
+   * List the pull requests in the range found from api.github.com. Default
+   * true; `--no-github` turns it off and keeps the compare link.
+   */
+  listPullRequests?: boolean;
   signal?: AbortSignal;
   onProgress?: (message: string) => void;
 };
@@ -180,6 +185,13 @@ export async function runBisect(
     options.outputDir ?? path.join(options.appDir, ".next-leak", `bisect-${good}-${bad}`);
   await mkdir(workDir, { recursive: true });
 
+  const github = options.listPullRequests ?? true;
+  // Said before the first request: the security policy promises nothing
+  // leaves the machine except where a command says so.
+  progress(
+    "network: registry.npmjs.org (Next.js versions; the app's package manager installs each one from its registry)" +
+      (github ? ", api.github.com (pull requests in the range found)" : "; pull requests not listed (--no-github)")
+  );
   const registry = await deps.versions();
   const candidates = versionsBetween(registry, options.range, { canary: options.canary });
   if (candidates.at(-1) !== bad) {
@@ -281,7 +293,9 @@ export async function runBisect(
     ...(canaryStage !== undefined && { canaryStage }),
     ...(narrowest !== undefined && {
       compare: compareUrl(narrowest.lastGood, narrowest.firstBad),
-      pullRequests: await deps.pullRequests(narrowest.lastGood, narrowest.firstBad),
+      pullRequests: github
+        ? await deps.pullRequests(narrowest.lastGood, narrowest.firstBad)
+        : { ok: false as const, reason: "not requested (--no-github)" },
     }),
     workDir,
   };

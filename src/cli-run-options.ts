@@ -30,6 +30,8 @@ export function measurementOptionsFrom(
       readyTimeoutMs: options.readyTimeoutSeconds * 1000,
     }),
     ...(options.diffAll && { diffAll: true }),
+    ...(options.keepSnapshots && { keepSnapshots: true }),
+    ...(options.keepRuns !== null && { keepRuns: options.keepRuns }),
     ...(options.noResolve && { resolveInconclusive: false }),
   };
 }

@@ -40,6 +40,8 @@ describe("parseCliArgs", () => {
         noResolve: false,
         selfCheck: false,
         diffAll: false,
+        keepSnapshots: false,
+        keepRuns: null,
       attributeBuild: false,
         writeConfig: false,
         output: null,
@@ -48,6 +50,7 @@ describe("parseCliArgs", () => {
         bisectBuild: false,
         bisectDev: false,
         nodeRange: null,
+        noGithub: false,
       },
     });
   });
@@ -80,6 +83,8 @@ describe("parseCliArgs", () => {
       noResolve: true,
       selfCheck: true,
       diffAll: true,
+      keepSnapshots: false,
+      keepRuns: null,
       attributeBuild: false,
       writeConfig: true,
       output: "/tmp/out",
@@ -88,6 +93,7 @@ describe("parseCliArgs", () => {
       bisectBuild: false,
       bisectDev: false,
       nodeRange: null,
+      noGithub: false,
     });
   });
 
@@ -564,7 +570,7 @@ describe("next-leak bisect", () => {
     expect(parseCliArgs(["app", "--next", "16.4.2..16.4.3"])).toEqual({
       kind: "error",
       message:
-        'options "--next", "--node-range", "--canary", "--build" and "--dev" apply only to "next-leak bisect" — ' +
+        'options "--next", "--node-range", "--canary", "--build", "--dev" and "--no-github" apply only to "next-leak bisect" — ' +
         'to measure next dev, run "next-leak dev <app-dir>"',
     });
     expect(parseCliArgs(["app", "--canary"]).kind).toBe("error");
@@ -598,6 +604,25 @@ describe("next-leak bisect", () => {
     });
     expect(parseCliArgs(["bisect", "app", "--node-range", "22.12.0..22.20.0"]).kind).toBe("error");
     expect(parseCliArgs(["app", "--node-range", "22.12.0..22.20.0"]).kind).toBe("error");
+  });
+
+  it("keeps GitHub out of a bisect with --no-github", () => {
+    const parsed = parseCliArgs(["bisect", "app", "--next", "16.4.2..16.4.3", "--routes", "/x", "--no-github"]);
+    if (parsed.kind !== "bisect") throw new Error(`expected bisect, got ${parsed.kind}`);
+    expect(parsed.options.noGithub).toBe(true);
+    expect(parseCliArgs(["app", "--no-github"]).kind).toBe("error");
+    expect(helpText("0.0.0")).toContain("--no-github");
+  });
+
+  it("keeps snapshots or bounds the runs kept when asked", () => {
+    const parsed = parseCliArgs(["app", "--keep-snapshots", "--keep-runs", "5"]);
+    if (parsed.kind !== "run") throw new Error(`expected run, got ${parsed.kind}`);
+    expect(parsed.options.keepSnapshots).toBe(true);
+    expect(parsed.options.keepRuns).toBe(5);
+    expect(parseCliArgs(["app", "--keep-runs", "0"])).toEqual({
+      kind: "error",
+      message: 'option "--keep-runs" needs a positive integer, got "0"',
+    });
   });
 
   it("shows help without an app directory", () => {
