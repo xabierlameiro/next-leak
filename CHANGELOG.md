@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.17.0](https://github.com/xabierlameiro/next-leak/compare/v0.16.0...v0.17.0) (2026-12-01)
+
+
+### Features
+
+* **bisect:** list the candidate pull requests in the range ([#136](https://github.com/xabierlameiro/next-leak/issues/136)) ([873adf0](https://github.com/xabierlameiro/next-leak/commit/873adf0df2ee305331a8f4cc77b893f001243c71))
+* next-leak bisect, a plateau veto for long series, harness noise ([#134](https://github.com/xabierlameiro/next-leak/issues/134)) ([a62a470](https://github.com/xabierlameiro/next-leak/commit/a62a4706ce0aa90b1b3aa2759c7a661d7149a534))
+
 ## [0.16.0](https://github.com/xabierlameiro/next-leak/compare/v0.15.0...v0.16.0) (2026-11-28)
 
 
