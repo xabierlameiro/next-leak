@@ -35,6 +35,8 @@ export type CliRunOptions = {
   noResolve: boolean;
   selfCheck: boolean;
   diffAll: boolean;
+  keepSnapshots: boolean;
+  keepRuns: number | null;
   attributeBuild: boolean;
   writeConfig: boolean;
   output: string | null;
@@ -106,6 +108,8 @@ const RUN_ONLY_FLAGS: ReadonlyArray<[keyof CliRunOptions, string]> = [
   ["noResolve", "--no-resolve"],
   ["selfCheck", "--self-check"],
   ["diffAll", "--diff-all"],
+  ["keepSnapshots", "--keep-snapshots"],
+  ["keepRuns", "--keep-runs"],
   ["writeConfig", "--write-config"],
 ];
 
@@ -188,6 +192,17 @@ const FLAGS: FlagSpec[] = [
     help: "Fast preset: 2000 requests x 4 cycles, 8s idle — same cycle count as the default, less traffic per cycle",
   },
   { flag: "--diff-all", value: "none", help: "Diff snapshots for stable routes too (slow)" },
+  {
+    flag: "--keep-snapshots",
+    value: "none",
+    help: "Keep the heap snapshots of stable and pressure routes (deleted by default: they are never diffed)",
+  },
+  {
+    flag: "--keep-runs",
+    value: "int",
+    argName: "<n>",
+    help: "Delete the oldest run directories under the output directory beyond the n most recent",
+  },
   {
     flag: "--attribute",
     value: "none",
@@ -385,6 +400,7 @@ function applyNumericFlag(flag: string, value: string, options: CliRunOptions): 
   if (flag === "--warmup") options.warmupRequests = parsed;
   if (flag === "--max-old-space") options.maxOldSpaceMb = parsed;
   if (flag === "--ready-timeout") options.readyTimeoutSeconds = parsed;
+  if (flag === "--keep-runs") options.keepRuns = parsed;
   return FLAG_OK;
 }
 
@@ -404,12 +420,16 @@ function applyFlag(spec: FlagSpec, value: string, options: CliRunOptions): FlagO
     case "--warmup":
     case "--max-old-space":
     case "--ready-timeout":
+    case "--keep-runs":
       return applyNumericFlag(spec.flag, value, options);
     case "--quick":
       options.quick = true;
       return FLAG_OK;
     case "--diff-all":
       options.diffAll = true;
+      return FLAG_OK;
+    case "--keep-snapshots":
+      options.keepSnapshots = true;
       return FLAG_OK;
     case "--attribute":
       options.attributeBuild = true;
@@ -613,6 +633,8 @@ export function parseCliArgs(argv: string[]): ParsedCli {
     noResolve: false,
     selfCheck: false,
     diffAll: false,
+    keepSnapshots: false,
+    keepRuns: null,
     attributeBuild: false,
     writeConfig: false,
     output: null,

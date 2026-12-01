@@ -347,6 +347,72 @@ describe("mutation-hardening: runner, second pass", () => {
     expect(route.attribution).not.toBeNull();
   });
 
+  // Snapshots hold what was in the process; a stable route never diffs them.
+  describe("snapshot retention", () => {
+    const writingDeps = (): ReturnType<typeof makeDeps> => {
+      const deps = makeDeps([]);
+      return {
+        ...deps,
+        ritual: async (options) => {
+          const result = await deps.ritual(options);
+          await mkdir(options.workDir, { recursive: true });
+          const baselineSnapshot = path.join(options.workDir, "baseline.heapsnapshot");
+          const afterSnapshot = path.join(options.workDir, "after.heapsnapshot");
+          await writeFile(baselineSnapshot, "x".repeat(4096));
+          await writeFile(afterSnapshot, "x".repeat(4096));
+          return { ...result, baselineSnapshot, afterSnapshot };
+        },
+      };
+    };
+    const snapshotsUnder = async (dir: string): Promise<string[]> =>
+      (await readdir(dir, { recursive: true })).filter((name) => String(name).endsWith(".heapsnapshot")).map(String);
+
+    it("deletes a stable route's snapshots and keeps a leaking route's", async () => {
+      const appDir = await makeAppDir({ "/page": "app/page.js", "/leaky/page": "app/leaky/page.js" });
+      const progress: string[] = [];
+      const report = await runMeasurement(
+        {
+          appDir,
+          bootstrapPath: "/fake/bootstrap.js",
+          resolveInconclusive: false,
+          onProgress: (line) => progress.push(line),
+        },
+        writingDeps()
+      );
+      const stable = report.routes.find((route) => route.route === "/");
+      const leaky = report.routes.find((route) => route.route === "/leaky");
+      if (stable?.status !== "measured" || leaky?.status !== "measured") throw new Error("both measured");
+      expect(stable.snapshotsRemoved).toBe(true);
+      expect(leaky.snapshotsRemoved).toBeUndefined();
+      const left = await snapshotsUnder(report.workDir);
+      expect(left.length).toBeGreaterThan(0);
+      expect(left.every((file) => file.includes("leaky"))).toBe(true);
+      expect(progress.some((line) => line.startsWith("removed ") && line.includes("for / (stable"))).toBe(true);
+    });
+
+    it("keeps every snapshot with keepSnapshots, and prunes older runs with keepRuns", async () => {
+      const appDir = await makeAppDir({ "/page": "app/page.js" });
+      const outputDir = await mkdtemp(path.join(tmpdir(), "next-leak-out-"));
+      await mkdir(path.join(outputDir, "2020-01-01T00-00-00-000Z"));
+      await mkdir(path.join(outputDir, "2020-01-02T00-00-00-000Z"));
+      const report = await runMeasurement(
+        {
+          appDir,
+          bootstrapPath: "/fake/bootstrap.js",
+          resolveInconclusive: false,
+          keepSnapshots: true,
+          keepRuns: 2,
+          outputDir,
+        },
+        writingDeps()
+      );
+      expect((await snapshotsUnder(report.workDir)).length).toBe(2);
+      expect((await readdir(outputDir)).sort()).toEqual(
+        ["2020-01-02T00-00-00-000Z", path.basename(report.workDir)].sort()
+      );
+    });
+  });
+
   it("flags an abandon run that abandoned nothing — the audit saw the config", async () => {
     const appDir = await makeAppDir({ "/page": "app/page.js" });
     await writeFile(

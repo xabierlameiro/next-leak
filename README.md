@@ -158,7 +158,9 @@ Every report prints the gate it used.
 | `--quick` | off | Fast preset (2000 requests × 4 cycles, 8s idle) — the exact profile the real-app validation ran with. Same cycle count as the default; what it trades away is traffic per cycle, so it sits on the noise floor and is less sensitive to slow leaks. Explicit flags override it |
 | `--no-resolve` | off | Skip the second pass on inconclusive routes and every confirmation from a fresh server |
 | `--self-check` | off | Measure a planted leak first to prove the harness works here. Costs one route's worth of time; a run that cannot detect 8 KB per request produces verdicts worth nothing. It also measures the harness's own noise a cycle (over at least 8 cycles, from the spread of the planted deltas) and prints it next to the growth gate, warning when three times the noise reaches the gate. The gate itself does not move |
-| `--diff-all` | off | Diff snapshots for stable routes too |
+| `--diff-all` | off | Diff snapshots for stable routes too, and keep them |
+| `--keep-snapshots` | off | Keep the heap snapshots of `stable` and `pressure` routes. They are deleted when the run ends otherwise: nothing diffs them, and they hold whatever was in the process |
+| `--keep-runs <n>` | all | When the run ends, delete the oldest run directories under the output directory beyond the n most recent. Only timestamped run directories are touched |
 | `--attribute` | off | **`build` only.** Also name *what* the worker retains, not only that it retains |
 | `--output <dir>` | `<app>/.next-leak` | Where runs are written |
 | `--write-config` | off | Write `next-leak.config.json` for the routes that need sample params, then exit. Never overwrites an existing file |
@@ -480,7 +482,7 @@ fonts to fetch: it opens offline from a CI artifact. The file above is
 [`docs/report-example.html`](./docs/report-example.html) if you want to poke at
 the markup.
 
-Snapshots are the ground truth: load them in Chrome DevTools (Memory → Load → Comparison) and check every claim yourself. Runs accumulate — each keeps its snapshots (tens of MB per route); delete old timestamp folders when done.
+Snapshots are the ground truth: load them in Chrome DevTools (Memory → Load → Comparison) and check every claim yourself. They are kept for the routes a finding can use (`leak`, `saturating`, `inconclusive`, and any route that died); a `stable` or `pressure` route's are deleted when the run ends, since nothing diffs them, and `run.json` marks it with `snapshotsRemoved`. A snapshot holds whatever was in the process — tokens, cookies from configured headers, user data — so the run says where the kept ones are and not to attach them to public issues. Runs still accumulate (tens of MB per leaking route); `--keep-runs <n>` keeps only the most recent.
 
 ## Which version broke it: `next-leak bisect`
 

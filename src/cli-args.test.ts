@@ -40,6 +40,8 @@ describe("parseCliArgs", () => {
         noResolve: false,
         selfCheck: false,
         diffAll: false,
+        keepSnapshots: false,
+        keepRuns: null,
       attributeBuild: false,
         writeConfig: false,
         output: null,
@@ -81,6 +83,8 @@ describe("parseCliArgs", () => {
       noResolve: true,
       selfCheck: true,
       diffAll: true,
+      keepSnapshots: false,
+      keepRuns: null,
       attributeBuild: false,
       writeConfig: true,
       output: "/tmp/out",
@@ -608,6 +612,17 @@ describe("next-leak bisect", () => {
     expect(parsed.options.noGithub).toBe(true);
     expect(parseCliArgs(["app", "--no-github"]).kind).toBe("error");
     expect(helpText("0.0.0")).toContain("--no-github");
+  });
+
+  it("keeps snapshots or bounds the runs kept when asked", () => {
+    const parsed = parseCliArgs(["app", "--keep-snapshots", "--keep-runs", "5"]);
+    if (parsed.kind !== "run") throw new Error(`expected run, got ${parsed.kind}`);
+    expect(parsed.options.keepSnapshots).toBe(true);
+    expect(parsed.options.keepRuns).toBe(5);
+    expect(parseCliArgs(["app", "--keep-runs", "0"])).toEqual({
+      kind: "error",
+      message: 'option "--keep-runs" needs a positive integer, got "0"',
+    });
   });
 
   it("shows help without an app directory", () => {

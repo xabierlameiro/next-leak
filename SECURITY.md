@@ -21,7 +21,9 @@ measurements or paths.
 Heap snapshots can contain values from your application's memory (tokens,
 user data present in the process at capture time). Treat `.next-leak/`
 output directories as sensitive and do not attach raw snapshots to public
-issues — `run.json` is enough.
+issues — `run.json` is enough. A run deletes the snapshots of `stable` and
+`pressure` routes when it ends (nothing diffs them; `--keep-snapshots` keeps
+them), says where the others are, and `--keep-runs <n>` removes older runs.
 
 ## The control channel
 

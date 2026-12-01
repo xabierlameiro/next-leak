@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { runNodeBisect } from "./bisect-node.js";
+import { snapshotNotice, snapshotsLeft } from "./snapshot-retention.js";
 import { formatBisect, runBisect, type BisectReport } from "./bisect-run.js";
 import { measurementOptionsFrom } from "./cli-run-options.js";
 import { spawn } from "node:child_process";
@@ -335,6 +336,10 @@ async function main(): Promise<void> {
     onProgress: (message) => console.error(`· ${terminalSafe(message)}`),
   });
   console.log(formatReport(report));
+  const kept = await snapshotsLeft(report.workDir).catch(() => 0);
+  if (kept > 0) {
+    console.error(`· ${terminalSafe(snapshotNotice(kept, report.workDir))}`);
+  }
   if (aborter.signal.aborted) {
     process.exitCode = 130;
     return;
