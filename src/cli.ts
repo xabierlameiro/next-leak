@@ -235,6 +235,7 @@ async function main(): Promise<void> {
   // leak makes every verdict that follows worthless, and measuring the app
   // first would spend the time to produce them anyway.
   let harnessVerifiedAt: number | undefined;
+  let harnessNoise: { noisePerCycle: number; gatePerCycle: number } | undefined;
   if (options.selfCheck) {
     console.error("· self-check: measuring a planted leak to prove the harness works here");
     const check = await runSelfCheck({
@@ -252,6 +253,7 @@ async function main(): Promise<void> {
       return;
     }
     harnessVerifiedAt = check.growthPer1000Requests;
+    harnessNoise = { noisePerCycle: check.noisePerCycle, gatePerCycle: check.gatePerCycle };
   }
 
   const report = await runMeasurement({
@@ -259,6 +261,7 @@ async function main(): Promise<void> {
     bootstrapPath,
     signal: aborter.signal,
     ...(harnessVerifiedAt !== undefined && { harnessVerifiedAt }),
+    ...(harnessNoise !== undefined && { harnessNoise }),
     ...quickPreset,
     ...(options.routes !== null && { routeFilter: options.routes }),
     ...(options.cycles !== null && { cycles: options.cycles }),

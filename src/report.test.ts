@@ -989,3 +989,22 @@ describe("attribution skipped on an interrupt", () => {
     );
   });
 });
+
+describe("harness noise in the report", () => {
+  it("prints the self-check's noise next to the gate", () => {
+    const report = makeRunReport();
+    report.harness = {
+      verified: true,
+      growthPer1000Requests: 8 * 1024 * 1024,
+      noisePerCycle: 20 * 1024,
+      gatePerCycle: 256 * 1024,
+    };
+    expect(formatReport(report)).toContain("Harness noise 20 KB/cycle against a 256 KB gate.");
+  });
+
+  it("says nothing about noise when the self-check did not measure it", () => {
+    const report = makeRunReport();
+    report.harness = { verified: true, growthPer1000Requests: 8 * 1024 * 1024 };
+    expect(formatReport(report)).not.toContain("Harness noise");
+  });
+});

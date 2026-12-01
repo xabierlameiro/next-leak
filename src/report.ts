@@ -1,4 +1,5 @@
 import type { FindingAttribution } from "./attribution.js";
+import { noiseSentence } from "./harness-noise.js";
 import { gapCauseOfMany } from "./attribution-gap.js";
 import type { HeapSample } from "./control-server.js";
 import { classifyTrend, type TrendResult, type TrendVerdict } from "./trend.js";
@@ -560,9 +561,13 @@ function harnessLine(report: RunReport): string[] {
     // reported at +1969 MB/1000 req that retained 0.55 MiB/req — both true of
     // the same run. A reader who takes the seal for a warranty on the numbers
     // beside it carries that error into someone else's tracker.
+    const { noisePerCycle, gatePerCycle } = report.harness;
     return [
       `harness detected a planted leak this session at ${rate} — it can see ` +
         `retention here; that is not a check on the figures above`,
+      ...(noisePerCycle !== undefined && gatePerCycle !== undefined
+        ? [noiseSentence(noisePerCycle, gatePerCycle)]
+        : []),
     ];
   }
   const allStable = measured.length > 0 && measured.every((route) => effectiveVerdict(route) === "stable");

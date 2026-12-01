@@ -3083,3 +3083,24 @@ describe("a repetition's own pass", () => {
     expect(duringDiffs).toEqual([undefined, 1]);
   });
 });
+
+describe("the self-check's result in run.json", () => {
+  it("records the harness's noise and gate next to the planted growth", async () => {
+    const appDir = await makeAppDir({ "/page": "app/page.js" });
+    const report = await runMeasurement(
+      {
+        appDir,
+        bootstrapPath: "/fake/bootstrap.js",
+        harnessVerifiedAt: 8 * MB,
+        harnessNoise: { noisePerCycle: 20 * 1024, gatePerCycle: 256 * 1024 },
+      },
+      makeDeps([])
+    );
+    expect(report.harness).toEqual({
+      verified: true,
+      growthPer1000Requests: 8 * MB,
+      noisePerCycle: 20 * 1024,
+      gatePerCycle: 256 * 1024,
+    });
+  });
+});

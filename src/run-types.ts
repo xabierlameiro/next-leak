@@ -239,7 +239,15 @@ export type RunReport = {
    * report must not imply otherwise. Absent verification is the ordinary case,
    * not a failure.
    */
-  harness: { verified: false } | { verified: true; growthPer1000Requests: number };
+  harness:
+    | { verified: false }
+    | {
+        verified: true;
+        growthPer1000Requests: number;
+        /** The harness's own per-cycle noise and the gate, when the self-check measured them. */
+        noisePerCycle?: number;
+        gatePerCycle?: number;
+      };
   environment: MeasurementEnvironment;
   parameters: RunParameters;
   routes: RouteReport[];
@@ -306,6 +314,8 @@ export type RunOptions = {
    * verdict was produced by a harness known to work.
    */
   harnessVerifiedAt?: number;
+  /** The self-check's noise estimate and gate, in bytes a cycle. */
+  harnessNoise?: { noisePerCycle: number; gatePerCycle: number };
   /** Abort between phases; remaining routes are reported as interrupted. */
   signal?: AbortSignal;
   onProgress?: (message: string) => void;
