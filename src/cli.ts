@@ -20,6 +20,7 @@ import { checkRuntime } from "./guards.js";
 import { NodeBinaryError, resolveNodeBinaries, type NodeBinary } from "./node-binaries.js";
 import { runSelfCheck } from "./self-check.js";
 import { killActiveChildren } from "./launcher.js";
+import { FAIL_ON_EXIT_CODE, failOnMatches, failOnSummary } from "./fail-on.js";
 import { formatReport } from "./report.js";
 import { RouteConfigError } from "./route-config.js";
 import { discoverPagesRoutes, discoverRoutes } from "./manifests.js";
@@ -337,7 +338,7 @@ async function main(): Promise<void> {
     ...(options.output !== null && { outputDir: options.output }),
     onProgress: (message) => console.error(`· ${terminalSafe(message)}`),
   });
-  console.log(formatReport(report));
+  console.log(options.json ? JSON.stringify(report, null, 2) : formatReport(report));
   const kept = await snapshotsLeft(report.workDir).catch(() => 0);
   if (kept > 0) {
     console.error(`· ${terminalSafe(snapshotNotice(kept, report.workDir))}`);
@@ -359,6 +360,12 @@ async function main(): Promise<void> {
   ) {
     console.error("error: no route was measured — nothing above is a verdict about your app");
     process.exitCode = 1;
+    return;
+  }
+  const matches = options.failOn === null ? [] : failOnMatches(report, options.failOn);
+  if (matches.length > 0) {
+    console.error(`· ${terminalSafe(failOnSummary(matches))}`);
+    process.exitCode = FAIL_ON_EXIT_CODE;
   }
 }
 
