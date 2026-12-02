@@ -254,7 +254,7 @@ const isContext = (node: HeapNodeLike | undefined): boolean => node?.name === "s
 
 function locate(closure: HeapNodeLike, heap: HeapLike, scope: number): CodeLocation | null {
   const script = scriptNameOf(referenceTo(referenceTo(closure, "shared"), "script"));
-  const location = heap.locationOf?.(closure) ?? (MODULE_NAMED_SCRIPT.test(script) ? { line: 0, column: 0 } : null);
+  const location = heap.locationOf?.(closure) ?? (script.startsWith("webpack-internal://") ? { line: 0, column: 0 } : null);
   return script === "" || location === null ? null : { script, line: location.line, column: location.column, scope };
 }
 
@@ -263,6 +263,30 @@ function closuresOf(context: HeapNodeLike): HeapNodeLike[] {
   return context.referrers
     .filter((edge) => edge.name_or_index === "context" && edge.fromNode.type === "closure")
     .map((edge) => edge.fromNode);
+}
+
+/** The scope a chain node stands for: its own, or the one a function was created in. */
+function scopeAt(node: HeapNodeLike): { id: number; closures: HeapNodeLike[] } | null {
+  if (isContext(node)) {
+    return { id: node.id, closures: closuresOf(node) };
+  }
+  if (node.type !== "closure") {
+    return null;
+  }
+  const context = referenceTo(node, "context");
+  const siblings = context !== undefined && isContext(context) ? closuresOf(context) : [];
+  return { id: context?.id ?? node.id, closures: [node, ...siblings] };
+}
+
+function locateAll(closures: HeapNodeLike[], heap: HeapLike, scope: number): CodeLocation[] {
+  const located = new Map<string, CodeLocation>();
+  for (const closure of closures) {
+    const location = locate(closure, heap, scope);
+    if (location !== null && located.size < MAX_FUNCTIONS_PER_SCOPE) {
+      located.set(`${location.script}:${location.line}:${location.column}`, location);
+    }
+  }
+  return [...located.values()];
 }
 
 /**
@@ -283,25 +307,14 @@ function collectCodeLocations(chainNodes: HeapNodeLike[], heap: HeapLike): CodeL
     if (scopes.size >= MAX_SCOPES) {
       break;
     }
-    const context = isContext(node) ? node : referenceTo(node.type === "closure" ? node : undefined, "context");
-    const scope = context?.id ?? (node.type === "closure" ? node.id : undefined);
-    if (scope === undefined || scopes.has(scope)) {
+    const scope = scopeAt(node);
+    if (scope === null || scopes.has(scope.id)) {
       continue;
     }
-    const closures = [
-      ...(node.type === "closure" ? [node] : []),
-      ...(context !== undefined && isContext(context) ? closuresOf(context) : []),
-    ];
-    const located = new Map<string, CodeLocation>();
-    for (const closure of closures) {
-      const location = locate(closure, heap, scopes.size);
-      if (location !== null && located.size < MAX_FUNCTIONS_PER_SCOPE) {
-        located.set(`${location.script}:${location.line}:${location.column}`, location);
-      }
-    }
-    if (located.size > 0) {
-      scopes.add(scope);
-      found.push(...located.values());
+    const located = locateAll(scope.closures, heap, scopes.size);
+    if (located.length > 0) {
+      scopes.add(scope.id);
+      found.push(...located);
     }
   }
   return found;

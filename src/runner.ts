@@ -124,6 +124,20 @@ export function freePort(): Promise<number> {
 const detectProxy = (appDir: string, dev: boolean): Promise<ProxyInfo | null> =>
   dev ? detectSourceProxy(appDir) : detectBuiltProxy(appDir);
 
+async function findProxy(
+  deps: RunnerDeps,
+  appDir: string,
+  dev: boolean,
+  progress: (message: string) => void
+): Promise<ProxyInfo | null> {
+  const proxy = await (deps.proxy ?? detectProxy)(appDir, dev);
+  if (proxy !== null) {
+    const where = proxy.runtime === null ? "" : ` on the ${proxy.runtime} runtime`;
+    progress(`proxy${where}: it runs before every route it matches`);
+  }
+  return proxy;
+}
+
 const defaultDeps: RunnerDeps = {
   ritual: runRitual,
   diff: diffSnapshotFiles,
@@ -409,10 +423,7 @@ export async function runMeasurement(
    * passes over two hours and was killed in the last; nothing had been saved.
    * The final write adds the bundle paths.
    */
-  const proxy = await (deps.proxy ?? detectProxy)(target.appDir, options.dev === true);
-  if (proxy !== null) {
-    progress(`proxy${proxy.runtime === null ? "" : ` on the ${proxy.runtime} runtime`}: it runs before every route it matches`);
-  }
+  const proxy = await findProxy(deps, target.appDir, options.dev === true, progress);
   const buildReport = (): RunReport => ({
     appDir: target.appDir,
     startedAt: startedAt.toISOString(),
