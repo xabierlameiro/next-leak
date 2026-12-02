@@ -4,7 +4,13 @@ import type { RouteReport, RunReport } from "./run-types.js";
 import { sharedCulpritNotes } from "./shared-culprit.js";
 
 /** A value inside a table cell: a pipe would end the cell, a newline the row. */
-const cell = (value: string): string => value.replaceAll("|", String.raw`\|`).replaceAll(/\s*\n\s*/g, " ");
+const cell = (value: string): string =>
+  value
+    .replaceAll("|", String.raw`\|`)
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "")
+    .join(" ");
 
 /** A route as inline code. Routes hold brackets and stars that Markdown would read. */
 const code = (value: string): string => `\`${value.replaceAll("`", "'")}\``;
