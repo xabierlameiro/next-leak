@@ -657,6 +657,16 @@ reproduction (16.4.6), a pair taken by hand around 4,000 requests named the
 same culprit as a full run, `next (default use cache handler)`, with the
 `LRUCache` first.
 
+Three measured causes are recognised by name, each only on the Next versions
+where it was measured: the `use cache` slab above
+([#100492](https://github.com/vercel/next.js/issues/100492), 16.4 and 16.5),
+the `AbortSignal.any` composites of
+[#97938](https://github.com/vercel/next.js/issues/97938) (16.3.0 to 16.3.4;
+Node's set of signals with listeners held 40 MB after 180 requests on 16.3.4)
+and the debug channels `next dev` keeps per page render
+([#99983](https://github.com/vercel/next.js/issues/99983), 16.4.0 to
+16.5.0-canary.17). The report prints them as `⚠ known cause` with the issue.
+
 ### Taking the pair
 
 Start the server with a signal that writes a snapshot, wait for warm-up, take

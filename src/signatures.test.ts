@@ -250,3 +250,38 @@ describe("use cache slab signature", () => {
     expect(ids(slabDiff(62.5 * MB), "16.3.6")).toEqual([]);
   });
 });
+
+// Chains taken from runs on the two reproductions: vercel/next.js#97938
+// (16.3.4, Node 22.23) and #99983 (next dev 16.4.6 and 16.5.0-canary.17).
+describe("signatures matched by chain alone", () => {
+  const diffWith = (chain: string): HeapDiff => ({
+    typeDeltas: [{ type: "native", deltaBytes: 40 * 1024 * 1024 }],
+    grownNodes: [],
+    newNodes: [{ kind: "new", nodeType: "array", name: "", retainedBytes: 40 * 1024 * 1024, retainerChain: chain, moduleIds: [] }],
+  });
+  const ids = (chain: string, version: string) => matchSignatures(diffWith(chain), version).map((signature) => signature.id);
+  const SIGNALS =
+    "Set#object[.table] <- system / Context#object[.gcPersistentSignals] <- transferableAbortController#closure[.context]";
+  const CHANNELS =
+    "Map#object[.table] <- system / Context#object[.reactDebugChannelsByHtmlRequestId] <- setReactDebugChannelForHtmlRequest#closure[.context]";
+
+  it("names the AbortSignal composites on the releases that leaked them", () => {
+    expect(ids(SIGNALS, "16.3.4")).toEqual(["use-cache-abort-signal-composites"]);
+    expect(ids(SIGNALS, "16.3.0")).toEqual(["use-cache-abort-signal-composites"]);
+    // Node's set holds any app's composites too: past the fix it is not this cause.
+    expect(ids(SIGNALS, "16.3.5")).toEqual([]);
+    expect(ids(SIGNALS, "16.2.6")).toEqual([]);
+  });
+
+  it("names the dev server's debug channels on the measured versions", () => {
+    expect(ids(CHANNELS, "16.4.0")).toEqual(["dev-react-debug-channels"]);
+    expect(ids(CHANNELS, "16.5.0-canary.17")).toEqual(["dev-react-debug-channels"]);
+    expect(ids(CHANNELS, "16.3.6")).toEqual([]);
+  });
+
+  it("marks the fixed one historical and the open one not", () => {
+    const byId = new Map(loadSignatures().map((signature) => [signature.id, signature]));
+    expect(byId.get("use-cache-abort-signal-composites")?.historical).toBe(true);
+    expect(byId.get("dev-react-debug-channels")?.historical).toBe(false);
+  });
+});

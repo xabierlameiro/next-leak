@@ -80,6 +80,38 @@ const RAW_SIGNATURES: unknown[] = [
       typeDeltaAbove: { type: "native", bytes: 8 * 1024 * 1024 },
     },
   },
+  {
+    id: "use-cache-abort-signal-composites",
+    title: "`use cache` leaves an AbortSignal.any composite alive per render",
+    // Measured on 16.3.0, 16.3.3 and 16.3.4; flat from 16.3.5 on Node 24.
+    nextRange: ">=16.3.0 <16.3.5",
+    cause:
+      "With cacheComponents, each cached scope's prerender builds an " +
+      "AbortSignal.any composite that React listens on and never aborts, so " +
+      "Node keeps it, and the render it closes over, in its set of signals " +
+      "with listeners. Fixed in 16.3.5.",
+    issue: "https://github.com/vercel/next.js/issues/97938",
+    historical: true,
+    // Node's own set, so app code that leaves listeners on composites lands
+    // here too: the version range is what ties it to this cause. On the
+    // reproduction (16.3.4, Node 22.23) the set held 40 MB after 180 requests.
+    match: { chainIncludes: "Context#object[.gcPersistentSignals]" },
+  },
+  {
+    id: "dev-react-debug-channels",
+    title: "next dev keeps a React debug channel per HTML request",
+    // Measured on 16.4.0, 16.4.6 and 16.5.0-canary.17; no release with a fix yet.
+    nextRange: ">=16.4.0 <16.6.0",
+    cause:
+      "The dev server stores each page render's debug channel in a Map keyed " +
+      "by request id and does not remove it, so every render stays in memory, " +
+      "almost all of it outside the JS heap (+24.7 MB per 1,000 renders of a " +
+      "small page on 16.5.0-canary.17). Development only.",
+    issue: "https://github.com/vercel/next.js/issues/99983",
+    historical: false,
+    // The Map only exists in the dev server, so the chain alone is specific.
+    match: { chainIncludes: "Context#object[.reactDebugChannelsByHtmlRequestId]" },
+  },
 ];
 
 export function loadSignatures(raw: unknown[] = RAW_SIGNATURES): Signature[] {
