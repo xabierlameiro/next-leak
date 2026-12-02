@@ -51,7 +51,10 @@ describe("parseCliArgs", () => {
         bisectDev: false,
         nodeRange: null,
         noGithub: false,
-        server: null,
+        compile: false,
+        edits: null,
+        devFlags: null,
+      server: null,
       failOn: null,
         json: false,
       },
@@ -97,6 +100,9 @@ describe("parseCliArgs", () => {
       bisectDev: false,
       nodeRange: null,
       noGithub: false,
+      compile: false,
+      edits: null,
+      devFlags: null,
       server: null,
       failOn: null,
       json: false,
@@ -658,7 +664,7 @@ describe("--fail-on and --json", () => {
     expect(parseCliArgs(["build", "app", "--json"])).toMatchObject({ kind: "error", message: expect.stringContaining('"--json"') });
     expect(parseCliArgs(["bisect", "app", "--next", "16.4.2..16.4.3", "--routes", "/x", "--fail-on", "leak"])).toMatchObject({
       kind: "error",
-      message: expect.stringContaining("--fail-on, --json and --server do not apply"),
+      message: expect.stringContaining("--fail-on, --json, --compile, --edits and --server do not apply"),
     });
   });
 });
@@ -697,5 +703,48 @@ describe("--server", () => {
     });
     expect(parseCliArgs(["build", "app", "--server", "server.js"]).kind).toBe("error");
     expect(parseCliArgs(["bisect", "app", "--next", "16.4.2..16.4.3", "--routes", "/x", "--server", "s.js"]).kind).toBe("error");
+  });
+});
+
+describe("dev --edits", () => {
+  const message = (argv: string[]): string => {
+    const parsed = parseCliArgs(argv);
+    return parsed.kind === "error" ? parsed.message : parsed.kind;
+  };
+
+  it("takes a count and next dev flags without dashes", () => {
+    expect(parseCliArgs(["dev", "app", "--edits", "30", "--dev-flags", "webpack,no-server-fast-refresh"])).toMatchObject({
+      kind: "run",
+      options: { dev: true, edits: 30, devFlags: ["webpack", "no-server-fast-refresh"] },
+    });
+  });
+
+  it("applies only to next-leak dev, and not together with --compile", () => {
+    expect(message(["app", "--edits", "5"])).toContain('"--edits" applies only to "next-leak dev"');
+    expect(message(["dev", "app", "--edits", "5", "--compile"])).toContain("two measurements");
+    expect(message(["build", "app", "--edits", "5"])).toContain('"--edits"');
+    expect(message(["bisect", "app", "--next", "16.4.2..16.4.3", "--routes", "/x", "--edits", "5"])).toContain(
+      "--edits and --server do not apply"
+    );
+  });
+
+  it("rejects the options that shape a load, a second node and a count out of range", () => {
+    expect(message(["dev", "app", "--edits", "5", "--requests", "100"])).toContain(
+      '"--requests" shapes the per-route load, which "next-leak dev --edits" does not send'
+    );
+    expect(message(["dev", "app", "--edits", "5", "--node", "a,b"])).toContain('"next-leak dev --edits" takes one --node binary');
+    expect(message(["dev", "app", "--edits", "0"])).toContain("positive integer");
+    expect(message(["dev", "app", "--edits", "5000"])).toContain("capped at 1000");
+  });
+
+  it("takes --dev-flags only with --compile or --edits, and only flag names", () => {
+    expect(message(["dev", "app", "--dev-flags", "webpack"])).toContain("applies only with --compile or --edits");
+    expect(message(["dev", "app", "--compile", "--dev-flags", "webpack"])).toBe("run");
+    expect(message(["dev", "app", "--edits", "5", "--dev-flags", "port=1;rm"])).toContain("without their dashes");
+  });
+
+  it("keeps the --compile conflicts", () => {
+    expect(message(["app", "--compile"])).toContain('"--compile" applies only to "next-leak dev"');
+    expect(message(["dev", "app", "--compile", "--cycles", "5"])).toContain('"next-leak dev --compile" does not send');
   });
 });

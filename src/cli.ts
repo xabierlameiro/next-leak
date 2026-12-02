@@ -23,6 +23,7 @@ import { killActiveChildren } from "./launcher.js";
 import { FAIL_ON_EXIT_CODE, failOnMatches, failOnSummary } from "./fail-on.js";
 import { formatReport } from "./report.js";
 import { formatAnalyze, runAnalyze } from "./analyze.js";
+import { isDevMode, runDevMode } from "./dev-modes.js";
 import { SnapshotError } from "./heap-diff.js";
 import { RouteConfigError } from "./route-config.js";
 import { discoverPagesRoutes, discoverRoutes } from "./manifests.js";
@@ -311,6 +312,23 @@ async function main(): Promise<void> {
     console.error(
       `· measured server runs on Node ${nodeBinaries.map((binary) => binary.version).join(", ")}`
     );
+  }
+
+  if (isDevMode(options)) {
+    const outcome = await runDevMode(options, {
+      bootstrapPath,
+      signal: aborter.signal,
+      ...(nodeBinaries?.[0] !== undefined && { nodePath: nodeBinaries[0].path }),
+      onProgress: (message) => console.error(`· ${terminalSafe(message)}`),
+    });
+    console.log(outcome.output);
+    if (aborter.signal.aborted) {
+      process.exitCode = 130;
+    } else if (outcome.error !== null) {
+      console.error(`error: ${outcome.error}`);
+      process.exitCode = 1;
+    }
+    return;
   }
 
   // Run before the app, not after: a harness that cannot see its own planted

@@ -43,7 +43,8 @@ the date of its own last check or re-measurement where it has one (most recently
 | [#99983](https://github.com/vercel/next.js/issues/99983) | `next dev` retains memory on every App Router render | `next-leak dev`, 400 sequential renders × 4 cycles, Node 24.22: `/` +50.78 MB/1000 renders and `/dynamic` +67.19 on 16.4.6 (+50.78 and +66.82 on 16.4.0), almost all of it external memory, held by a `Map` under `reactDebugChannelsByHtmlRequestId`. The heap alone grew 4–7 KB per render; the issue measured the heap only (16–26 KB per render, Windows, Node 22.16) | **open** |
 | [#97802](https://github.com/vercel/next.js/issues/97802) | Turbopack compilation saturates the container before rendering anything | not attributable to a version: see below. [#98581](https://github.com/vercel/next.js/pull/98581) (merged Sep 16, in `16.4.0-canary.34`) doesn't move it: cold build peak 5,161 MB on canary.33 and 5,279 MB on canary.35 (`next-leak build`); under 4 GB neither finishes compiling in 600 s, under 5 GB both compile in about a minute | **open** — the other fix from Vercel, [#98611](https://github.com/vercel/next.js/pull/98611), is still a draft |
 | [#100064](https://github.com/vercel/next.js/issues/100064) | Turbopack `next build` spawns a webpack-loader pool per loader chain × context: hundreds of Node processes | reproduction, 4 cores, Node 24.22, `TURBO_TASKS_AVAILABLE_PARALLELISM=2`: 2 pool processes and 1.72 GiB on 16.3.8; 55–59 and 4.8–5.0 GiB on 16.4.0–16.4.2; 2 and 1.68 GiB on 16.4.3; 2 and 1.54 GiB on 16.4.6. Default parallelism on 16.4.0: 104 processes, 7.56 GiB. `next-leak build` on 16.4.0: workers 110 MB, tree 7,798 MB with 106 pools | **open**, but not reproducible from **16.4.3** (Oct 23), consistent with the revert of the cause in [#100414](https://github.com/vercel/next.js/pull/100414) (merged Oct 19) |
-| [#98707](https://github.com/vercel/next.js/issues/98707) | `next dev`: a route handler compiled after N pages costs ~16 MB × N | reproduced independently (10 pages, 34 handlers, Node 24.18): 851 MB on `16.3.0-canary.100`, **2,354 MB on canary.101**, 1,704 MB on 16.3.5; 1,461 MB requesting the handlers first | **open** — the reporter's bisect to `16.3.0-canary.101` holds |
+| [#98707](https://github.com/vercel/next.js/issues/98707) | `next dev`: a route handler compiled after N pages costs ~16 MB × N | reproduced independently (10 pages, 34 handlers, Node 24.18): 851 MB on `16.3.0-canary.100`, **2,354 MB on canary.101**, 1,704 MB on 16.3.5; 1,461 MB requesting the handlers first. `next-leak dev --compile` (Node 22.23), pages and handlers in turn: a handler's first request adds 28, 31, 45, 63, 77, 93, 110, 128, 142, 157 MB on 16.3.5, then ~162 MB each (+4,959 MB over 44 routes); 4–7 MB each on canary.100 (+335 MB) | **open** — the reporter's bisect to `16.3.0-canary.101` holds |
+| [#100367](https://github.com/vercel/next.js/issues/100367) | `next dev`: every server reload through `deleteCache` keeps the previous compilation alive | `next-leak dev --edits 30` on the reporter's repro (16.5.0-canary.17, Node 22.23): heap +600.8 MB with `--no-server-fast-refresh` (+26.9 MB per page edit, out of heap at edit 17 with 512 MB), +3.3 MB with server HMR on | **open** |
 | [#92287](https://github.com/vercel/next.js/issues/92287) | Cache Components: unbounded `arrayBuffers` under load | 37.5 MB of arrayBuffers held between collections, 37x what it retains (16.3.1) | **open** |
 | [#84884](https://github.com/vercel/next.js/issues/84884) | axios + `AbortSignal` in middleware: a reference cycle through undici's `Request` finalizer, closed when Turbopack's scope hoisting inlines axios's `composeSignals` | +17.02 MB/1000 req on 16.3.5 (Node 24.18), +4.62 (Node 24.21); flat with scope hoisting off | **open** — still leaks on 16.3.5 and 16.4.0-canary.29; fix proposed in undici ([nodejs/undici#5822](https://github.com/nodejs/undici/pull/5822)); workaround: `experimental: { turbopackScopeHoisting: false }` |
 | [#89091](https://github.com/vercel/next.js/issues/89091) | zlib retention on mid-stream aborts | +42.5 MB/1000 aborted req on 16.1.5; **+0.03 on 16.3.1** | closed |
@@ -164,6 +165,9 @@ Every report prints the gate it used.
 | `--attribute` | off | **`build` only.** Also name *what* the worker retains, not only that it retains |
 | `--output <dir>` | `<app>/.next-leak` | Where runs are written |
 | `--server <file>` | `.next/standalone/server.js` | Measure an app with its own server file (`next()` + `http.createServer`, Express, Fastify): the file runs from the app directory with the same instrumentation. It must listen on `PORT` and `HOSTNAME`. No `output: "standalone"` needed, only `next build`. On the [#100492](https://github.com/vercel/next.js/issues/100492) reproduction a ten-line custom server measured +7.81 MB/1000 requests, the same as the standalone one |
+| `--compile` | off | **`dev` only.** Measure what compiling each route adds instead of what serving it retains: one `next dev`, every route requested once in turn. See [below](#what-compiling-each-route-costs-next-leak-dev---compile) |
+| `--edits <n>` | off | **`dev` only.** Measure what source edits leave behind: one `next dev`, a comment appended to a route's file n times, every route requested after each. See [below](#what-each-edit-leaves-behind-next-leak-dev---edits) |
+| `--dev-flags <flags>` | none | With `--compile` or `--edits`: flags passed to `next dev`, without their dashes (`webpack,no-server-fast-refresh`) |
 | `--fail-on <verdicts>` | off | Exit **2** when any route's verdict is one of `leak`, `saturating`, `pressure`, `inconclusive` (comma-separated). The verdict read is the reported one, after confirmations; a route that died of heap or memory counts as `leak`, and with several `--node` binaries any of them can match. Exit 1 stays for errors |
 | `--json` | off | Print `run.json` to stdout instead of the text report. Progress and notices stay on stderr, so `next-leak app --json > run.json` holds only JSON |
 | `--write-config` | off | Write `next-leak.config.json` for the routes that need sample params, then exit. Never overwrites an existing file |
@@ -563,6 +567,72 @@ for the release that changed it. Prereleases are left out.
 npx next-leak bisect . --node-range 22.12.0..22.20.0 --routes /blog/[slug]
 ```
 
+## What compiling each route costs: `next-leak dev --compile`
+
+`next dev` compiles a route the first time it is requested, and keeps what it
+compiled. This mode starts one `next dev`, requests every route once, and after
+each one forces a GC and reads the memory of the process that renders. Resident
+memory is the axis: Turbopack's memory is native, and the heap barely moves.
+
+```bash
+npx next-leak dev . --compile
+```
+
+Pages and route handlers are compiled in turn, each group in path order, and
+each group gets its own line: `proportional` when a late route costs what an
+early one did, `accelerating` when it costs more the more routes were compiled
+before it. The first route of each kind is left out of the comparison (it pays
+for the shared runtime), and a kind with fewer than 9 routes gets no shape. A
+second request to the first route shows what a request adds once nothing is
+left to compile.
+
+On the [#98707](https://github.com/vercel/next.js/issues/98707) reproduction
+(10 pages, 34 route handlers, Node 22.23):
+
+| next | total | route handlers, early → late | shape |
+| --- | --- | --- | --- |
+| 16.3.0-canary.100 | +335 MB | +4.5 → +6.7 MB each | proportional |
+| 16.3.5 | +4,959 MB | +86.3 → +164.2 MB each | accelerating |
+
+It reports a shape and the numbers, not a verdict: there is no `--fail-on`, and
+the load options (`--requests`, `--connections`, `--cycles`…) are rejected.
+`--routes`, `--node` (one binary) and `--output` apply. The steps are written to
+`compile-<timestamp>/compile.json`.
+
+## What each edit leaves behind: `next-leak dev --edits`
+
+A dev server recompiles on every save, and what it compiled before should go.
+This mode starts one `next dev`, requests every route, then repeats n times:
+append a comment to one route's source file (in turn), wait for the watcher,
+request every route, force a GC and read the process that renders.
+
+```bash
+npx next-leak dev . --edits 30
+```
+
+`grows` when the second half of the edits still keeps at least 1 MB per edit
+of heap plus external memory, at half the rate of the first half or more;
+`flat` otherwise. Under 10 edits it gives the numbers and no shape.
+
+On the [#100367](https://github.com/vercel/next.js/issues/100367) reproduction
+(next 16.5.0-canary.17, Node 22.23, 30 edits):
+
+| `next dev` | heap | rss | shape |
+| --- | --- | --- | --- |
+| default (server HMR) | +3.3 MB | +8.5 MB | flat |
+| `--dev-flags no-server-fast-refresh` | +600.8 MB | +819.1 MB | grows: +26.9 MB per page edit |
+
+The issue reports about 10 MB per edit with React's dev async-debug hook turned
+off; here it is left on, as an app runs it. With the default 512 MB heap the
+reload path dies at edit 17, and the report says the heap was at the limit.
+
+The source files are edited in place and restored when the run ends, also on
+Ctrl-C or when the server dies. A `kill -9` of next-leak itself leaves one
+`// next-leak edit N` line at the end of each edited file. Only App Router
+`page` and `route` files in `.js`, `.jsx`, `.ts` or `.tsx` are edited. Like
+`--compile` it reports numbers and a shape, takes `--routes`, `--node`,
+`--max-old-space` and `--output`, and writes `edits-<timestamp>/edits.json`.
+
 ## Snapshots you already have: `next-leak analyze`
 
 When the leak only shows in production — a Kubernetes pod that gets
@@ -643,7 +713,7 @@ tool refuses or cannot do it.
 | Measures | App Router | Pages Router | Route handlers | ISR / `use cache` | Turbopack | webpack | Owner attribution | Node | OS | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Server (`next-leak`) | yes | accepted (untested here) | yes | ISR routes are driven with the build's revalidate header; `use cache` measured (#97938, #100492) | yes | measured, no attribution | file or package, Turbopack builds only | >= 22 | Linux, macOS; Windows rejected | needs `output: "standalone"`, or `--server <file>` for a custom server |
-| `next-leak dev` | yes | accepted (untested here) | yes | not driven: no build manifest, so no revalidate header | yes (#99983) | untested | none: no production chunks | >= 22 | Linux, macOS; Windows rejected | no build needed; samples the process `next dev` forks; no HMR or compile-growth measurement |
+| `next-leak dev` | yes | accepted (untested here) | yes | not driven: no build manifest, so no revalidate header | yes (#99983) | untested | none: no production chunks | >= 22 | Linux, macOS; Windows rejected | no build needed; samples the process `next dev` forks; `--compile` measures compile growth (#98707), `--edits` what edits leave behind (#100367) |
 | `next-leak build` | n/a (samples static-generation workers) | n/a | n/a | n/a | yes (#100064, #97802) | untested | `--attribute` only, Turbopack builds only | >= 22 | Linux, macOS; Windows rejected | no standalone output needed; `experimental.workerThreads: true` rejected |
 
 Node and OS limits come from one startup check shared by all three commands.
@@ -716,9 +786,10 @@ Node and OS limits come from one startup check shared by all three commands.
   ([#99983](https://github.com/vercel/next.js/issues/99983)). Findings name no
   owner: a dev server has no production chunks to read module ids from.
   Compilation that grows with the number of routes
-  ([#98707](https://github.com/vercel/next.js/issues/98707)) and HMR
-  ([#100367](https://github.com/vercel/next.js/issues/100367)) are not
-  measured.
+  ([#98707](https://github.com/vercel/next.js/issues/98707)) is measured by
+  `--compile`, and what each edit leaves behind
+  ([#100367](https://github.com/vercel/next.js/issues/100367)) by `--edits`:
+  two separate modes.
 - **`next-leak build <dir> --attribute`** additionally names *what* the worker
   retained, by signalling it for a pair of heap snapshots. **Opt-in, and slow
   by nature:** the signal makes the worker write its whole heap to disk, which

@@ -49,7 +49,7 @@ export type LaunchOptions = {
    * renders and copies `NODE_OPTIONS` into it, so the instrumentation goes
    * there, and both processes open a channel.
    */
-  dev?: { appDir: string };
+  dev?: { appDir: string; args?: readonly string[] };
   /** Directory the server starts in. Default: the one `serverPath` is in. */
   cwd?: string;
   hostname?: string;
@@ -339,7 +339,7 @@ export function spawnSpec(
     const inherited = options.env?.["NODE_OPTIONS"] ?? process.env["NODE_OPTIONS"] ?? "";
     return {
       command,
-      args: [options.serverPath, "dev", "-p", String(options.appPort), "-H", hostname],
+      args: [options.serverPath, "dev", "-p", String(options.appPort), "-H", hostname, ...(options.dev.args ?? [])],
       cwd: options.dev.appDir,
       env: {
         ...process.env,

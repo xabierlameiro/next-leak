@@ -30,6 +30,11 @@ describe("spawnSpec", () => {
     expect(spec.env["NODE_ENV"]).not.toBe("production");
   });
 
+  it("passes extra flags to next dev after its own", () => {
+    const spec = spawnSpec({ ...base, dev: { appDir: "/app", args: ["--webpack"] } }, "127.0.0.1", "t");
+    expect(spec.args).toEqual([base.serverPath, "dev", "-p", "4321", "-H", "127.0.0.1", "--webpack"]);
+  });
+
   it("falls back to next-leak's own NODE_OPTIONS for the dev server", () => {
     const previous = process.env["NODE_OPTIONS"];
     process.env["NODE_OPTIONS"] = "--trace-warnings";
