@@ -15,6 +15,7 @@ import {
 } from "./abandon-load.js";
 import { runLoadPhase } from "./load.js";
 import { probeRequestPath } from "./route-config.js";
+import { inspectRender } from "./render-check.js";
 import { classifyMemoryTrend, minGrowthFor, type TrendResult } from "./trend.js";
 
 export type RitualOptions = {
@@ -206,6 +207,8 @@ export type RitualDeps = {
   sleep: (ms: number) => Promise<void>;
   /** GC-free read, polled while the app is under load. */
   readMemory: (control: ControlChannel) => Promise<HeapSample>;
+  /** Why the route's render failed behind a 200, or null. */
+  inspectRender?: (url: string, headers: Record<string, string> | undefined) => Promise<string | null>;
 };
 
 const SETTLE_POLL_MS = 2000;
@@ -329,6 +332,7 @@ const defaultDeps: RitualDeps = {
   abandon: runAbandonPhase,
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   readMemory: requestMemory,
+  inspectRender,
 };
 
 /**
@@ -472,6 +476,16 @@ export async function runRitual(
 
   try {
     const routeUrl = `http://127.0.0.1:${app.appPort}${options.route}`;
+
+    // Before any load: a route whose render fails still answers 200, and
+    // every number after this would describe the error fallback.
+    const renderFailure = await deps.inspectRender?.(
+      `http://127.0.0.1:${app.appPort}${probeRequestPath(options.route)}`,
+      options.headers
+    );
+    if (renderFailure !== undefined && renderFailure !== null) {
+      throw new Error(renderFailure);
+    }
 
     await timed("warm-up", () =>
       deps.load({

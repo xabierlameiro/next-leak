@@ -597,6 +597,13 @@ Node and OS limits come from one startup check shared by all three commands.
 
 ### Other limits
 
+- **A 200 is not a rendered page.** When a server render throws, Next can
+  still answer 200 and stream React's error fallback; the load only sees the
+  status. Before warm-up, next-leak requests the route once and, if the HTML
+  carries React's error marker, fails the route with the digest instead of
+  measuring an error page. Found on the [#92287](https://github.com/vercel/next.js/issues/92287)
+  reproduction run without the variable its data fetch needs. JSON routes are
+  not checked.
 - **Disk.** A standalone server writes every ISR render next to the build, and
   with `{n}` every request is a new page: on the [#97938](https://github.com/vercel/next.js/issues/97938)
   slug route about 1.3 MB each, 33 GB after five runs. After each measured

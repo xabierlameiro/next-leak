@@ -1,0 +1,55 @@
+/**
+ * Whether a route's render failed while the response still said 200.
+ *
+ * Under the App Router a component that throws inside a Suspense boundary
+ * does not change the status: the shell has already been sent, so React
+ * streams the boundary's fallback and marks it with the error's digest —
+ * `$RX("B:0","3227098399")` in the HTML, `E{"digest":"3227098399"}` in the
+ * Flight payload. Counting status codes alone, such a route looks healthy and
+ * gets measured: on the vercel/next.js#92287 reproduction, run without the
+ * environment variable its data fetch needs, every request answered 200 with
+ * the error fallback and 16.2.2 "did not reproduce".
+ */
+
+/** The digest of the first server render error the HTML reports, or null. */
+export function renderErrorDigest(html: string): string | null {
+  const boundary = /\$RX\("[^"]*","([^"]+)"/.exec(html);
+  if (boundary?.[1] !== undefined) {
+    return boundary[1];
+  }
+  const flight = /:E\{\\?"digest\\?":\\?"([^"\\]+)\\?"/.exec(html);
+  return flight?.[1] ?? null;
+}
+
+export type RenderFetch = (url: string, init: RequestInit) => Promise<Response>;
+
+/**
+ * Requests the route once and reports why its render failed, or null when it
+ * rendered, is not HTML, or could not be read (the load itself will say).
+ */
+export async function inspectRender(
+  url: string,
+  headers: Record<string, string> | undefined,
+  fetchImpl: RenderFetch = fetch
+): Promise<string | null> {
+  let body: string;
+  try {
+    const response = await fetchImpl(url, { redirect: "manual", ...(headers !== undefined && { headers }) });
+    if (!(response.headers.get("content-type") ?? "").includes("text/html")) {
+      return null;
+    }
+    body = await response.text();
+  } catch {
+    return null;
+  }
+  const digest = renderErrorDigest(body);
+  if (digest === null) {
+    return null;
+  }
+  return (
+    `the route answers 200 but its render failed: a server component threw and Next served ` +
+    `the error fallback (React digest ${digest}). Measuring it would describe the error page, ` +
+    `not the route — find digest ${digest} in the app's server output, fix the cause ` +
+    `(often a missing environment variable or an unreachable upstream), and run again`
+  );
+}

@@ -601,6 +601,21 @@ describe("mutation-hardening: ritual", () => {
     expect((raised as HeapExhaustedError).limit).toBe("memory");
   });
 
+  it("stops before any load when the route's render failed behind a 200", async () => {
+    harness = await makeHarness([29 * MB, 31 * MB]);
+    const loads: number[] = [];
+    const deps = {
+      ...harness.deps,
+      load: async (options: Parameters<RitualDeps["load"]>[0]) => {
+        loads.push(options.amount);
+        return harness!.deps.load(options);
+      },
+      inspectRender: async () => "the route answers 200 but its render failed (React digest 42)",
+    };
+    await expect(runRitual(await baseOptions(), deps)).rejects.toThrow(/render failed \(React digest 42\)/);
+    expect(loads).toEqual([]);
+  });
+
   it("does not treat a non-heap death as a finding", async () => {
     harness = await makeHarness([29 * MB, 31 * MB], { failLoadCall: 2 });
     const other = {
