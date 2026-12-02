@@ -478,6 +478,27 @@ describe("mutation-hardening: runner, second pass", () => {
     expect(route.attribution?.route).toMatchObject({ owner: "app", source: "lib/store.ts" });
   });
 
+  it("records the app's proxy and says it is there", async () => {
+    const appDir = await makeAppDir({ "/page": "app/page.js" });
+    const progressLines: string[] = [];
+    const asked: Array<[string, boolean]> = [];
+    const report = await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js", onProgress: (m) => progressLines.push(m) },
+      {
+        ...makeDeps([]),
+        proxy: async (dir, dev) => {
+          asked.push([dir, dev]);
+          return { runtime: "nodejs", matchers: ["/:path*"] };
+        },
+      }
+    );
+    expect(asked).toEqual([[appDir, false]]);
+    expect(report.proxy).toEqual({ runtime: "nodejs", matchers: ["/:path*"] });
+    expect(progressLines).toContain("proxy on the nodejs runtime: it runs before every route it matches");
+    const without = await runMeasurement({ appDir, bootstrapPath: "/fake/bootstrap.js" }, makeDeps([]));
+    expect(without.proxy).toBeUndefined();
+  });
+
   it("omits the Next version from the narration when none was found", async () => {
     const appDir = await makeAppDir({ "/page": "app/page.js" });
     const progressLines: string[] = [];

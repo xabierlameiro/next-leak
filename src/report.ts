@@ -1,3 +1,4 @@
+import { sharedCulpritNotes } from "./shared-culprit.js";
 import type { FindingAttribution } from "./attribution.js";
 import { noiseSentence } from "./harness-noise.js";
 import { gapCauseOfMany } from "./attribution-gap.js";
@@ -599,6 +600,10 @@ export function formatReport(report: RunReport): string {
     lines.push(...routeLines(route, report.parameters));
   }
   lines.push(...skippedGuidanceLines(report));
+  const shared = sharedCulpritNotes(report);
+  if (shared.length > 0) {
+    lines.push("", ...shared.map((note) => `note: ${note}`));
+  }
   // A verdict whose gate is not printed cannot be reproduced: the same route
   // judged against a different threshold is a different measurement.
   const { minGrowthPerCycle, loadRequests, cycles, maxOldSpaceMb } = report.parameters;

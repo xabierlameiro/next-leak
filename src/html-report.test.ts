@@ -417,3 +417,18 @@ describe("a run on next dev", () => {
     expect(renderHtmlReport(makeRunReport())).toContain("<h1>next-leak report</h1>");
   });
 });
+
+describe("culprit shared across routes", () => {
+  it("is called out once, escaped", () => {
+    const base = makeRunReport();
+    const leaky = base.routes.find((route) => route.route === "/leaky");
+    if (leaky === undefined) throw new Error("fixture should have /leaky");
+    const output = renderHtmlReport({
+      ...base,
+      routes: [...base.routes, { ...leaky, route: "/other" }],
+      proxy: { runtime: "edge", matchers: ["/<x>"] },
+    });
+    expect(output).toContain('<p class="warn">src/app/leaky/page.tsx (your code) is the culprit on 2 routes (/leaky, /other)');
+    expect(output).toContain("matching /&lt;x&gt;");
+  });
+});

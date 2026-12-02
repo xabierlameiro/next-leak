@@ -789,6 +789,16 @@ Node and OS limits come from one startup check shared by all three commands.
   that imports the module rather than the module: on a planted leak in
   `lib/store.ts`, the webpack build named `app/api/leak/route.ts` and both dev
   servers named `lib/store.ts`.
+- **`proxy.ts` / `middleware.ts`** run before every route they match, so a leak
+  in one shows as the same culprit on all of those routes, and the report says
+  so and names the proxy's runtime and matchers. Turbopack hoists the proxy,
+  what it imports and Next's own wrapper into one scope, where the nearest
+  function is Next's; there the owner is the file that declares the variable
+  holding the finding, found by where that name maps in the chunk's sourcemap.
+  On a planted leak in `lib/seen.ts` imported by the proxy, a Turbopack build
+  (Node.js and edge runtimes) and `next dev` all named `lib/seen.ts` on every
+  route. A variable minified to one letter cannot be told apart and falls back
+  to the functions of its scope.
 - **`next-leak dev <dir>`** measures routes on `next dev` instead of a
   standalone server, with the same ritual and options. It needs no build: routes
   come from `app/`, `src/app/`, `pages/` and `src/pages/`, and each route gets a

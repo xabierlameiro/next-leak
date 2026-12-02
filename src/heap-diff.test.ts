@@ -945,16 +945,64 @@ describe("code locations", () => {
   it("records the functions of the chain, nearest first, at most three", () => {
     const finding = scenario([{ name: "/a.js" }, { name: "/b.js" }, { name: "/c.js" }, { name: "/d.js" }]);
     expect(finding?.codeLocations).toEqual([
-      { script: "/a.js", line: 200, column: 7 },
-      { script: "/b.js", line: 201, column: 7 },
-      { script: "/c.js", line: 202, column: 7 },
+      { script: "/a.js", line: 200, column: 7, scope: 0 },
+      { script: "/b.js", line: 201, column: 7, scope: 1 },
+      { script: "/c.js", line: 202, column: 7, scope: 2 },
     ]);
+  });
+
+  it("records every function created in the scope that holds the finding", () => {
+    const closure = (id: number, script: string): HeapNodeLike =>
+      makeNode({
+        id,
+        type: "closure",
+        name: `fn${id}`,
+        references: [
+          {
+            name_or_index: "shared",
+            toNode: makeNode({
+              id: id + 1000,
+              type: "code",
+              references: [{ name_or_index: "script", toNode: makeNode({ id: id + 2000, type: "code", name: script }) }],
+            }),
+          },
+        ],
+      });
+    const leaked = makeNode({ id: 100, name: "Array", retainedSize: 500 * KB });
+    const scope = makeNode({ id: 101, name: "system / Context", retainedSize: 600 * KB });
+    link(scope, leaked, "seen", "context");
+    // The chain passes through the framework's handler; the app's functions sit beside it.
+    const handler = closure(201, "/next-handler.js");
+    const proxy = closure(202, "/proxy.js");
+    const remember = closure(203, "/proxy.js");
+    for (const fn of [handler, proxy, remember]) {
+      link(fn, scope, "context", "internal");
+      fn.references?.push({ name_or_index: "context", toNode: scope });
+    }
+    link(makeNode({ id: 300, name: "Object" }), scope, "previous", "internal");
+    const heap: HeapLike = {
+      ...makeHeap([leaked, scope, handler, proxy, remember]),
+      locationOf: (node) => (node.type === "closure" ? { line: 7, column: node.id } : null),
+    };
+    const diff = diffAgainstBaseline(summarizeBaseline(makeHeap([]), OPTIONS), heap, OPTIONS);
+    const found = diff.newNodes.find((finding) => finding.name === "Array");
+    expect(found?.codeLocations).toEqual([
+      { script: "/next-handler.js", line: 7, column: 201, scope: 0 },
+      { script: "/proxy.js", line: 7, column: 202, scope: 0 },
+      { script: "/proxy.js", line: 7, column: 203, scope: 0 },
+    ]);
+    // The scope holds the finding under a name: the variable the script declares.
+    expect(found?.scopeVariable).toEqual({ name: "seen", script: "/next-handler.js", lines: [7] });
+  });
+
+  it("names no scope variable when the finding hangs from a function, not a scope", () => {
+    expect(scenario([{ name: "/a.js" }])?.scopeVariable).toBeUndefined();
   });
 
   it("names an evaluated script by its sourceURL, with or without a location", () => {
     const script = { name: "", sourceUrl: "webpack-internal:///(rsc)/./lib/store.ts" };
-    expect(scenario([script])?.codeLocations).toEqual([{ script: script.sourceUrl, line: 200, column: 7 }]);
-    expect(scenario([script], false)?.codeLocations).toEqual([{ script: script.sourceUrl, line: 0, column: 0 }]);
+    expect(scenario([script])?.codeLocations).toEqual([{ script: script.sourceUrl, line: 200, column: 7, scope: 0 }]);
+    expect(scenario([script], false)?.codeLocations).toEqual([{ script: script.sourceUrl, line: 0, column: 0, scope: 0 }]);
   });
 
   it("leaves out a function with no script name or no location", () => {

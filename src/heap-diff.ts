@@ -30,8 +30,23 @@ export type HeapLike = {
   locationOf?: (node: HeapNodeLike) => { line: number; column: number } | null;
 };
 
+/**
+ * A variable of a scope, as the running script names it, with the script and
+ * the generated lines where that scope's functions are defined.
+ */
+export type ScopeVariable = { name: string; script: string; lines: number[] };
+
 /** A function in a retainer chain: its script and, zero-based, where it starts. */
-export type CodeLocation = { script: string; line: number; column: number };
+export type CodeLocation = {
+  script: string;
+  line: number;
+  column: number;
+  /**
+   * Functions with the same number were created in the same scope; 0, or
+   * none, is the scope nearest the finding.
+   */
+  scope?: number;
+};
 
 export type DiffOptions = {
   /** Type-level deltas smaller than this are dropped. Default 20 KiB. */
@@ -73,11 +88,13 @@ export type NodeFinding = {
   /** Bundler module ids seen along the chain (needs `resolveNumeric`). */
   moduleIds: number[];
   /**
-   * The functions in the chain, nearest to the finding first. A sourcemap
-   * turns each into a source file, which names an owner where no module id
-   * does: webpack builds and dev servers.
+   * The functions that share a scope with the chain, nearest scope first. A
+   * sourcemap turns each into a source file, which names an owner where no
+   * module id does: webpack builds and dev servers.
    */
   codeLocations?: CodeLocation[];
+  /** The scope variable the finding hangs from, when the chain shows one. */
+  scopeVariable?: ScopeVariable;
   /** Snapshot node id. Absent in run.json files written before it existed. */
   nodeId?: number;
   /**
@@ -132,12 +149,16 @@ function truncateLabel(value: string, max = 60): string {
   return value.replaceAll("\n", " ").slice(0, max);
 }
 
+/** `edges[i]` is the reference from `nodes[i + 1]` to `nodes[i]`. */
+type Chain = { parts: string[]; nodes: HeapNodeLike[]; edges: HeapEdgeLike[] };
+
 function walkChain(
   node: HeapNodeLike,
   depth: number
-): { parts: string[]; nodes: HeapNodeLike[] } {
+): Chain {
   const parts: string[] = [];
   const nodes: HeapNodeLike[] = [node];
+  const edges: HeapEdgeLike[] = [];
   let current = node;
   const seen = new Set<number>([node.id]);
   for (let i = 0; i < depth; i += 1) {
@@ -158,6 +179,7 @@ function walkChain(
     current = edge.fromNode;
     seen.add(current.id);
     nodes.push(current);
+    edges.push(edge);
     parts.push(
       `${truncateLabel(current.name)}#${current.type}[.${truncateLabel(
         String(edge.name_or_index),
@@ -165,7 +187,7 @@ function walkChain(
       )}]`
     );
   }
-  return { parts, nodes };
+  return { parts, nodes, edges };
 }
 
 /**
@@ -205,7 +227,9 @@ function collectModuleIds(chainNodes: HeapNodeLike[]): number[] {
   return ids;
 }
 
-const MAX_CODE_LOCATIONS = 3;
+/** Scopes read per chain, and functions kept from each. */
+const MAX_SCOPES = 3;
+const MAX_FUNCTIONS_PER_SCOPE = 16;
 
 /** webpack's dev server evaluates each module as a script named after it. */
 const MODULE_NAMED_SCRIPT = /^webpack-internal:\/\//;
@@ -226,35 +250,93 @@ function scriptNameOf(script: HeapNodeLike | undefined): string {
   return named?.toNode?.name ?? "";
 }
 
+const isContext = (node: HeapNodeLike | undefined): boolean => node?.name === "system / Context";
+
+function locate(closure: HeapNodeLike, heap: HeapLike, scope: number): CodeLocation | null {
+  const script = scriptNameOf(referenceTo(referenceTo(closure, "shared"), "script"));
+  const location = heap.locationOf?.(closure) ?? (MODULE_NAMED_SCRIPT.test(script) ? { line: 0, column: 0 } : null);
+  return script === "" || location === null ? null : { script, line: location.line, column: location.column, scope };
+}
+
+/** The closures created in a scope: the ones that can reach its variables. */
+function closuresOf(context: HeapNodeLike): HeapNodeLike[] {
+  return context.referrers
+    .filter((edge) => edge.name_or_index === "context" && edge.fromNode.type === "closure")
+    .map((edge) => edge.fromNode);
+}
+
 /**
- * The closures of the chain, each with the script that defines it. A leak held
- * in a module-level variable is retained through the closures of that module,
- * so the nearest one says whose code holds it.
+ * The functions that share a scope with the chain, scope by scope from the
+ * finding outwards. A leak held in a module-level variable is retained through
+ * that module's scope, and every function defined there holds the scope.
+ *
+ * All of them, not the one the chain happens to pass through: a bundler that
+ * hoists modules into one scope puts the app's functions and the framework's
+ * wrapper side by side. On a leaking `proxy.ts` (next 16.5, Turbopack) the
+ * chain went through Next's handler and the app's own two functions sat in the
+ * same scope unread.
  */
 function collectCodeLocations(chainNodes: HeapNodeLike[], heap: HeapLike): CodeLocation[] {
   const found: CodeLocation[] = [];
+  const scopes = new Set<number>();
   for (const node of chainNodes) {
-    if (node.type !== "closure" || found.length >= MAX_CODE_LOCATIONS) {
+    if (scopes.size >= MAX_SCOPES) {
+      break;
+    }
+    const context = isContext(node) ? node : referenceTo(node.type === "closure" ? node : undefined, "context");
+    const scope = context?.id ?? (node.type === "closure" ? node.id : undefined);
+    if (scope === undefined || scopes.has(scope)) {
       continue;
     }
-    const script = scriptNameOf(referenceTo(referenceTo(node, "shared"), "script"));
-    const location = heap.locationOf?.(node) ?? (MODULE_NAMED_SCRIPT.test(script) ? { line: 0, column: 0 } : null);
-    if (script !== "" && location !== null) {
-      found.push({ script, line: location.line, column: location.column });
+    const closures = [
+      ...(node.type === "closure" ? [node] : []),
+      ...(context !== undefined && isContext(context) ? closuresOf(context) : []),
+    ];
+    const located = new Map<string, CodeLocation>();
+    for (const closure of closures) {
+      const location = locate(closure, heap, scopes.size);
+      if (location !== null && located.size < MAX_FUNCTIONS_PER_SCOPE) {
+        located.set(`${location.script}:${location.line}:${location.column}`, location);
+      }
+    }
+    if (located.size > 0) {
+      scopes.add(scope);
+      found.push(...located.values());
     }
   }
   return found;
 }
 
+/**
+ * The variable of the nearest scope the chain hangs from: `let seen = []` at
+ * module level shows as a reference named `seen` from that module's scope.
+ * Minified it is `r_`, but still the one name the script declares it under.
+ */
+function scopeVariableOf(chain: Chain, locations: readonly CodeLocation[]): ScopeVariable | null {
+  const at = chain.nodes.findIndex((node, index) => index > 0 && isContext(node));
+  const edge = chain.edges[at - 1];
+  const inScope = locations.filter((location) => (location.scope ?? 0) === 0);
+  const script = inScope[0]?.script;
+  // Only when that scope is the nearest one with functions: otherwise the
+  // locations of scope 0 belong to another scope further out.
+  const nearest = chain.nodes.findIndex((node) => isContext(node) || node.type === "closure");
+  if (edge?.type !== "context" || typeof edge.name_or_index !== "string" || script === undefined || nearest !== at) {
+    return null;
+  }
+  return { name: edge.name_or_index, script, lines: [...new Set(inScope.map((location) => location.line))] };
+}
+
 function chainFields(
-  chain: { parts: string[]; nodes: HeapNodeLike[] },
+  chain: Chain,
   heap: HeapLike
-): Pick<NodeFinding, "retainerChain" | "moduleIds" | "codeLocations"> {
+): Pick<NodeFinding, "retainerChain" | "moduleIds" | "codeLocations" | "scopeVariable"> {
   const codeLocations = collectCodeLocations(chain.nodes, heap);
+  const scopeVariable = scopeVariableOf(chain, codeLocations);
   return {
     retainerChain: chain.parts.join(" <- "),
     moduleIds: collectModuleIds(chain.nodes),
     ...(codeLocations.length > 0 && { codeLocations }),
+    ...(scopeVariable !== null && { scopeVariable }),
   };
 }
 

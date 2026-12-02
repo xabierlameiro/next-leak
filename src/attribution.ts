@@ -1,4 +1,4 @@
-import { locationKey, type LocationSources } from "./code-locations.js";
+import { locationKey, variableKey, type LocationSources } from "./code-locations.js";
 import type { HeapDiff, NodeFinding } from "./heap-diff.js";
 import type { ModuleRegistry } from "./module-registry.js";
 
@@ -137,27 +137,43 @@ function classifyByChain(retainerChain: string): FindingAttribution | null {
  * dependency over framework. Ties keep chain order (closest to the leak).
  */
 /**
- * The owner of the function nearest to the finding that a sourcemap resolved.
- * Only the nearest: further up a chain every leak is reachable from someone's
- * route handler.
+ * The owner among the functions of the nearest scope a sourcemap resolved.
+ * Only the nearest scope: further up a chain every leak is reachable from
+ * someone's route handler. Within it the most actionable owner wins, as with
+ * module ids, because one scope can hold the app's functions and the
+ * framework wrapper a bundler hoisted in beside them.
  */
 function classifyByLocation(
-  finding: Pick<NodeFinding, "codeLocations">,
+  finding: Pick<NodeFinding, "codeLocations" | "scopeVariable">,
   sources: LocationSources
 ): FindingAttribution | null {
+  // The file that declares the variable the finding hangs from is the most
+  // precise thing a snapshot offers: it holds even when the scope around it
+  // mixes modules of several owners.
+  const declaredIn = finding.scopeVariable === undefined ? undefined : sources.get(variableKey(finding.scopeVariable));
+  if (declaredIn !== undefined) {
+    return classifySource(declaredIn);
+  }
+  let best: FindingAttribution | null = null;
+  let scope: number | null = null;
   for (const location of finding.codeLocations ?? []) {
     const source = sources.get(locationKey(location));
-    if (source !== undefined) {
-      return classifySource(source);
+    if (source === undefined || (scope !== null && (location.scope ?? 0) !== scope)) {
+      continue;
+    }
+    scope = location.scope ?? 0;
+    const candidate = classifySource(source);
+    if (best === null || OWNER_PRIORITY[candidate.owner] < OWNER_PRIORITY[best.owner]) {
+      best = candidate;
     }
   }
-  return null;
+  return best;
 }
 
 const NO_SOURCES: LocationSources = new Map();
 
 export function attributeFinding(
-  finding: Pick<NodeFinding, "moduleIds" | "retainerChain" | "codeLocations">,
+  finding: Pick<NodeFinding, "moduleIds" | "retainerChain" | "codeLocations" | "scopeVariable">,
   registry: ModuleRegistry,
   sources: LocationSources = NO_SOURCES
 ): FindingAttribution {

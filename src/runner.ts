@@ -17,6 +17,7 @@ import { RITUAL_DEFAULTS, runRitual } from "./ritual.js";
 import { readNextVersion } from "./signatures.js";
 import { validateTarget, type ValidatedTarget } from "./target.js";
 import { validateDevTarget } from "./dev-target.js";
+import { detectBuiltProxy, detectSourceProxy, type ProxyInfo } from "./proxy-detect.js";
 import { planRevalidation } from "./isr.js";
 import { minGrowthFor } from "./trend.js";
 import { routeSlug } from "./route-measure.js";
@@ -119,6 +120,9 @@ export function freePort(): Promise<number> {
     });
   });
 }
+
+const detectProxy = (appDir: string, dev: boolean): Promise<ProxyInfo | null> =>
+  dev ? detectSourceProxy(appDir) : detectBuiltProxy(appDir);
 
 const defaultDeps: RunnerDeps = {
   ritual: runRitual,
@@ -405,12 +409,17 @@ export async function runMeasurement(
    * passes over two hours and was killed in the last; nothing had been saved.
    * The final write adds the bundle paths.
    */
+  const proxy = await (deps.proxy ?? detectProxy)(target.appDir, options.dev === true);
+  if (proxy !== null) {
+    progress(`proxy${proxy.runtime === null ? "" : ` on the ${proxy.runtime} runtime`}: it runs before every route it matches`);
+  }
   const buildReport = (): RunReport => ({
     appDir: target.appDir,
     startedAt: startedAt.toISOString(),
     workDir,
     ...(options.dev === true && { server: "dev" as const }),
     ...(target.prerender !== undefined && { prerender: target.prerender }),
+    ...(proxy !== null && { proxy }),
     harness:
       options.harnessVerifiedAt === undefined
         ? { verified: false }
