@@ -1,3 +1,4 @@
+import { sharedCulpritNotes } from "./shared-culprit.js";
 import { effectiveVerdict, withdrawnByDisagreement } from "./confidence.js";
 import { gapCause } from "./attribution-gap.js";
 import { enclosingNote, shownFindings } from "./finding-selection.js";
@@ -231,6 +232,9 @@ code{background:#f4f4f4;padding:0 4px;border-radius:3px}
     run.parameters.maxOldSpaceMb
   } MB · growth gate ${(run.parameters.minGrowthPerCycle / 1024).toFixed(0)} KiB/cycle</p>
 ${measured.map((route) => measuredSection(route, run.parameters)).join("\n")}
+${sharedCulpritNotes(run)
+  .map((note) => `<p class="warn">${escapeHtml(note)}</p>`)
+  .join("\n")}
 ${exhausted
   .map((route) =>
     route.status !== "died-of-heap" && route.status !== "died-of-memory"

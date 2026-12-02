@@ -1,7 +1,7 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { locationKey, projectRelative, resolveCodeLocations } from "./code-locations.js";
-import type { CodeLocation, HeapDiff } from "./heap-diff.js";
+import { locationKey, projectRelative, resolveCodeLocations, variableKey } from "./code-locations.js";
+import type { CodeLocation, HeapDiff, ScopeVariable } from "./heap-diff.js";
 
 function diffWith(...locations: CodeLocation[][]): HeapDiff {
   return {
@@ -111,5 +111,44 @@ describe("projectRelative", () => {
   it("marks the app's files as the project's and its node_modules as packages", () => {
     expect(projectRelative("file:///srv/app/lib/a%20b.ts", "/srv/app")).toBe("[project]/lib/a b.ts");
     expect(projectRelative("file:///srv/app/node_modules/pkg/index.js", "/srv/app")).toBe("/node_modules/pkg/index.js");
+  });
+});
+
+describe("scope variables", () => {
+  const script = "/srv/app/.next/server/chunks/proxy.js";
+  // `seen` shows once in the first source's columns and twice in the second's.
+  const CODE = "seen=[];  seen.push(1);seen.length;other.seen";
+  const withVariable = (variable: ScopeVariable): HeapDiff => {
+    const diff = diffWith([{ script, line: 0, column: 3 }]);
+    return { ...diff, grownNodes: diff.grownNodes.map((finding) => ({ ...finding, scopeVariable: variable })) };
+  };
+
+  it("resolves a variable to the source most of its occurrences map to", async () => {
+    const variable = { name: "seen", script, lines: [0] };
+    const r = reader({ [`${script}.map`]: MAP, [script]: CODE });
+    const resolved = await resolveCodeLocations(withVariable(variable), "/srv/app", r.read);
+    expect(resolved.get(variableKey(variable))).toBe("webpack://app/./lib/store.ts");
+  });
+
+  it("leaves a variable unresolved when its name is too short to tell apart", async () => {
+    const variable = { name: "e", script, lines: [0] };
+    const r = reader({ [`${script}.map`]: MAP, [script]: "e=[];      e.push(1);e" });
+    expect((await resolveCodeLocations(withVariable(variable), null, r.read)).has(variableKey(variable))).toBe(false);
+  });
+
+  it("leaves a variable unresolved without the script, its map or an occurrence", async () => {
+    const variable = { name: "seen", script, lines: [0, 9] };
+    const unresolved = async (files: Record<string, string>) =>
+      !(await resolveCodeLocations(withVariable(variable), null, reader(files).read)).has(variableKey(variable));
+    expect(await unresolved({ [`${script}.map`]: MAP })).toBe(true);
+    expect(await unresolved({ [script]: CODE })).toBe(true);
+    expect(await unresolved({ [`${script}.map`]: MAP, [script]: "nothing here" })).toBe(true);
+  });
+
+  it("does not look inside a dependency's script", async () => {
+    const inPackage = "/srv/app/node_modules/next/dist/server.js";
+    const variable = { name: "seen", script: inPackage, lines: [0] };
+    const r = reader({ [`${inPackage}.map`]: MAP, [inPackage]: CODE });
+    expect((await resolveCodeLocations(withVariable(variable), null, r.read)).has(variableKey(variable))).toBe(false);
   });
 });

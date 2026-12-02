@@ -4,6 +4,7 @@ import type { ConfidenceReport } from "./confidence.js";
 import type { HeapSample } from "./control-server.js";
 import type { MeasurementEnvironment } from "./environment.js";
 import type { resolveCodeLocations } from "./code-locations.js";
+import type { ProxyInfo } from "./proxy-detect.js";
 import type { extractModuleRegistry } from "./module-registry.js";
 import type { PrerenderManifest } from "./manifests.js";
 import type { NodeBinary } from "./node-binaries.js";
@@ -246,6 +247,8 @@ export type RunReport = {
   server?: "dev";
   /** Carried so the report can suggest sample params the build already knows. */
   prerender?: PrerenderManifest;
+  /** The app's proxy (middleware), when it has one: it runs before every route it matches. */
+  proxy?: ProxyInfo;
   /**
    * Whether a leak of known size was detected in this environment during this
    * session.
@@ -354,6 +357,8 @@ export type RunnerDeps = {
   diff: typeof diffSnapshotFiles;
   freePort: () => Promise<number>;
   registry: typeof extractModuleRegistry;
+  /** The app's proxy, read from the build or from source. Default: from disk. */
+  proxy?: (appDir: string, dev: boolean) => Promise<ProxyInfo | null>;
   /** Source files for the functions in retainer chains. Default: from sourcemaps. */
   locations?: typeof resolveCodeLocations;
   nextVersion: typeof readNextVersion;

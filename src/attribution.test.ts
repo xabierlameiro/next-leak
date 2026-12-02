@@ -468,7 +468,8 @@ describe("webpack sources", () => {
 });
 
 describe("attribution by code location", () => {
-  const at = (script: string) => ({ script, line: 0, column: 1 });
+  // Each function in a scope of its own, nearest first, unless a test says otherwise.
+  const at = (script: string, scope: number) => ({ script, line: 0, column: 1, scope });
   const key = (script: string) => `${script}:0:1`;
   const located = (chain: string, ...scripts: string[]) =>
     finding({ moduleIds: [], retainerChain: chain, codeLocations: scripts.map(at) });
@@ -485,6 +486,55 @@ describe("attribution by code location", () => {
     expect(attributeFinding(located("x", "/b.js", "/a.js"), new Map(), sources)).toMatchObject({
       owner: "dependency",
       packageName: "heavy-lib",
+    });
+  });
+
+  it("takes the most actionable owner among the functions of one scope", () => {
+    const sources = new Map([
+      [key("/n.js"), "/srv/node_modules/next/dist/server/web/adapter.js"],
+      [key("/a.js"), "turbopack:///[project]/lib/seen.ts"],
+      [key("/b.js"), "webpack://app/./node_modules/heavy-lib/index.js"],
+    ]);
+    const hoisted = finding({
+      moduleIds: [],
+      retainerChain: "x",
+      codeLocations: [
+        { script: "/n.js", line: 0, column: 1, scope: 0 },
+        { script: "/b.js", line: 0, column: 1, scope: 0 },
+        { script: "/a.js", line: 0, column: 1 },
+      ],
+    });
+    expect(attributeFinding(hoisted, new Map(), sources)).toMatchObject({ owner: "app", source: "lib/seen.ts" });
+    // A scope further out does not get a say once a nearer one resolved.
+    const outer = finding({
+      moduleIds: [],
+      retainerChain: "x",
+      codeLocations: [
+        { script: "/n.js", line: 0, column: 1, scope: 0 },
+        { script: "/a.js", line: 0, column: 1, scope: 1 },
+      ],
+    });
+    expect(attributeFinding(outer, new Map(), sources)).toMatchObject({ owner: "framework", packageName: "next" });
+  });
+
+  it("names the file that declares the scope variable holding the finding", () => {
+    const variable = { name: "seen", script: "/n.js", lines: [0] };
+    const sources = new Map([
+      [key("/n.js"), "/srv/node_modules/next/dist/server/web/adapter.js"],
+      [key("/a.js"), "turbopack:///[project]/proxy.ts"],
+      ["var:/n.js:seen", "turbopack:///[project]/lib/seen.ts"],
+    ]);
+    const held = finding({
+      moduleIds: [],
+      retainerChain: "x",
+      codeLocations: [at("/n.js", 0), at("/a.js", 0)],
+      scopeVariable: variable,
+    });
+    expect(attributeFinding(held, new Map(), sources)).toMatchObject({ owner: "app", source: "lib/seen.ts" });
+    // An unresolved variable leaves the scope's functions to decide.
+    expect(attributeFinding({ ...held, scopeVariable: { ...variable, name: "zz" } }, new Map(), sources)).toMatchObject({
+      owner: "app",
+      source: "proxy.ts",
     });
   });
 

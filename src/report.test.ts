@@ -1018,3 +1018,22 @@ describe("harness noise in the report", () => {
     expect(formatReport(report)).not.toContain("Harness noise");
   });
 });
+
+describe("culprit shared across routes", () => {
+  it("says so under the routes, with the app's proxy", () => {
+    const base = makeRunReport();
+    const leaky = base.routes.find((route) => route.route === "/leaky");
+    if (leaky === undefined) throw new Error("fixture should have /leaky");
+    const report = {
+      ...base,
+      routes: [...base.routes, { ...leaky, route: "/other" }],
+      proxy: { runtime: "nodejs" as const, matchers: ["/:path*"] },
+    };
+    const output = formatReport(report);
+    expect(output).toContain(
+      "note: src/app/leaky/page.tsx (your code) is the culprit on 2 routes (/leaky, /other): the leak is in code they share, not in one route"
+    );
+    expect(output).toContain("note: this app has a proxy on the nodejs runtime, matching /:path*");
+    expect(formatReport(base)).not.toContain("note: ");
+  });
+});
