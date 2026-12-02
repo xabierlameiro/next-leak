@@ -562,6 +562,56 @@ for the release that changed it. Prereleases are left out.
 npx next-leak bisect . --node-range 22.12.0..22.20.0 --routes /blog/[slug]
 ```
 
+## Snapshots you already have: `next-leak analyze`
+
+When the leak only shows in production — a Kubernetes pod that gets
+OOM-killed, traffic you cannot reproduce — take two heap snapshots there and
+compare them here. `analyze` runs the same diff, finding selection, owner
+attribution and known-cause matching as a measured run, and starts nothing.
+
+```bash
+npx next-leak analyze before.heapsnapshot after.heapsnapshot --app .
+```
+
+`--app` is the project directory of the build that is running: owners come
+from the server chunks' sourcemaps in `.next/server`, known causes from its
+`next` version. The standalone output alone is not enough — it ships a handful
+of the maps, not the chunks' — so keep `.next/server` from the same build (a CI
+artifact works) and point `--app` at it. Without owners the findings still say
+where the bytes hang.
+
+On the [#100492](https://github.com/vercel/next.js/issues/100492)
+reproduction (16.4.6), a pair taken by hand around 4,000 requests named the
+same culprit as a full run, `next (default use cache handler)`, with the
+`LRUCache` first.
+
+### Taking the pair
+
+Start the server with a signal that writes a snapshot, wait for warm-up, take
+one, let traffic run, take the second:
+
+```bash
+# Dockerfile or deployment env
+NODE_OPTIONS="--heapsnapshot-signal=SIGUSR2 --diagnostic-dir=/snapshots"
+```
+
+```bash
+docker exec <container> sh -c 'kill -USR2 $(pidof node)'   # baseline, after warm-up
+# … real traffic …
+docker exec <container> sh -c 'kill -USR2 $(pidof node)'   # after
+docker cp <container>:/snapshots .
+```
+
+Wait until each file stops growing before the next signal. Writing a snapshot
+pauses the process and can need as much memory again as the heap holds: in a
+container sized close to its heap, raise the limit first or the snapshot is
+what gets it killed. For a process that dies before you can signal it,
+`--heapsnapshot-near-heap-limit=2` writes snapshots as the heap approaches its
+limit. Two snapshots show what grew between them, not that it keeps growing;
+the second one should come after enough traffic that a leak would dominate.
+Snapshots hold whatever was in the process (tokens, cookies, user data): do
+not attach them to public issues.
+
 ## Why not just use…
 
 | | What it gives you | Where it stops |
