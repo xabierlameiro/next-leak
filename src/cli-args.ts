@@ -1,4 +1,5 @@
 import path from "node:path";
+import { parseFailOn, type FailOnVerdict } from "./fail-on.js";
 import { parseRange, type VersionRange } from "./next-versions.js";
 
 export type CliRunOptions = {
@@ -52,6 +53,10 @@ export type CliRunOptions = {
   nodeRange: string | null;
   /** `next-leak bisect`: do not list pull requests from api.github.com. */
   noGithub: boolean;
+  /** Exit 2 when a route's verdict is one of these. */
+  failOn: FailOnVerdict[] | null;
+  /** Print run.json to stdout instead of the text report. */
+  json: boolean;
 };
 
 export type CliBuildOptions = {
@@ -111,6 +116,8 @@ const RUN_ONLY_FLAGS: ReadonlyArray<[keyof CliRunOptions, string]> = [
   ["keepSnapshots", "--keep-snapshots"],
   ["keepRuns", "--keep-runs"],
   ["writeConfig", "--write-config"],
+  ["failOn", "--fail-on"],
+  ["json", "--json"],
 ];
 
 function runOnlyFlagUsed(options: CliRunOptions): string | null {
@@ -218,6 +225,17 @@ const FLAGS: FlagSpec[] = [
     value: "none",
     help: "Measure a planted leak first to prove the harness works here — costs one extra route's worth of time",
   },
+  {
+    flag: "--fail-on",
+    value: "list",
+    argName: "<verdicts>",
+    help: "Exit 2 when any route's verdict is one of these, comma-separated: leak, saturating, pressure, inconclusive",
+  },
+  {
+    flag: "--json",
+    value: "none",
+    help: "Print run.json to stdout instead of the text report; progress stays on stderr",
+  },
   { flag: "--output", value: "string", argName: "<dir>", help: "Where to write runs (default <app-dir>/.next-leak)" },
   {
     flag: "--next",
@@ -303,7 +321,8 @@ worker, which is where large sites run out of heap while prerendering. It takes
 Options:
 ${rows}
 
-Exit codes: 0 when the run completes (whatever the verdicts), 130 when
+Exit codes: 0 when the run completes (whatever the verdicts, unless
+--fail-on names one), 2 when a route's verdict is in --fail-on, 130 when
 interrupted, 1 on errors.
 `;
 }
@@ -482,6 +501,15 @@ function applyFlag(spec: FlagSpec, value: string, options: CliRunOptions): FlagO
     case "--no-github":
       options.noGithub = true;
       return FLAG_OK;
+    case "--fail-on": {
+      const failOn = parseFailOn(value);
+      if (typeof failOn === "string") return flagError(failOn);
+      options.failOn = failOn;
+      return FLAG_OK;
+    }
+    case "--json":
+      options.json = true;
+      return FLAG_OK;
     case "--output":
       // The measured server runs with its cwd in .next/standalone and receives
       // this directory through NEXT_LEAK_DIR. Left relative, the server writes
@@ -554,9 +582,11 @@ function bisectRoute(options: CliRunOptions): { route: string } | { error: strin
   if (route === undefined || others.length > 0) {
     return { error: `"next-leak bisect" measures one route — pass it with --routes, e.g. --routes /blog/[slug]` };
   }
-  if (options.attributeBuild || options.writeConfig || options.selfCheck) {
+  if (options.attributeBuild || options.writeConfig || options.selfCheck || options.failOn !== null || options.json) {
     return {
-      error: `"next-leak bisect" measures one route per version; --attribute, --write-config and --self-check do not apply`,
+      error:
+        `"next-leak bisect" measures one route per version; ` +
+        `--attribute, --write-config, --self-check, --fail-on and --json do not apply`,
     };
   }
   if ((options.repeat ?? 1) > 1) {
@@ -665,6 +695,8 @@ export function parseCliArgs(argv: string[]): ParsedCli {
     bisectDev: false,
     nodeRange: null,
     noGithub: false,
+    failOn: null,
+    json: false,
   };
 
   for (let index = 0; index < rest.length; index += 1) {

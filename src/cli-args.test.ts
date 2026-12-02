@@ -51,6 +51,8 @@ describe("parseCliArgs", () => {
         bisectDev: false,
         nodeRange: null,
         noGithub: false,
+        failOn: null,
+        json: false,
       },
     });
   });
@@ -94,6 +96,8 @@ describe("parseCliArgs", () => {
       bisectDev: false,
       nodeRange: null,
       noGithub: false,
+      failOn: null,
+      json: false,
     });
   });
 
@@ -627,5 +631,32 @@ describe("next-leak bisect", () => {
 
   it("shows help without an app directory", () => {
     expect(parseCliArgs(["bisect"])).toEqual({ kind: "help" });
+  });
+});
+
+describe("--fail-on and --json", () => {
+  it("parse on a server run and on dev", () => {
+    const parsed = parseCliArgs(["app", "--fail-on", "leak, saturating,leak", "--json"]);
+    expect(parsed.kind === "run" && parsed.options.failOn).toEqual(["leak", "saturating"]);
+    expect(parsed.kind === "run" && parsed.options.json).toBe(true);
+    const dev = parseCliArgs(["dev", "app", "--fail-on", "pressure"]);
+    expect(dev.kind === "run" && dev.options.failOn).toEqual(["pressure"]);
+  });
+
+  it("reject a verdict that does not exist, and stable", () => {
+    expect(parseCliArgs(["app", "--fail-on", "leaks"])).toEqual({
+      kind: "error",
+      message: 'option "--fail-on" takes leak, saturating, pressure, inconclusive — got "leaks"',
+    });
+    expect(parseCliArgs(["app", "--fail-on", "stable"]).kind).toBe("error");
+    expect(parseCliArgs(["app", "--fail-on", ","]).kind).toBe("error");
+  });
+
+  it("do not apply to a build or a bisect", () => {
+    expect(parseCliArgs(["build", "app", "--json"])).toMatchObject({ kind: "error", message: expect.stringContaining('"--json"') });
+    expect(parseCliArgs(["bisect", "app", "--next", "16.4.2..16.4.3", "--routes", "/x", "--fail-on", "leak"])).toMatchObject({
+      kind: "error",
+      message: expect.stringContaining("--fail-on and --json do not apply"),
+    });
   });
 });
