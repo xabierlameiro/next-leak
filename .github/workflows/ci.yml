@@ -49,6 +49,8 @@ jobs:
       - name: Action — measure the fixture app with this checkout's action
         id: action
         uses: ./
+        env:
+          FIXTURE_REGRESSION: "1"
         with:
           app-dir: src/__fixtures__/e2e-app
           command: node dist/cli.js

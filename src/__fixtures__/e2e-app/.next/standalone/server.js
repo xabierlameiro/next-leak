@@ -8,6 +8,7 @@ const port = Number(process.env.PORT ?? 3000);
 const hostname = process.env.HOSTNAME ?? "127.0.0.1";
 
 const requestCache = [];
+const visits = [];
 
 /**
  * A cache approaching its ceiling, the shape a `use cache` route produces when
@@ -51,6 +52,11 @@ http
     if (url.pathname === "/cached") {
       res.end(JSON.stringify({ entries: fillCacheTowardsCapacity() }));
       return;
+    }
+    if (process.env.FIXTURE_REGRESSION === "1") {
+      // Demo only: what a pull request that starts retaining per request looks
+      // like against the base run.
+      visits.push(Buffer.alloc(8192, visits.length & 0xff).toString("latin1"));
     }
     res.end(JSON.stringify({ ok: true }));
   })
