@@ -52,13 +52,33 @@ const RAW_SIGNATURES: unknown[] = [
   {
     id: "rsc-render-tree-per-request",
     title: "RSC render tree retained per request",
-    nextRange: ">=15.0.0 <17.0.0",
+    nextRange: ">=15.0.0 <16.3.0",
     cause:
       "App Router RSC render trees retained per request leading to OOM in " +
-      "non-standalone deployments.",
+      "non-standalone deployments. Fixed in 16.3.0.",
     issue: "https://github.com/vercel/next.js/issues/94919",
-    historical: false,
+    historical: true,
     match: { chainIncludes: "ReactServer" },
+  },
+  {
+    id: "use-cache-default-handler-slab",
+    title: "default `use cache` handler keeps a 64 KB Buffer-pool slab per small entry",
+    // Measured on 16.4.1, 16.4.6 and 16.5.0-canary.61; no release with a fix yet.
+    nextRange: ">=16.4.0 <16.6.0",
+    cause:
+      "Small cache entries are views into Node's 64 KB Buffer pool, so each one " +
+      "pins a whole slab while cacheMaxMemorySize counts only its own bytes. " +
+      "The cache holds several times its budget (337 MB against 50 MB on 16.4.6). " +
+      "A handler that copies entries to exact-size buffers avoids it.",
+    issue: "https://github.com/vercel/next.js/issues/100492",
+    historical: false,
+    // Both rules: the handler's LRU in the chain is every app that uses the
+    // cache; the native memory beside it is what the slabs add. On the
+    // reproduction, 8,000 requests grew `native` by 62.5 MB.
+    match: {
+      chainIncludes: "Context#object[.memoryCache]",
+      typeDeltaAbove: { type: "native", bytes: 8 * 1024 * 1024 },
+    },
   },
 ];
 
@@ -98,7 +118,12 @@ export function matchSignatures(
     const byTypeDelta =
       rule !== undefined &&
       diff.typeDeltas.some((delta) => delta.type === rule.type && delta.deltaBytes >= rule.bytes);
-    if (byChain || byTypeDelta) {
+    // A signature with both rules needs both; with one, that one.
+    const hit =
+      signature.match.chainIncludes !== undefined && rule !== undefined
+        ? byChain && byTypeDelta
+        : byChain || byTypeDelta;
+    if (hit) {
       matched.push({
         id: signature.id,
         title: signature.title,
