@@ -3197,3 +3197,42 @@ describe("the self-check's result in run.json", () => {
     });
   });
 });
+
+describe("custom server", () => {
+  it("runs the given file from the app directory and says so", async () => {
+    const appDir = await makeAppDir({ "/page": "app/page.js" });
+    const server = path.join(appDir, "custom-server.js");
+    await writeFile(server, "// custom\n");
+    const received: Array<Record<string, unknown>> = [];
+    const progress: string[] = [];
+    await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js", server, onProgress: (message) => progress.push(message) },
+      {
+        ...makeDeps([]),
+        ritual: async (options) => {
+          received.push(options as unknown as Record<string, unknown>);
+          return ritualResult(options.route, [29 * MB, 30 * MB, 30 * MB, 30 * MB]);
+        },
+      }
+    );
+    expect(received[0]?.["serverPath"]).toBe(server);
+    expect(received[0]?.["serverCwd"]).toBe(path.resolve(appDir));
+    expect(progress.some((line) => line.startsWith(`custom server: ${server}`))).toBe(true);
+  });
+
+  it("leaves a standalone run without a server directory of its own", async () => {
+    const appDir = await makeAppDir({ "/page": "app/page.js" });
+    const received: Array<Record<string, unknown>> = [];
+    await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js" },
+      {
+        ...makeDeps([]),
+        ritual: async (options) => {
+          received.push(options as unknown as Record<string, unknown>);
+          return ritualResult(options.route, [29 * MB, 30 * MB, 30 * MB, 30 * MB]);
+        },
+      }
+    );
+    expect(received[0]).not.toHaveProperty("serverCwd");
+  });
+});

@@ -601,6 +601,24 @@ describe("mutation-hardening: ritual", () => {
     expect((raised as HeapExhaustedError).limit).toBe("memory");
   });
 
+  it("starts a custom server in the directory it was given, and a standalone one where it is", async () => {
+    for (const serverCwd of ["/apps/shop", undefined]) {
+      harness = await makeHarness([29 * MB, 30 * MB, 30 * MB, 30 * MB]);
+      const launches: Array<Parameters<RitualDeps["launch"]>[0]> = [];
+      const deps: RitualDeps = {
+        ...harness.deps,
+        launch: async (options) => {
+          launches.push(options);
+          return harness!.deps.launch(options);
+        },
+      };
+      await runRitual({ ...(await baseOptions()), ...(serverCwd !== undefined && { serverCwd }) }, deps);
+      expect(launches[0]?.cwd).toBe(serverCwd);
+      await harness.stop();
+      harness = undefined;
+    }
+  });
+
   it("stops before any load when the route's render failed behind a 200", async () => {
     harness = await makeHarness([29 * MB, 31 * MB]);
     const loads: number[] = [];
