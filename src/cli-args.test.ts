@@ -57,6 +57,7 @@ describe("parseCliArgs", () => {
       server: null,
       failOn: null,
         json: false,
+        markdown: null,
       },
     });
   });
@@ -106,6 +107,7 @@ describe("parseCliArgs", () => {
       server: null,
       failOn: null,
       json: false,
+      markdown: null,
     });
   });
 
@@ -346,6 +348,10 @@ describe("build command", () => {
   it("still reaches a directory that happens to be named build", () => {
     const parsed = parseCliArgs(["./build"]);
     expect(parsed.kind).toBe("run");
+  });
+
+  it("refuses --markdown, which is for a measured run", () => {
+    expect(parseCliArgs(["build", "/app", "--markdown", "out.md"]).kind).toBe("error");
   });
 
   it("takes --output", () => {
@@ -664,7 +670,7 @@ describe("--fail-on and --json", () => {
     expect(parseCliArgs(["build", "app", "--json"])).toMatchObject({ kind: "error", message: expect.stringContaining('"--json"') });
     expect(parseCliArgs(["bisect", "app", "--next", "16.4.2..16.4.3", "--routes", "/x", "--fail-on", "leak"])).toMatchObject({
       kind: "error",
-      message: expect.stringContaining("--fail-on, --json, --compile, --edits and --server do not apply"),
+      message: expect.stringContaining("--fail-on, --json, --markdown, --compile, --edits and --server do not apply"),
     });
   });
 });
@@ -747,5 +753,19 @@ describe("dev --edits", () => {
   it("keeps the --compile conflicts", () => {
     expect(message(["app", "--compile"])).toContain('"--compile" applies only to "next-leak dev"');
     expect(message(["dev", "app", "--compile", "--cycles", "5"])).toContain('"next-leak dev --compile" does not send');
+  });
+});
+
+describe("--markdown", () => {
+  it("resolves the file against the working directory", () => {
+    const parsed = parseCliArgs(["app", "--markdown", "summary.md"]);
+    if (parsed.kind !== "run") throw new Error("expected a run");
+    expect(parsed.options.markdown).toBe(path.resolve("summary.md"));
+  });
+
+  it("needs a file and does not apply to the dev modes or bisect", () => {
+    expect(parseCliArgs(["app", "--markdown"]).kind).toBe("error");
+    expect(parseCliArgs(["dev", "app", "--compile", "--markdown", "x.md"]).kind).toBe("error");
+    expect(parseCliArgs(["bisect", "app", "--next", "16.4.2..16.4.3", "--routes", "/", "--markdown", "x.md"]).kind).toBe("error");
   });
 });

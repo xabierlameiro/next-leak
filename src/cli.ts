@@ -20,6 +20,7 @@ import { checkRuntime } from "./guards.js";
 import { NodeBinaryError, resolveNodeBinaries, type NodeBinary } from "./node-binaries.js";
 import { runSelfCheck } from "./self-check.js";
 import { killActiveChildren } from "./launcher.js";
+import { formatMarkdown } from "./markdown-report.js";
 import { FAIL_ON_EXIT_CODE, failOnMatches, failOnSummary } from "./fail-on.js";
 import { formatReport } from "./report.js";
 import { formatAnalyze, runAnalyze } from "./analyze.js";
@@ -373,6 +374,9 @@ async function main(): Promise<void> {
     onProgress: (message) => console.error(`· ${terminalSafe(message)}`),
   });
   console.log(options.json ? JSON.stringify(report, null, 2) : formatReport(report));
+  if (options.markdown !== null) {
+    await writeFile(options.markdown, formatMarkdown(report));
+  }
   const kept = await snapshotsLeft(report.workDir).catch(() => 0);
   if (kept > 0) {
     console.error(`· ${terminalSafe(snapshotNotice(kept, report.workDir))}`);

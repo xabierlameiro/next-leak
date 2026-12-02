@@ -65,6 +65,8 @@ export type CliRunOptions = {
   failOn: FailOnVerdict[] | null;
   /** Print run.json to stdout instead of the text report. */
   json: boolean;
+  /** Also write the run as Markdown here: a CI job summary or a pull request comment. */
+  markdown: string | null;
 };
 
 export type CliBuildOptions = {
@@ -180,6 +182,7 @@ const RUN_ONLY_FLAGS: ReadonlyArray<[keyof CliRunOptions, string]> = [
   ["devFlags", "--dev-flags"],
   ["failOn", "--fail-on"],
   ["json", "--json"],
+  ["markdown", "--markdown"],
 ];
 
 function runOnlyFlagUsed(options: CliRunOptions): string | null {
@@ -326,6 +329,12 @@ const FLAGS: FlagSpec[] = [
     flag: "--json",
     value: "none",
     help: "Print run.json to stdout instead of the text report; progress stays on stderr",
+  },
+  {
+    flag: "--markdown",
+    value: "string",
+    argName: "<file>",
+    help: "Also write the run as a Markdown table to this file — for a CI job summary or a pull request comment",
   },
   { flag: "--output", value: "string", argName: "<dir>", help: "Where to write runs (default <app-dir>/.next-leak)" },
   {
@@ -630,6 +639,9 @@ function applyFlag(spec: FlagSpec, value: string, options: CliRunOptions): FlagO
     case "--server":
       options.server = path.resolve(value);
       return FLAG_OK;
+    case "--markdown":
+      options.markdown = path.resolve(value);
+      return FLAG_OK;
     case "--output":
       // The measured server runs with its cwd in .next/standalone and receives
       // this directory through NEXT_LEAK_DIR. Left relative, the server writes
@@ -698,6 +710,7 @@ const LOAD_ONLY_FLAGS: ReadonlyArray<[keyof CliRunOptions, string]> = [
   ["keepSnapshots", "--keep-snapshots"],
   ["keepRuns", "--keep-runs"],
   ["failOn", "--fail-on"],
+  ["markdown", "--markdown"],
 ];
 
 function compileModeConflict(options: CliRunOptions): string | null {
@@ -758,6 +771,7 @@ function bisectRoute(options: CliRunOptions): { route: string } | { error: strin
     options.selfCheck ||
     options.failOn !== null ||
     options.json ||
+    options.markdown !== null ||
     options.compile ||
     options.edits !== null ||
     options.devFlags !== null ||
@@ -766,7 +780,7 @@ function bisectRoute(options: CliRunOptions): { route: string } | { error: strin
     return {
       error:
         `"next-leak bisect" measures one route per version; ` +
-        `--attribute, --write-config, --self-check, --fail-on, --json, --compile, --edits and --server do not apply`,
+        `--attribute, --write-config, --self-check, --fail-on, --json, --markdown, --compile, --edits and --server do not apply`,
     };
   }
   if ((options.repeat ?? 1) > 1) {
@@ -884,6 +898,7 @@ export function parseCliArgs(argv: string[]): ParsedCli {
     server: null,
     failOn: null,
     json: false,
+    markdown: null,
   };
 
   for (let index = 0; index < rest.length; index += 1) {
