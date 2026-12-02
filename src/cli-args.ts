@@ -69,6 +69,8 @@ export type CliRunOptions = {
   markdown: string | null;
   /** An earlier run.json to compare this run with, route by route. */
   compare: string | null;
+  /** With `compare`: `failOn` counts only routes that got worse than on the base run. */
+  onlyRegressions: boolean;
 };
 
 export type CliBuildOptions = {
@@ -186,6 +188,7 @@ const RUN_ONLY_FLAGS: ReadonlyArray<[keyof CliRunOptions, string]> = [
   ["json", "--json"],
   ["markdown", "--markdown"],
   ["compare", "--compare"],
+  ["onlyRegressions", "--only-regressions"],
 ];
 
 function runOnlyFlagUsed(options: CliRunOptions): string | null {
@@ -344,6 +347,11 @@ const FLAGS: FlagSpec[] = [
     value: "string",
     argName: "<run.json>",
     help: "Compare with an earlier run under the same load (the base branch's run.json): which routes got worse or better",
+  },
+  {
+    flag: "--only-regressions",
+    value: "none",
+    help: "With --compare and --fail-on: fail only for routes that got worse than on the base run, or are new",
   },
   { flag: "--output", value: "string", argName: "<dir>", help: "Where to write runs (default <app-dir>/.next-leak)" },
   {
@@ -654,6 +662,9 @@ function applyFlag(spec: FlagSpec, value: string, options: CliRunOptions): FlagO
     case "--compare":
       options.compare = path.resolve(value);
       return FLAG_OK;
+    case "--only-regressions":
+      options.onlyRegressions = true;
+      return FLAG_OK;
     case "--output":
       // The measured server runs with its cwd in .next/standalone and receives
       // this directory through NEXT_LEAK_DIR. Left relative, the server writes
@@ -724,6 +735,7 @@ const LOAD_ONLY_FLAGS: ReadonlyArray<[keyof CliRunOptions, string]> = [
   ["failOn", "--fail-on"],
   ["markdown", "--markdown"],
   ["compare", "--compare"],
+  ["onlyRegressions", "--only-regressions"],
 ];
 
 function compileModeConflict(options: CliRunOptions): string | null {
@@ -762,6 +774,9 @@ function runConflict(options: CliRunOptions): string | null {
   }
   if (options.attributeBuild) {
     return `option "--attribute" applies only to "next-leak build": a run already names what it retains — see --help`;
+  }
+  if (options.onlyRegressions && (options.compare === null || options.failOn === null)) {
+    return `option "--only-regressions" needs --compare and --fail-on: it narrows what --fail-on counts to what changed since the base run`;
   }
   if ((options.node?.length ?? 0) > 1 && (options.repeat ?? 1) > 1) {
     return (
@@ -914,6 +929,7 @@ export function parseCliArgs(argv: string[]): ParsedCli {
     json: false,
     markdown: null,
     compare: null,
+    onlyRegressions: false,
   };
 
   for (let index = 0; index < rest.length; index += 1) {

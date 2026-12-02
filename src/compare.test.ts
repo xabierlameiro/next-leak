@@ -24,7 +24,7 @@ describe("compareRuns", () => {
       { route: "/", verdict: "stable", baseVerdict: "leak", baseGrowth: 2 * MB, change: "improved" },
       { route: "/leaky", verdict: "leak", baseVerdict: "stable", baseGrowth: 0.05 * MB, change: "regressed" },
     ]);
-    const same = compareRuns(report, base(measured("/", "stable"), measured("/leaky", "leak")));
+    const same = compareRuns(report, base(measured("/", "stable"), measured("/leaky", "leak", 0.5 * MB)));
     expect(same.comparable && same.changes.map((change) => change.change)).toEqual(["same", "same"]);
   });
 
@@ -59,6 +59,40 @@ describe("compareRuns", () => {
       reason: "the base run used 4 cycles × 300 requests and this one 4 × 5000",
     });
     expect(compareRuns(report, { parameters: { cycles: 8, loadRequests: 5000 }, routes: [] }).comparable).toBe(false);
+  });
+
+  it("calls the same verdict on much more growth what it is", () => {
+    // The fixture's /leaky grows 0.54 MB per 1000 requests against a 0.05 gate.
+    const change = (baseGrowth: number, verdict = "leak") => {
+      const comparison = compareRuns(report, base(measured("/", "stable", 0), measured("/leaky", verdict, baseGrowth)));
+      return comparison.comparable && comparison.changes.map((entry) => entry.change);
+    };
+    expect(change(0.1 * MB)).toEqual(["same", "grew"]);
+    expect(change(-0.2 * MB)).toEqual(["same", "grew"]);
+    // Not doubled, or doubled within the gate: the same leak.
+    expect(change(0.4 * MB)).toEqual(["same", "same"]);
+    expect(change(0.5 * MB)).toEqual(["same", "same"]);
+    const grown = compareRuns(report, base(measured("/leaky", "leak", 0.1 * MB)));
+    expect(comparisonLines(grown)).toEqual([
+      "against the base run:",
+      "  /leaky  leak — same verdict, growing faster: was +0.10 MB/1000 req",
+    ]);
+  });
+
+  it("refuses a base from another Node major or another next-leak", () => {
+    const withEnvironment = (environment: object) =>
+      compareRuns(report, { parameters, routes: [], environment } as Parameters<typeof compareRuns>[1]);
+    expect(withEnvironment({ nodeVersion: "v22.23.5", nextLeakVersion: "0.0.0" })).toEqual({
+      comparable: false,
+      reason: "the base run was measured on Node v22.23.5 and this one on v24.15.0",
+    });
+    expect(withEnvironment({ nodeVersion: "v24.22.3", nextLeakVersion: "0.21.0" })).toEqual({
+      comparable: false,
+      reason: "the base run was judged by next-leak 0.21.0 and this one by 0.0.0; a run on the base branch renews it",
+    });
+    // Another patch of the same Node, or a base that does not say: compared.
+    expect(withEnvironment({ nodeVersion: "v24.22.3", nextLeakVersion: "0.0.0" }).comparable).toBe(true);
+    expect(withEnvironment({}).comparable).toBe(true);
   });
 });
 
@@ -104,7 +138,7 @@ describe("describing a comparison", () => {
       "against the base run:",
       "  /leaky  leak — worse: was stable (+0.05 MB/1000 req)",
     ]);
-    expect(comparisonLines(compareRuns(report, base(measured("/", "stable"), measured("/leaky", "leak"))))).toEqual([
+    expect(comparisonLines(compareRuns(report, base(measured("/", "stable"), measured("/leaky", "leak", 0.5 * MB))))).toEqual([
       "against the base run: no route changed its verdict",
     ]);
     expect(comparisonLines({ comparable: false, reason: "x" })).toEqual(["not compared with the base run: x"]);

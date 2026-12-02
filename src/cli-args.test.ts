@@ -59,6 +59,7 @@ describe("parseCliArgs", () => {
         json: false,
         markdown: null,
         compare: null,
+        onlyRegressions: false,
       },
     });
   });
@@ -110,6 +111,7 @@ describe("parseCliArgs", () => {
       json: false,
       markdown: null,
       compare: null,
+      onlyRegressions: false,
     });
   });
 
@@ -725,6 +727,13 @@ describe("dev --edits", () => {
       kind: "run",
       options: { dev: true, edits: 30, devFlags: ["webpack", "no-server-fast-refresh"] },
     });
+  });
+
+  it("takes --only-regressions only with --compare and --fail-on", () => {
+    expect(message(["app", "--only-regressions"])).toContain('"--only-regressions" needs --compare and --fail-on');
+    expect(message(["app", "--only-regressions", "--compare", "base.json"])).toContain("needs --compare and --fail-on");
+    const parsed = parseCliArgs(["app", "--only-regressions", "--compare", "base.json", "--fail-on", "leak"]);
+    expect(parsed.kind === "run" && parsed.options.onlyRegressions).toBe(true);
   });
 
   it("applies only to next-leak dev, and not together with --compile", () => {

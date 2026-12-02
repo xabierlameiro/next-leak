@@ -1,3 +1,4 @@
+import type { Comparison } from "./compare.js";
 import { effectiveVerdict } from "./confidence.js";
 import type { RunReport } from "./run-types.js";
 import type { TrendVerdict } from "./trend.js";
@@ -56,6 +57,23 @@ function routeMatches(route: Route, wanted: ReadonlySet<TrendVerdict>): FailOnMa
 export function failOnMatches(report: Pick<RunReport, "routes">, failOn: readonly FailOnVerdict[]): FailOnMatch[] {
   const wanted = new Set<TrendVerdict>(failOn);
   return report.routes.flatMap((route) => routeMatches(route, wanted));
+}
+
+/** Changes that are the compared run's own doing: worse, more of the same, or a route the base never measured. */
+const OWN = new Set(["regressed", "grew", "new"]);
+
+/**
+ * The matches a pull request answers for: routes that got worse than on the
+ * base run. A leak the base branch already has is reported, and is not this
+ * run's to fail for. Without a base to compare with, nothing can be told
+ * apart and every match stands.
+ */
+export function onlyRegressions(matches: readonly FailOnMatch[], comparison: Comparison | undefined): FailOnMatch[] {
+  if (comparison?.comparable !== true) {
+    return [...matches];
+  }
+  const changes = new Map(comparison.changes.map((change) => [change.route, change.change]));
+  return matches.filter((match) => OWN.has(changes.get(match.route) ?? "new"));
 }
 
 function describeMatch(match: FailOnMatch): string {
