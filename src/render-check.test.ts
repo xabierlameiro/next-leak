@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import { inspectRender, renderErrorDigest } from "./render-check.js";
+
+// The tail of a real page: vercel/next.js#92287's reproduction on 16.4.6, run
+// without the environment variable its data fetch needs. Status 200.
+const ERRORED = String.raw`<script>self.__next_f.push([1,"19:E{\"digest\":\"3227098399\"}\n"])</script><script>$RX=function(b,c,d,e,f){var a=document.getElementById(b);a&&(b=a.previousSibling,b.data="$!",a=a.dataset,null!=c&&(a.dgst=c),d&&(a.msg=d),e&&(a.stck=e),f&&(a.cstck=f),b._reactRetry&&b._reactRetry())};;$RX("B:0","3227098399")</script></body></html>`;
+
+const HEALTHY = `<!DOCTYPE html><html><body><main><h1>Synthetic page</h1></main><script>self.__next_f.push([1,"1:\\"$Sreact.fragment\\"\\n"])</script></body></html>`;
+
+describe("renderErrorDigest", () => {
+  it("reads the digest React streams for a failed boundary", () => {
+    expect(renderErrorDigest(ERRORED)).toBe("3227098399");
+  });
+
+  it("reads it from the Flight row when the boundary call is absent", () => {
+    expect(renderErrorDigest(String.raw`self.__next_f.push([1,"19:E{\"digest\":\"42\"}\n"])`)).toBe("42");
+  });
+
+  it("finds nothing in a page that rendered, or in $RX's own definition", () => {
+    expect(renderErrorDigest(HEALTHY)).toBeNull();
+    expect(renderErrorDigest('<script>$RX=function(b,c,d,e,f){}</script>')).toBeNull();
+  });
+});
+
+describe("inspectRender", () => {
+  const html = (body: string, status = 200) =>
+    async () => new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8" } });
+
+  it("explains a render that failed behind a 200, naming the digest", async () => {
+    const message = await inspectRender("http://127.0.0.1:1/x", undefined, html(ERRORED));
+    expect(message).toContain("answers 200 but its render failed");
+    expect(message).toContain("React digest 3227098399");
+  });
+
+  it("passes the configured headers and stays quiet on a healthy page", async () => {
+    let seen: RequestInit | undefined;
+    const message = await inspectRender("http://127.0.0.1:1/x", { cookie: "a=b" }, async (_url, init) => {
+      seen = init;
+      return html(HEALTHY)();
+    });
+    expect(message).toBeNull();
+    expect(seen?.headers).toEqual({ cookie: "a=b" });
+  });
+
+  it("leaves JSON and unreachable servers to the load", async () => {
+    const json = async () => new Response('{"digest":"1"}', { headers: { "content-type": "application/json" } });
+    expect(await inspectRender("http://127.0.0.1:1/api", undefined, json)).toBeNull();
+    expect(
+      await inspectRender("http://127.0.0.1:1/x", undefined, async () => {
+        throw new Error("ECONNREFUSED");
+      })
+    ).toBeNull();
+  });
+});
