@@ -17,7 +17,7 @@ const SRC = path.dirname(fileURLToPath(import.meta.url));
 const NETWORK_MODULES = ["next-versions.ts", "candidate-prs.ts", "node-dist.ts"];
 
 /** What `next-leak <dir>`, `dev`, `build` and `analyze` run. */
-const MEASUREMENT_ENTRIES = ["runner.ts", "build-run.ts", "bootstrap.ts", "self-check.ts", "analyze.ts", "dev-compile.ts"];
+const MEASUREMENT_ENTRIES = ["runner.ts", "build-run.ts", "bootstrap.ts", "self-check.ts", "analyze.ts", "dev-compile.ts", "dev-edits.ts"];
 
 function localImports(file: string): string[] {
   const source = readFileSync(path.join(SRC, file), "utf8");

@@ -27,7 +27,7 @@ import { terminalSafe } from "./terminal-text.js";
 const MB = 1024 * 1024;
 
 /** A path no app serves: readiness without compiling a route of the app. */
-const READY_PATH = "/__next-leak-ready";
+export const READY_PATH = "/__next-leak-ready";
 
 /** Requests after the first, so the reading is not taken mid-compilation. */
 const SETTLE_REQUESTS = 2;
@@ -67,6 +67,8 @@ export type DevCompileOptions = {
   readyTimeoutMs?: number;
   outputDir?: string;
   nodePath?: string;
+  /** Extra arguments for `next dev`, e.g. `--webpack`. */
+  devArgs?: string[];
   signal?: AbortSignal;
   onProgress?: (message: string) => void;
 };
@@ -81,7 +83,7 @@ export type DevCompileDeps = {
   request: (url: string, headers: Record<string, string> | undefined) => Promise<number>;
 };
 
-const defaultDeps: DevCompileDeps = {
+export const defaultDeps: DevCompileDeps = {
   target: validateDevTarget,
   launch: launchInstrumented,
   gc: requestGc,
@@ -126,7 +128,11 @@ type Plan = {
   headers: Record<string, string> | undefined;
 };
 
-async function plan(options: DevCompileOptions, deps: DevCompileDeps, progress: (message: string) => void) {
+export async function plan(
+  options: Pick<DevCompileOptions, "appDir" | "routeFilter">,
+  deps: Pick<DevCompileDeps, "target">,
+  progress: (message: string) => void
+) {
   const target = await deps.target(options.appDir);
   const config = await loadRouteConfig(target.appDir);
   const byPath = new Map(
@@ -149,6 +155,28 @@ async function plan(options: DevCompileOptions, deps: DevCompileDeps, progress: 
   return { target, ...result };
 }
 
+export const versionSuffix = (version: string | null): string => (version === null ? "" : ` · next ${version}`);
+
+/** One instrumented `next dev` for the app, on a free port. */
+export async function launchDev(
+  target: { appDir: string; nextBin: string },
+  options: Pick<DevCompileOptions, "bootstrapPath" | "maxOldSpaceMb" | "readyTimeoutMs" | "nodePath" | "devArgs">,
+  deps: Pick<DevCompileDeps, "launch" | "freePort">,
+  workDir: string
+) {
+  return deps.launch({
+    serverPath: target.nextBin,
+    dev: { appDir: target.appDir, ...(options.devArgs !== undefined && { args: options.devArgs }) },
+    workDir,
+    appPort: await deps.freePort(),
+    bootstrapPath: options.bootstrapPath,
+    readyPath: READY_PATH,
+    ...(options.maxOldSpaceMb !== undefined && { maxOldSpaceMb: options.maxOldSpaceMb }),
+    ...(options.readyTimeoutMs !== undefined && { readyTimeoutMs: options.readyTimeoutMs }),
+    ...(options.nodePath !== undefined && { nodePath: options.nodePath }),
+  });
+}
+
 export async function runDevCompile(
   options: DevCompileOptions,
   deps: DevCompileDeps = defaultDeps
@@ -161,19 +189,9 @@ export async function runDevCompile(
   );
   await mkdir(workDir, { recursive: true });
   const nextVersion = await deps.nextVersion(target.appDir);
-  progress(`${routes.length} routes to compile in one next dev${nextVersion === null ? "" : ` · next ${nextVersion}`}`);
+  progress(`${routes.length} routes to compile in one next dev${versionSuffix(nextVersion)}`);
 
-  const app = await deps.launch({
-    serverPath: target.nextBin,
-    dev: { appDir: target.appDir },
-    workDir,
-    appPort: await deps.freePort(),
-    bootstrapPath: options.bootstrapPath,
-    readyPath: READY_PATH,
-    ...(options.maxOldSpaceMb !== undefined && { maxOldSpaceMb: options.maxOldSpaceMb }),
-    ...(options.readyTimeoutMs !== undefined && { readyTimeoutMs: options.readyTimeoutMs }),
-    ...(options.nodePath !== undefined && { nodePath: options.nodePath }),
-  });
+  const app = await launchDev(target, options, deps, workDir);
   const control = { port: app.controlPort, token: app.controlToken };
   const urlOf = (requestPath: string): string => `http://127.0.0.1:${app.appPort}${requestPath}`;
   const result: DevCompileResult = {
@@ -345,7 +363,7 @@ function shapeLines(summary: CompileSummary): string[] {
 export function formatDevCompile(result: DevCompileResult): string {
   const summary = summarizeCompile(result);
   const lines = [
-    `next-leak dev --compile — ${result.appDir}${result.nextVersion === null ? "" : ` · next ${result.nextVersion}`}`,
+    `next-leak dev --compile — ${result.appDir}${versionSuffix(result.nextVersion)}`,
     "",
     `  baseline (no route compiled): rss ${mb(result.baseline.rss)}, heap ${mb(result.baseline.heapUsed)}`,
   ];

@@ -55,6 +55,10 @@ export type CliRunOptions = {
   noGithub: boolean;
   /** `next-leak dev --compile`: one dev server, routes compiled one at a time. */
   compile: boolean;
+  /** `next-leak dev --edits <n>`: one dev server, a source edit per round. */
+  edits: number | null;
+  /** Extra `next dev` flags for `--compile` and `--edits`, without their dashes. */
+  devFlags: string[] | null;
   /** A custom server file to run instead of the standalone `server.js`. */
   server: string | null;
   /** Exit 2 when a route's verdict is one of these. */
@@ -172,6 +176,8 @@ const RUN_ONLY_FLAGS: ReadonlyArray<[keyof CliRunOptions, string]> = [
   ["writeConfig", "--write-config"],
   ["server", "--server"],
   ["compile", "--compile"],
+  ["edits", "--edits"],
+  ["devFlags", "--dev-flags"],
   ["failOn", "--fail-on"],
   ["json", "--json"],
 ];
@@ -289,6 +295,20 @@ const FLAGS: FlagSpec[] = [
       "the memory each compilation adds — takes --routes, --max-old-space, --ready-timeout, --output, --json",
   },
   {
+    flag: "--edits",
+    value: "int",
+    argName: "<n>",
+    help:
+      "dev only: keep one next dev up, append a comment to a route's source file n times, request every " +
+      "route after each edit and report what the edits leave behind — the files are restored at the end",
+  },
+  {
+    flag: "--dev-flags",
+    value: "list",
+    argName: "<flags>",
+    help: "With --compile or --edits: flags for next dev, without dashes (e.g. webpack,no-server-fast-refresh)",
+  },
+  {
     flag: "--server",
     value: "string",
     argName: "<file>",
@@ -365,6 +385,7 @@ Usage:
   next-leak <app-dir> [options]        measure a built server under load
   next-leak dev <app-dir> [options]    measure "next dev" under the same load
   next-leak dev <app-dir> --compile    what one "next dev" holds per route it compiles
+  next-leak dev <app-dir> --edits <n>  what one "next dev" keeps after each source edit
   next-leak build <app-dir>            measure the memory of "next build"
   next-leak bisect <app-dir> --next <good>..<bad> --routes <route> [options]
                                        find the first Next.js version where the route leaks
@@ -413,6 +434,7 @@ const LIMITS: Record<string, number | undefined> = {
   "--warmup": 1_000_000,
   "--max-old-space": 65_536,
   "--ready-timeout": 600,
+  "--edits": 1_000,
 };
 
 /**
@@ -479,6 +501,7 @@ const NUMERIC_FIELDS: Partial<
     | "maxOldSpaceMb"
     | "readyTimeoutSeconds"
     | "keepRuns"
+    | "edits"
   >
 > = {
   "--cycles": "cycles",
@@ -490,6 +513,7 @@ const NUMERIC_FIELDS: Partial<
   "--max-old-space": "maxOldSpaceMb",
   "--ready-timeout": "readyTimeoutSeconds",
   "--keep-runs": "keepRuns",
+  "--edits": "edits",
 };
 
 function applyNumericFlag(flag: string, value: string, options: CliRunOptions): FlagOutcome {
@@ -519,6 +543,18 @@ function applyNumericFlag(flag: string, value: string, options: CliRunOptions): 
   return FLAG_OK;
 }
 
+function applyDevFlags(value: string, options: CliRunOptions): FlagOutcome {
+  const flags = value.split(",").map((flag) => flag.trim()).filter((flag) => flag !== "");
+  const invalid = flags.find((flag) => !/^[a-z][a-z0-9-]*$/.test(flag));
+  if (flags.length === 0 || invalid !== undefined) {
+    return flagError(
+      `option "--dev-flags" takes next dev flags without their dashes, comma-separated (e.g. webpack), got "${invalid ?? value}"`
+    );
+  }
+  options.devFlags = flags;
+  return FLAG_OK;
+}
+
 function applyFlag(spec: FlagSpec, value: string, options: CliRunOptions): FlagOutcome {
   switch (spec.flag) {
     case "--routes":
@@ -536,7 +572,10 @@ function applyFlag(spec: FlagSpec, value: string, options: CliRunOptions): FlagO
     case "--max-old-space":
     case "--ready-timeout":
     case "--keep-runs":
+    case "--edits":
       return applyNumericFlag(spec.flag, value, options);
+    case "--dev-flags":
+      return applyDevFlags(value, options);
     case "--quick":
       options.quick = true;
       return FLAG_OK;
@@ -662,20 +701,24 @@ const LOAD_ONLY_FLAGS: ReadonlyArray<[keyof CliRunOptions, string]> = [
 ];
 
 function compileModeConflict(options: CliRunOptions): string | null {
-  if (!options.compile) {
-    return null;
+  const mode = options.compile ? "--compile" : "--edits";
+  if (!options.compile && options.edits === null) {
+    return options.devFlags === null ? null : `option "--dev-flags" applies only with --compile or --edits`;
+  }
+  if (options.compile && options.edits !== null) {
+    return `options "--compile" and "--edits" are two measurements — run them one at a time`;
   }
   if (!options.dev) {
-    return `option "--compile" applies only to "next-leak dev": it measures what next dev holds per compiled route`;
+    return `option "${mode}" applies only to "next-leak dev": it measures one next dev that stays up`;
   }
   for (const [field, flag] of LOAD_ONLY_FLAGS) {
     const value = options[field];
     if (value !== null && value !== false) {
-      return `option "${flag}" shapes the per-route load, which "next-leak dev --compile" does not send`;
+      return `option "${flag}" shapes the per-route load, which "next-leak dev ${mode}" does not send`;
     }
   }
   if ((options.node?.length ?? 0) > 1) {
-    return `"next-leak dev --compile" takes one --node binary`;
+    return `"next-leak dev ${mode}" takes one --node binary`;
   }
   return null;
 }
@@ -714,12 +757,14 @@ function bisectRoute(options: CliRunOptions): { route: string } | { error: strin
     options.failOn !== null ||
     options.json ||
     options.compile ||
+    options.edits !== null ||
+    options.devFlags !== null ||
     options.server !== null
   ) {
     return {
       error:
         `"next-leak bisect" measures one route per version; ` +
-        `--attribute, --write-config, --self-check, --fail-on, --json, --compile and --server do not apply`,
+        `--attribute, --write-config, --self-check, --fail-on, --json, --compile, --edits and --server do not apply`,
     };
   }
   if ((options.repeat ?? 1) > 1) {
@@ -832,6 +877,8 @@ export function parseCliArgs(argv: string[]): ParsedCli {
     nodeRange: null,
     noGithub: false,
     compile: false,
+    edits: null,
+    devFlags: null,
     server: null,
     failOn: null,
     json: false,
