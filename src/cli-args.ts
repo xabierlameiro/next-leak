@@ -75,8 +75,16 @@ export type CliBisectOptions = CliRunOptions & {
   mode: "server" | "build" | "dev";
 };
 
+export type CliAnalyzeOptions = {
+  baseline: string;
+  after: string;
+  appDir: string | null;
+  json: boolean;
+};
+
 export type ParsedCli =
   | { kind: "run"; options: CliRunOptions }
+  | { kind: "analyze"; options: CliAnalyzeOptions }
   | { kind: "bisect"; options: CliBisectOptions }
   | { kind: "build"; options: CliBuildOptions }
   | { kind: "help" }
@@ -88,6 +96,48 @@ const BUILD_COMMAND = "build";
 
 /** The command name that searches Next.js versions for the first that leaks. */
 const BISECT_COMMAND = "bisect";
+
+/** The command name that diffs two snapshots someone already took. */
+const ANALYZE_COMMAND = "analyze";
+
+/**
+ * `next-leak analyze <baseline> <after> [--app <dir>] [--json]`. Parsed on its
+ * own: it takes two files, not an app directory, and none of the load flags.
+ */
+function parseAnalyze(argv: string[]): ParsedCli {
+  const files: string[] = [];
+  let appDir: string | null = null;
+  let json = false;
+  for (let index = 0; index < argv.length; index += 1) {
+    const argument = argv[index] ?? "";
+    if (argument === "--help" || argument === "-h") return { kind: "help" };
+    if (argument === "--json") {
+      json = true;
+    } else if (argument === "--app") {
+      const value = argv[index + 1] ?? "";
+      if (value === "" || value.startsWith("-")) {
+        return { kind: "error", message: `option "--app" needs a value <dir>` };
+      }
+      appDir = path.resolve(value);
+      index += 1;
+    } else if (argument.startsWith("-")) {
+      return {
+        kind: "error",
+        message: `option "${argument}" does not apply to "next-leak analyze", which takes --app and --json`,
+      };
+    } else {
+      files.push(argument);
+    }
+  }
+  const [baseline, after, ...extra] = files;
+  if (baseline === undefined || after === undefined || extra.length > 0) {
+    return {
+      kind: "error",
+      message: `"next-leak analyze" takes two snapshots: next-leak analyze <baseline.heapsnapshot> <after.heapsnapshot> [--app <dir>]`,
+    };
+  }
+  return { kind: "analyze", options: { baseline, after, appDir, json } };
+}
 
 /** The command name that switches from a standalone server to `next dev`. */
 const DEV_COMMAND = "dev";
@@ -302,6 +352,9 @@ Usage:
                                        find the first version whose next build peaks at twice the good end
   next-leak bisect <app-dir> --node-range <good>..<bad> --routes <route> [options]
                                        find the first Node.js release where the route leaks
+  next-leak analyze <baseline.heapsnapshot> <after.heapsnapshot> [--app <dir>] [--json]
+                                       diff two snapshots taken elsewhere (production, a container);
+                                       --app names owners and known causes from that build
 
 The app must be built with output: "standalone" (next build). For each
 discovered route, next-leak boots a fresh instrumented process and runs:
@@ -662,6 +715,9 @@ export function parseCliArgs(argv: string[]): ParsedCli {
   // `next-leak build <dir>` measures a build; anything else keeps the original
   // meaning. Only an exact first token counts, so a directory named "build" is
   // still reachable as `next-leak ./build`.
+  if (argv[0] === ANALYZE_COMMAND) {
+    return parseAnalyze(argv.slice(1));
+  }
   const isBuild = argv[0] === BUILD_COMMAND;
   const isDev = argv[0] === DEV_COMMAND;
   const isBisect = argv[0] === BISECT_COMMAND;

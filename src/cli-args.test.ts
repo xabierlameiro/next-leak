@@ -660,3 +660,24 @@ describe("--fail-on and --json", () => {
     });
   });
 });
+
+describe("analyze", () => {
+  it("takes two snapshots, --app and --json", () => {
+    const parsed = parseCliArgs(["analyze", "a.heapsnapshot", "b.heapsnapshot", "--app", "app", "--json"]);
+    expect(parsed).toEqual({
+      kind: "analyze",
+      options: { baseline: "a.heapsnapshot", after: "b.heapsnapshot", appDir: path.resolve("app"), json: true },
+    });
+    expect(parseCliArgs(["analyze", "a", "b"])).toMatchObject({ kind: "analyze", options: { appDir: null, json: false } });
+  });
+
+  it("refuses one file, three files, load flags and an empty --app", () => {
+    expect(parseCliArgs(["analyze", "a"]).kind).toBe("error");
+    expect(parseCliArgs(["analyze", "a", "b", "c"]).kind).toBe("error");
+    expect(parseCliArgs(["analyze", "a", "b", "--cycles", "4"])).toMatchObject({
+      kind: "error",
+      message: expect.stringContaining('"--cycles" does not apply to "next-leak analyze"'),
+    });
+    expect(parseCliArgs(["analyze", "a", "b", "--app"]).kind).toBe("error");
+  });
+});

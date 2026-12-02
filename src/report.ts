@@ -310,7 +310,10 @@ function memorySourceLines(route: MeasuredRouteView, verdict: string): string[] 
   return lines;
 }
 
-function diffFindingLines(route: MeasuredRouteView): string[] {
+/** What a finding block reads: a measured route, or a pair given to `analyze`. */
+export type FindingView = Pick<MeasuredRouteView, "diff" | "attribution" | "signatures">;
+
+function diffFindingLines(route: FindingView): string[] {
   if (route.diff === null) {
     return [];
   }
@@ -325,7 +328,7 @@ function diffFindingLines(route: MeasuredRouteView): string[] {
   });
 }
 
-function findingLines(route: MeasuredRouteView): string[] {
+export function findingLines(route: FindingView): string[] {
   const lines: string[] = [];
   const culprit = route.attribution === null ? null : ownerLabel(route.attribution.route);
   if (culprit !== null) {
