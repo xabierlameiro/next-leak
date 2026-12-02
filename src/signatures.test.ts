@@ -207,13 +207,46 @@ describe("readNextVersion fallbacks", () => {
 describe("shipped catalog contents", () => {
   it("marks each seeded signature with its real historical status", () => {
     const byId = new Map(loadSignatures().map((signature) => [signature.id, signature]));
-    // #90433 was fixed upstream; #94919 was still open when seeded.
+    // #90433 was fixed upstream; #94919 in 16.3.0; #100492 is open.
     expect(byId.get("standalone-fetch-undici-retention")?.historical).toBe(true);
-    expect(byId.get("rsc-render-tree-per-request")?.historical).toBe(false);
+    expect(byId.get("rsc-render-tree-per-request")?.historical).toBe(true);
+    expect(byId.get("rsc-render-tree-per-request")?.nextRange).toBe(">=15.0.0 <16.3.0");
+    expect(byId.get("use-cache-default-handler-slab")?.historical).toBe(false);
   });
 
   it("keeps the ArrayBuffer threshold that avoids the false positive we measured", () => {
     const signature = loadSignatures().find((entry) => entry.id === "standalone-fetch-undici-retention");
     expect(signature?.match.typeDeltaAbove).toEqual({ type: "ArrayBuffer", bytes: 2 * 1024 * 1024 });
+  });
+});
+
+// The top findings and type deltas of a run on the vercel/next.js#100492
+// reproduction (16.4.6, 8,000 distinct URLs).
+describe("use cache slab signature", () => {
+  const MB = 1024 * 1024;
+  const slabDiff = (nativeBytes: number, chain = "system / Context#object[.memoryCache] <- #closure[.context]"): HeapDiff => ({
+    typeDeltas: [
+      { type: "native", deltaBytes: nativeBytes },
+      { type: "object", deltaBytes: 3.5 * MB },
+    ],
+    grownNodes: [
+      { kind: "grown", nodeType: "object", name: "LRUCache", retainedBytes: 67.9 * MB, retainerChain: chain, moduleIds: [] },
+    ],
+    newNodes: [],
+  });
+  const ids = (diff: HeapDiff, version: string) => matchSignatures(diff, version).map((signature) => signature.id);
+
+  it("matches the measured diff on the measured versions", () => {
+    expect(ids(slabDiff(62.5 * MB), "16.4.6")).toContain("use-cache-default-handler-slab");
+    expect(ids(slabDiff(62.5 * MB), "16.5.0-canary.61")).toContain("use-cache-default-handler-slab");
+  });
+
+  it("needs both the handler in the chain and the native growth", () => {
+    expect(ids(slabDiff(1 * MB), "16.4.6")).not.toContain("use-cache-default-handler-slab");
+    expect(ids(slabDiff(62.5 * MB, "Server#object[._events]"), "16.4.6")).not.toContain("use-cache-default-handler-slab");
+  });
+
+  it("stays out of versions nobody measured", () => {
+    expect(ids(slabDiff(62.5 * MB), "16.3.6")).toEqual([]);
   });
 });
