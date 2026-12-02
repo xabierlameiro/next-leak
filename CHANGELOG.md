@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.0](https://github.com/xabierlameiro/next-leak/compare/v0.21.0...v0.22.0) (2026-12-02)
+
+
+### Features
+
+* **action:** compare against the base branch and brand the comment ([#155](https://github.com/xabierlameiro/next-leak/issues/155)) ([6abf26f](https://github.com/xabierlameiro/next-leak/commit/6abf26f0be75648452a91fe8ccd3915fa3e2abee))
+
 ## [0.21.0](https://github.com/xabierlameiro/next-leak/compare/v0.20.0...v0.21.0) (2026-12-02)
 
 
