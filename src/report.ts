@@ -26,14 +26,14 @@ type MeasuredRouteView = Extract<RouteReport, { status: "measured" }>;
 
 const MB = 1024 * 1024;
 
-const formatMb = (bytes: number): string => `${(bytes / MB).toFixed(1)} MB`;
+export const formatMb = (bytes: number): string => `${(bytes / MB).toFixed(1)} MB`;
 
-const formatGrowth = (bytes: number): string => {
+export const formatGrowth = (bytes: number): string => {
   const sign = bytes >= 0 ? "+" : "";
   return `${sign}${(bytes / MB).toFixed(2)} MB/1000 req`;
 };
 
-const VERDICT_ICON = {
+export const VERDICT_ICON = {
   leak: "✖",
   stable: "✔",
   inconclusive: "?",
@@ -67,7 +67,7 @@ function hasSustainedRssGrowth(memorySamples: readonly HeapSample[]): boolean {
   );
 }
 
-function ownerLabel(attribution: FindingAttribution): string | null {
+export function ownerLabel(attribution: FindingAttribution): string | null {
   switch (attribution.owner) {
     case "app":
       return `${attribution.source ?? "your code"} (your code)`;
@@ -490,7 +490,7 @@ function skippedGuidanceLines(report: RunReport): string[] {
  * app that was measured. It was not, and the difference between "your app is
  * fine" and "we looked at a third of it" is the whole value of the number.
  */
-function coverageLine(report: RunReport): string {
+export function coverageLine(report: RunReport): string {
   const total = report.routes.length;
   // A route that died of heap was measured: it produced a verdict, and the
   // summary must not tell the reader nothing was measured on the same screen

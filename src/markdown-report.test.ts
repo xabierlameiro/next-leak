@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import { formatMarkdown } from "./markdown-report.js";
+import { makeRunReport } from "./run-report.fixture.js";
+import type { RouteReport, RunReport } from "./run-types.js";
+
+const leaky = (report: RunReport): Extract<RouteReport, { status: "measured" }> => {
+  const route = report.routes.find((entry) => entry.route === "/leaky");
+  if (route?.status !== "measured") throw new Error("fixture should measure /leaky");
+  return route;
+};
+
+describe("formatMarkdown", () => {
+  const base = makeRunReport();
+  const output = formatMarkdown(base);
+
+  it("gives one row per route with a verdict", () => {
+    expect(output).toContain("### next-leak");
+    expect(output).toContain("| Route | Verdict | Growth | Heap after the last cycle | Culprit |");
+    expect(output).toContain("| `/` | ✔ stable | +0.06 MB/1000 req | 32.1 MB |  |");
+    expect(output).toMatch(/\| `\/leaky` \| ✖ leak \| \+0\.54 MB\/1000 req \| [\d.]+ MB \| src\/app\/leaky\/page\.tsx \(your code\) \|/);
+  });
+
+  it("lists known causes once, linked to their issue", () => {
+    const line = "- Known cause (fixed upstream): [fetch retention](https://github.com/vercel/next.js/issues/90433)";
+    const twice = formatMarkdown({ ...base, routes: [...base.routes, { ...leaky(base), route: "/other" }] });
+    expect(output).toContain(line);
+    expect(twice.split(line)).toHaveLength(2);
+  });
+
+  it("says when routes share a culprit", () => {
+    const shared = formatMarkdown({ ...base, routes: [...base.routes, { ...leaky(base), route: "/other" }] });
+    expect(shared).toContain("- src/app/leaky/page.tsx (your code) is the culprit on 2 routes (/leaky, /other)");
+  });
+
+  it("folds the routes without a verdict and closes with the regime", () => {
+    expect(output).toContain("<details><summary>Routes without a verdict</summary>");
+    expect(output).toMatch(/- `[^`]+` skipped: /);
+    expect(output).toContain("4 cycles × 5000 requests · next 16.0.1 · node v24.15.0 · next-leak 0.0.0</sub>");
+    expect(formatMarkdown({ ...base, server: "dev" })).toContain("next 16.0.1 (next dev)");
+  });
+
+  it("reports a route that died as a leak", () => {
+    const died = {
+      route: "/big|route",
+      status: "died-of-heap",
+      reason: "out of heap",
+      cyclesCompleted: 2,
+      cyclesRequested: 4,
+      requestsPerCycle: 5000,
+      memorySamples: [{ gcExposed: true, heapUsed: 400 * 1024 * 1024, rss: 1, external: 1, arrayBuffers: 1 }],
+    } as unknown as RouteReport;
+    const text = formatMarkdown({ ...base, routes: [died] });
+    expect(text).toContain("| `/big\\|route` | ✖ leak | ran out of heap after 2 of 4 cycles | 400.0 MB |  |");
+    expect(text).not.toContain("<details>");
+    const noSample = formatMarkdown({ ...base, routes: [{ ...died, status: "died-of-memory", memorySamples: [] } as RouteReport] });
+    expect(noSample).toContain("| killed for memory after 2 of 4 cycles |  |  |");
+  });
+
+  it("says so when nothing produced a verdict", () => {
+    const none = formatMarkdown({
+      ...base,
+      environment: { ...base.environment, nextVersion: null },
+      routes: [{ route: "/x", status: "failed", reason: "500s\nunder load" }],
+    });
+    expect(none).toContain("No route produced a verdict.");
+    expect(none).toContain("- `/x` failed: 500s under load");
+    expect(none).toContain("next unknown");
+  });
+
+  it("leaves the culprit empty when the owner is not known", () => {
+    const route = leaky(base);
+    const unattributed = formatMarkdown({ ...base, routes: [{ ...route, attribution: null, signatures: [] }] });
+    expect(unattributed).toMatch(/\| `\/leaky` \| ✖ leak \| [^|]+ \| [^|]+ \|  \|/);
+    expect(unattributed).not.toContain("Known cause");
+  });
+});

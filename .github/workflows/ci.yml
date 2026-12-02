@@ -42,6 +42,19 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Action — measure the fixture app with this checkout's action
+        id: action
+        uses: ./
+        with:
+          app-dir: src/__fixtures__/e2e-app
+          command: node dist/cli.js
+          args: --requests 300 --connections 10 --idle 3 --output ${{ runner.temp }}/next-leak-action
+          fail-on: ""
+          comment: "false"
+
+      - name: Action — the summary names the leaky route
+        run: grep -F '| `/leaky` | ✖ leak' "${{ steps.action.outputs.summary }}"
+
       - name: Audit production dependencies
         run: pnpm audit --prod
 

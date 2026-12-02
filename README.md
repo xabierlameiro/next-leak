@@ -169,6 +169,7 @@ Every report prints the gate it used.
 | `--edits <n>` | off | **`dev` only.** Measure what source edits leave behind: one `next dev`, a comment appended to a route's file n times, every route requested after each. See [below](#what-each-edit-leaves-behind-next-leak-dev---edits) |
 | `--dev-flags <flags>` | none | **`dev` only.** Flags passed to `next dev`, without their dashes (`webpack,no-server-fast-refresh`) |
 | `--fail-on <verdicts>` | off | Exit **2** when any route's verdict is one of `leak`, `saturating`, `pressure`, `inconclusive` (comma-separated). The verdict read is the reported one, after confirmations; a route that died of heap or memory counts as `leak`, and with several `--node` binaries any of them can match. Exit 1 stays for errors |
+| `--markdown <file>` | off | Also write the run as a Markdown table (route, verdict, growth, heap, culprit, known causes) to this file: what the [GitHub Action](#in-ci-the-github-action) puts in the job summary and the pull request comment |
 | `--json` | off | Print `run.json` to stdout instead of the text report. Progress and notices stay on stderr, so `next-leak app --json > run.json` holds only JSON |
 | `--write-config` | off | Write `next-leak.config.json` for the routes that need sample params, then exit. Never overwrites an existing file |
 
@@ -632,6 +633,42 @@ Ctrl-C or when the server dies. A `kill -9` of next-leak itself leaves one
 `page` and `route` files in `.js`, `.jsx`, `.ts` or `.tsx` are edited. Like
 `--compile` it reports numbers and a shape, takes `--routes`, `--node`,
 `--max-old-space` and `--output`, and writes `edits-<timestamp>/edits.json`.
+
+## In CI: the GitHub Action
+
+The repository is also an action. It runs next-leak on the app the job has
+built, writes the result to the job summary, keeps one comment on the pull
+request up to date, and fails the job when a route's verdict is in `fail-on`.
+
+```yaml
+permissions:
+  contents: read
+  pull-requests: write # only for the comment
+
+steps:
+  - uses: actions/checkout@v7
+  - uses: actions/setup-node@v7
+    with:
+      node-version: 24
+  - run: npm ci && npm run build # next.config: output: "standalone"
+  - uses: xabierlameiro/next-leak@v0.20.0 # x-release-please-version
+    with:
+      args: --routes /api,/blog --quick
+```
+
+| Input | Default | What it does |
+| --- | --- | --- |
+| `app-dir` | `.` | Directory of the built app |
+| `args` | none | Any other next-leak option, as on the command line |
+| `fail-on` | `leak` | Verdicts that fail the job. Empty reports without failing |
+| `comment` | `true` | Post the summary on the pull request and rewrite it on later runs. Without `pull-requests: write` (a pull request from a fork) it warns and goes on |
+| `version` | the action's | next-leak version run from npm |
+| `command` | `npx next-leak@<version>` | How to run it, e.g. `pnpm exec next-leak` when it is a devDependency |
+
+Outputs: `exit-code` (next-leak's own: 2 when `fail-on` matched) and `summary`
+(the Markdown file). A full run takes minutes per route, so name the routes
+that matter with `--routes` and start from `--quick`; `--confirm-budget` caps
+what second passes may add.
 
 ## Snapshots you already have: `next-leak analyze`
 
