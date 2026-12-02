@@ -99,13 +99,25 @@ const defaultDeps: DevCompileDeps = {
 };
 
 /**
- * Pages before route handlers, each group by path: the order someone working
- * on an app meets them in, and the one #98707 is about. Requesting the
- * handlers first measured 1,461 MB against 1,704 MB on the same app.
+ * Pages and route handlers in turn, each group by path. Taking all the pages
+ * first hides the thing to find: on vercel/next.js#98707 a handler costs about
+ * 16 MB for every page compiled before it, so after ten pages every handler
+ * costs the same 160 MB and the run looks proportional. In turn, the k-th
+ * handler has k pages before it and the cost climbs where it can be seen.
  */
 export function compileOrder(routes: readonly DiscoveredRoute[]): DiscoveredRoute[] {
-  const rank = (route: DiscoveredRoute): number => (route.kind === "page" ? 0 : 1);
-  return [...routes].sort((a, b) => rank(a) - rank(b) || a.path.localeCompare(b.path));
+  const byPath = (kind: RouteKind): DiscoveredRoute[] =>
+    routes.filter((route) => route.kind === kind).sort((a, b) => a.path.localeCompare(b.path));
+  const pages = byPath("page");
+  const handlers = byPath("route-handler");
+  const ordered: DiscoveredRoute[] = [];
+  for (let index = 0; index < Math.max(pages.length, handlers.length); index += 1) {
+    const page = pages[index];
+    const handler = handlers[index];
+    if (page !== undefined) ordered.push(page);
+    if (handler !== undefined) ordered.push(handler);
+  }
+  return ordered;
 }
 
 type Plan = {
@@ -216,15 +228,34 @@ const signed = (bytes: number): string => `${bytes >= 0 ? "+" : "−"}${mb(Math.
 const mean = (values: readonly number[]): number =>
   values.length === 0 ? 0 : values.reduce((total, value) => total + value, 0) / values.length;
 
-/** Routes needed before the two halves of a run can be compared. */
-export const MIN_ROUTES_FOR_SHAPE = 8;
+/**
+ * Routes of one kind needed to compare its early ones with its late ones: the
+ * first is left out (it pays for that kind's runtime: 24.8 MB against 4–7 MB
+ * for the handlers after it on 16.3.0-canary.100), and each end needs two.
+ */
+export const MIN_ROUTES_FOR_SHAPE = 9;
 
-/** A later route must cost this many times an earlier one, and at least… */
-const ACCELERATING_RATIO = 2;
-/** …this much more, so two near-zero averages do not make a ratio. */
+/**
+ * Late routes of a kind must cost this many times the early ones, and at
+ * least this much more. Calibrated on #98707: the handlers of canary.100 go
+ * from 4.7 to 6.5 MB (1.4×, +1.8 MB: proportional), those of canary.101 from
+ * tens of MB to 160.
+ */
+const ACCELERATING_RATIO = 1.5;
 const ACCELERATING_FLOOR_BYTES = 4 * MB;
 
 export type CompileShape = "accelerating" | "proportional" | "too-few-routes";
+
+export type KindSummary = {
+  kind: RouteKind;
+  routes: number;
+  /** Mean RSS added per route of this kind, the first one left out. */
+  meanRss: number;
+  /** Mean of the first and of the last quarter of them, in compile order. */
+  earlyRss: number;
+  lateRss: number;
+  shape: CompileShape;
+};
 
 export type CompileSummary = {
   /** RSS each route added over the one before it. */
@@ -233,18 +264,39 @@ export type CompileSummary = {
   totalRss: number;
   totalHeap: number;
   meanRssPerRoute: number;
-  /** Mean RSS added per route in the first and second half of the order. */
-  firstHalfRss: number;
-  secondHalfRss: number;
+  kinds: KindSummary[];
   /**
-   * `accelerating`: later routes cost at least twice the earlier ones — memory
-   * grows faster than the number of routes. `proportional`: each route costs
-   * about the same, which is what compiling more code looks like.
+   * `accelerating`: within a kind, routes compiled late cost clearly more than
+   * routes compiled early — memory grows faster than the number of routes.
+   * `proportional`: each costs about the same, which is what compiling more
+   * code looks like.
    */
   shape: CompileShape;
   /** RSS added by requesting everything again with nothing left to compile. */
   rerequestRss: number | null;
 };
+
+function summarizeKind(kind: RouteKind, deltas: readonly number[]): KindSummary {
+  const rest = deltas.slice(1);
+  const quarter = Math.max(2, Math.floor(rest.length / 4));
+  const earlyRss = mean(rest.slice(0, quarter));
+  const lateRss = mean(rest.slice(-quarter));
+  let shape: CompileShape = "proportional";
+  if (deltas.length < MIN_ROUTES_FOR_SHAPE) {
+    shape = "too-few-routes";
+  } else if (
+    lateRss - earlyRss >= ACCELERATING_FLOOR_BYTES &&
+    lateRss >= ACCELERATING_RATIO * Math.max(earlyRss, 0)
+  ) {
+    shape = "accelerating";
+  }
+  return { kind, routes: deltas.length, meanRss: mean(rest.length === 0 ? deltas : rest), earlyRss, lateRss, shape };
+}
+
+function overallShape(kinds: readonly KindSummary[]): CompileShape {
+  if (kinds.some((kind) => kind.shape === "accelerating")) return "accelerating";
+  return kinds.some((kind) => kind.shape === "proportional") ? "proportional" : "too-few-routes";
+}
 
 export function summarizeCompile(result: Pick<DevCompileResult, "baseline" | "steps" | "rerequest">): CompileSummary {
   const samples = [result.baseline, ...result.steps.map((step) => step.sample)];
@@ -252,49 +304,42 @@ export function summarizeCompile(result: Pick<DevCompileResult, "baseline" | "st
     samples.slice(1).map((sample, index) => read(sample) - read(samples[index] ?? sample));
   const rssDeltas = deltasOf((sample) => sample.rss);
   const heapDeltas = deltasOf((sample) => sample.heapUsed);
-  const half = Math.floor(rssDeltas.length / 2);
-  const firstHalfRss = mean(rssDeltas.slice(0, half));
-  const secondHalfRss = mean(rssDeltas.slice(rssDeltas.length - half));
   const last = samples.at(-1) ?? result.baseline;
-  let shape: CompileShape = "proportional";
-  if (rssDeltas.length < MIN_ROUTES_FOR_SHAPE) {
-    shape = "too-few-routes";
-  } else if (
-    secondHalfRss - firstHalfRss >= ACCELERATING_FLOOR_BYTES &&
-    secondHalfRss >= ACCELERATING_RATIO * Math.max(firstHalfRss, 0)
-  ) {
-    shape = "accelerating";
-  }
+  const kinds = (["page", "route-handler"] as const)
+    .map((kind) => summarizeKind(kind, rssDeltas.filter((_, index) => result.steps[index]?.kind === kind)))
+    .filter((kind) => kind.routes > 0);
   return {
     rssDeltas,
     heapDeltas,
     totalRss: last.rss - result.baseline.rss,
     totalHeap: last.heapUsed - result.baseline.heapUsed,
     meanRssPerRoute: mean(rssDeltas),
-    firstHalfRss,
-    secondHalfRss,
-    shape,
+    kinds,
+    shape: overallShape(kinds),
     rerequestRss: result.rerequest === null ? null : result.rerequest.rss - last.rss,
   };
 }
 
-function shapeLines(summary: CompileSummary, routes: number): string[] {
-  const half = Math.floor(routes / 2);
-  const halves =
-    `first ${half} routes ${signed(summary.firstHalfRss)} each, last ${half} ${signed(summary.secondHalfRss)} each`;
-  switch (summary.shape) {
-    case "accelerating":
-      return [
-        `  ✖ accelerating: ${halves}`,
-        `      a route costs more the more routes were compiled before it — memory grows faster than the app`,
-      ];
-    case "proportional":
-      return [`  ✔ proportional: ${halves}`, `      each route costs about the same, whatever was compiled before it`];
-    case "too-few-routes":
-      return [
-        `  ? ${routes} routes compiled: fewer than the ${MIN_ROUTES_FOR_SHAPE} needed to compare early routes with late ones`,
-      ];
+const KIND_LABEL: Record<RouteKind, string> = { page: "pages", "route-handler": "route handlers" };
+
+function kindLine(kind: KindSummary): string {
+  const label = `${kind.routes} ${KIND_LABEL[kind.kind]}`;
+  if (kind.shape === "too-few-routes") {
+    return `  ? ${label}: ${signed(kind.meanRss)} each — fewer than the ${MIN_ROUTES_FOR_SHAPE} needed to compare early with late`;
   }
+  const mark = kind.shape === "accelerating" ? "✖" : "✔";
+  return (
+    `  ${mark} ${label}: ${kind.shape} — the early ones ${signed(kind.earlyRss)} each, ` +
+    `the late ones ${signed(kind.lateRss)} each`
+  );
+}
+
+function shapeLines(summary: CompileSummary): string[] {
+  const lines = summary.kinds.map(kindLine);
+  if (summary.shape === "accelerating") {
+    lines.push(`      a route costs more the more routes were compiled before it — memory grows faster than the app`);
+  }
+  return lines;
 }
 
 export function formatDevCompile(result: DevCompileResult): string {
@@ -317,7 +362,7 @@ export function formatDevCompile(result: DevCompileResult): string {
       "",
       `  ${result.steps.length} routes compiled: rss ${signed(summary.totalRss)} (${signed(summary.meanRssPerRoute)} per route), ` +
         `heap ${signed(summary.totalHeap)}`,
-      ...shapeLines(summary, result.steps.length)
+      ...shapeLines(summary)
     );
   }
   if (summary.rerequestRss !== null) {
@@ -334,7 +379,7 @@ export function formatDevCompile(result: DevCompileResult): string {
   lines.push(
     "",
     "  Readings are resident memory of the process that compiles and renders, after a forced",
-    "  collection. Pages are compiled before route handlers, each group in path order.",
+    "  collection. Pages and route handlers are compiled in turn, each group in path order.",
     `  record: ${path.join(result.workDir, "compile.json")}`
   );
   return terminalSafe(lines.join("\n"));

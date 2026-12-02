@@ -67,14 +67,15 @@ async function fake(
 }
 
 describe("compileOrder", () => {
-  it("puts pages before route handlers, each by path", () => {
+  it("takes pages and route handlers in turn, each by path", () => {
     const routes = [
       { path: "/api/b", kind: "route-handler" as const, dynamic: false },
       { path: "/z", kind: "page" as const, dynamic: false },
       { path: "/api/a", kind: "route-handler" as const, dynamic: false },
       { path: "/a", kind: "page" as const, dynamic: false },
+      { path: "/api/c", kind: "route-handler" as const, dynamic: false },
     ];
-    expect(compileOrder(routes).map((route) => route.path)).toEqual(["/a", "/z", "/api/a", "/api/b"]);
+    expect(compileOrder(routes).map((route) => route.path)).toEqual(["/a", "/api/a", "/z", "/api/b", "/api/c"]);
   });
 });
 
@@ -205,5 +206,62 @@ describe("summarizeCompile and formatDevCompile", () => {
     expect(text).toContain("nothing left to compile: rss −2.0 MB");
     expect(text).toContain("skipped /blog/[slug]: needs sample params");
     expect(text).toContain("/app/.next-leak/compile-x/compile.json");
+  });
+});
+
+// RSS each route added on the vercel/next.js#98707 reproduction (10 pages, 34
+// route handlers, Node 22.23), in the order this mode compiles them.
+describe("shape, on the #98707 reproduction", () => {
+  const HANDLERS_16_3_5 = [
+    27.8, 31.4, 45.4, 63.4, 77.3, 93.2, 109.9, 127.8, 142.1, 156.6, 161.4, 162.2, 162.3, 161.9, 161.6, 162.2, 162.1,
+    162.1, 162.7, 162.9, 153.0, 171.0, 163.0, 158.3, 155.1, 175.7, 163.2, 163.3, 163.4, 162.9, 163.4, 163.9, 167.2, 166.2,
+  ];
+  const HANDLERS_CANARY_100 = [
+    24.8, 4.4, 4.3, 5.3, 5.3, 4.6, 4.7, 5.2, 4.6, 4.8, 5.6, 4.4, 5.9, 4.6, 7.2, 4.4, 7.1, 6.5, 4.6, 7.1, 6.0, 6.4, 7.3,
+    5.1, 6.9, 6.1, 6.7, 6.4, 6.1, 6.2, 5.8, 6.8, 7.3, 5.8,
+  ];
+  const PAGES = [14.2, 9.6, 12.0, 12.0, 13.9, 9.9, 11.0, 12.3, 9.6, 10.5];
+
+  function run(handlers: number[]) {
+    let rss = 400;
+    const steps = [];
+    for (let index = 0; index < handlers.length; index += 1) {
+      for (const [kind, delta] of [["page", PAGES[index]], ["route-handler", handlers[index]]] as const) {
+        if (delta === undefined) continue;
+        rss += delta;
+        steps.push({ route: `/${kind}${index}`, kind, requestPath: "/x", status: 200, compileMs: 100, sample: sample(rss) });
+      }
+    }
+    return { baseline: sample(400), steps, rerequest: null };
+  }
+
+  it("calls 16.3.5 accelerating: a handler costs more for every page before it", () => {
+    const summary = summarizeCompile(run(HANDLERS_16_3_5));
+    const handlers = summary.kinds.find((kind) => kind.kind === "route-handler");
+    expect(handlers?.shape).toBe("accelerating");
+    expect(Math.round((handlers?.earlyRss ?? 0) / MB)).toBe(86);
+    expect(Math.round((handlers?.lateRss ?? 0) / MB)).toBe(164);
+    expect(summary.kinds.find((kind) => kind.kind === "page")?.shape).toBe("proportional");
+    expect(summary.shape).toBe("accelerating");
+  });
+
+  it("calls canary.100 proportional, its first handler and its drift included", () => {
+    const summary = summarizeCompile(run(HANDLERS_CANARY_100));
+    expect(summary.kinds.map((kind) => kind.shape)).toEqual(["proportional", "proportional"]);
+    expect(summary.shape).toBe("proportional");
+  });
+
+  it("prints one line per kind and what accelerating means", () => {
+    const text = formatDevCompile({
+      appDir: "/app",
+      nextVersion: "16.3.5",
+      workDir: "/w",
+      skipped: [],
+      stopped: null,
+      ...run(HANDLERS_16_3_5),
+    });
+    expect(text).toContain("✔ 10 pages: proportional");
+    expect(text).toContain("✖ 34 route handlers: accelerating — the early ones +86.3 MB each, the late ones +164.2 MB each");
+    expect(text).toContain("a route costs more the more routes were compiled before it");
   });
 });
