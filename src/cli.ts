@@ -367,6 +367,7 @@ async function main(): Promise<void> {
     ...(options.repeat !== null && { repeat: options.repeat }),
     ...(nodeBinaries !== undefined && { nodeBinaries }),
     ...(options.dev && { dev: true }),
+    ...(options.devFlags !== null && { devArgs: options.devFlags.map((flag) => `--${flag}`) }),
     ...(options.server !== null && { server: options.server }),
     ...(options.output !== null && { outputDir: options.output }),
     onProgress: (message) => console.error(`· ${terminalSafe(message)}`),

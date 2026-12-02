@@ -68,8 +68,38 @@ describe("runAnalyze", () => {
       deps({ registry: async () => new Map(), nextVersion: async () => null })
     );
     const text = formatAnalyze(result);
-    expect(text).toContain("no module registry");
+    expect(text).toContain("no sourcemaps this can read in .next/server");
+    expect(text).toContain("experimental.serverSourceMaps");
     expect(text).toContain("next's package.json not found");
+  });
+
+  it("names owners from sourcemaps when the build has no module registry", async () => {
+    const located: HeapDiff = {
+      ...DIFF,
+      grownNodes: DIFF.grownNodes.map((finding) => ({
+        ...finding,
+        moduleIds: [],
+        codeLocations: [{ script: "/srv/app/.next/server/app/api/leak/route.js", line: 0, column: 346 }],
+      })),
+    };
+    const asked: Array<string | null> = [];
+    const result = await runAnalyze(
+      { baseline: "a", after: "b", appDir: "/srv/app" },
+      deps({
+        diff: async () => located,
+        registry: async () => new Map(),
+        locations: async (_diff, appDir) => {
+          asked.push(appDir);
+          return new Map([["/srv/app/.next/server/app/api/leak/route.js:0:346", "webpack://app/./lib/store.ts"]]);
+        },
+      })
+    );
+    expect(asked).toEqual(["/srv/app"]);
+    expect(result.locatedSources).toBe(1);
+    expect(result.attribution?.route).toMatchObject({ owner: "app", source: "lib/store.ts" });
+    const text = formatAnalyze(result);
+    expect(text).toContain("owners from sourcemaps: 1 of the functions in retainer chains resolved");
+    expect(text).toContain("culprit: lib/store.ts (your code)");
   });
 
   it("says when nothing grew", async () => {

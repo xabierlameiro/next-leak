@@ -3,6 +3,7 @@ import type { AttributedDiff } from "./attribution.js";
 import type { ConfidenceReport } from "./confidence.js";
 import type { HeapSample } from "./control-server.js";
 import type { MeasurementEnvironment } from "./environment.js";
+import type { resolveCodeLocations } from "./code-locations.js";
 import type { extractModuleRegistry } from "./module-registry.js";
 import type { PrerenderManifest } from "./manifests.js";
 import type { NodeBinary } from "./node-binaries.js";
@@ -199,7 +200,7 @@ export type RouteReport =
         reason: "snapshot-unreadable" | "snapshot-unavailable" | "interrupted";
         detail: string;
       };
-      /** Null when there is no diff or no module registry. */
+      /** Null when there is no diff, or neither module ids nor sourcemaps to name owners with. */
       attribution: AttributedDiff | null;
       signatures: MatchedSignature[];
       /**
@@ -328,6 +329,8 @@ export type RunOptions = {
    * owners from.
    */
   dev?: boolean;
+  /** Extra arguments for `next dev`, e.g. `--webpack`. */
+  devArgs?: string[];
   /**
    * A custom server file to run instead of the standalone `server.js`, from
    * the app directory. It must listen on `PORT` and `HOSTNAME`.
@@ -351,6 +354,8 @@ export type RunnerDeps = {
   diff: typeof diffSnapshotFiles;
   freePort: () => Promise<number>;
   registry: typeof extractModuleRegistry;
+  /** Source files for the functions in retainer chains. Default: from sourcemaps. */
+  locations?: typeof resolveCodeLocations;
   nextVersion: typeof readNextVersion;
   /** Wall clock in ms, for the confirmation budget. Default `Date.now`. */
   now?: () => number;

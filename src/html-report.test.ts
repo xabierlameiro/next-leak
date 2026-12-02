@@ -410,7 +410,7 @@ describe("a run on next dev", () => {
     const html = renderHtmlReport({ ...makeRunReport(), server: "dev" });
 
     expect(html).toContain("<h1>next-leak report · next dev</h1>");
-    expect(html).toContain("a dev server has no production chunks");
+    expect(html).toContain("owners come from the sourcemaps of the dev server");
   });
 
   it("leaves a server run's title alone", () => {

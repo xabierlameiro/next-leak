@@ -1,7 +1,8 @@
 import { constants as bufferConstants } from "node:buffer";
 import { createHash } from "node:crypto";
 import path from "node:path";
-import { attributeDiff } from "./attribution.js";
+import { attributeDiff, type AttributedDiff } from "./attribution.js";
+import { resolveCodeLocations } from "./code-locations.js";
 import type { HeapSample } from "./control-server.js";
 import { SnapshotError, type HeapDiff } from "./heap-diff.js";
 import { cacheRoots, cacheRootsIn, listCache, removeNewEntries, type CacheListing } from "./isr-cleanup.js";
@@ -107,7 +108,9 @@ async function ritualOptionsFor(
   const cycles = pass?.cycles ?? options.cycles;
   return {
     serverPath: target.standaloneServer,
-    ...(options.dev === true && { dev: { appDir: target.appDir } }),
+    ...(options.dev === true && {
+      dev: { appDir: target.appDir, ...(options.devArgs !== undefined && { args: options.devArgs }) },
+    }),
     ...(target.serverCwd !== undefined && { serverCwd: target.serverCwd }),
     route: requestPath,
     workDir: path.join(
@@ -329,7 +332,7 @@ export async function measureRoute(
     ...measured,
     diff,
     ...(attributionGap !== undefined && { attributionGap }),
-    attribution: diff === null || registry.size === 0 ? null : attributeDiff(diff, registry),
+    attribution: diff === null ? null : await attribute(context, diff),
     signatures: diff === null ? [] : matchSignatures(diff, nextVersion),
   };
 }
@@ -360,4 +363,16 @@ function smallerRunAdvice(cause: unknown, requestsPerCycle: number): string {
   }
   const rounded = suggested >= 100 ? Math.floor(suggested / 100) * 100 : suggested;
   return `. Around --requests ${rounded} should keep it diffable`;
+}
+
+/**
+ * Owners for a diff: module ids against the build's registry, and the
+ * functions of each chain against the sourcemaps. Null when the app offers
+ * neither, so the report can say owners are unavailable rather than unknown.
+ */
+async function attribute(context: MeasurementContext, diff: HeapDiff): Promise<AttributedDiff | null> {
+  const sources = await (context.deps.locations ?? resolveCodeLocations)(diff, context.target.appDir);
+  return context.registry.size === 0 && sources.size === 0
+    ? null
+    : attributeDiff(diff, context.registry, sources);
 }

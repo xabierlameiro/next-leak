@@ -2,6 +2,7 @@ import { stat } from "node:fs/promises";
 import path from "node:path";
 import { attributeDiff, type AttributedDiff } from "./attribution.js";
 import { diffSnapshotFiles, SnapshotError, type HeapDiff } from "./heap-diff.js";
+import { resolveCodeLocations } from "./code-locations.js";
 import { extractModuleRegistry } from "./module-registry.js";
 import { findingLines } from "./report.js";
 import { matchSignatures, readNextVersion, type MatchedSignature } from "./signatures.js";
@@ -34,6 +35,8 @@ export type AnalyzeResult = {
   appDir: string | null;
   nextVersion: string | null;
   registrySize: number;
+  /** Functions in retainer chains that a sourcemap turned into a source file. */
+  locatedSources: number;
   diff: HeapDiff;
   attribution: AttributedDiff | null;
   signatures: MatchedSignature[];
@@ -42,6 +45,7 @@ export type AnalyzeResult = {
 export type AnalyzeDeps = {
   diff: typeof diffSnapshotFiles;
   registry: typeof extractModuleRegistry;
+  locations?: typeof resolveCodeLocations;
   nextVersion: typeof readNextVersion;
   size: (file: string) => Promise<number>;
 };
@@ -73,6 +77,7 @@ export async function runAnalyze(options: AnalyzeOptions, deps: AnalyzeDeps = de
   if (appDir !== null) {
     progress(`module registry: ${registry.size} modules · Next.js ${nextVersion ?? "version not found"}`);
   }
+  const sources = await (deps.locations ?? resolveCodeLocations)(diff, appDir);
   return {
     baseline,
     after,
@@ -81,8 +86,9 @@ export async function runAnalyze(options: AnalyzeOptions, deps: AnalyzeDeps = de
     appDir,
     nextVersion,
     registrySize: registry.size,
+    locatedSources: sources.size,
     diff,
-    attribution: registry.size === 0 ? null : attributeDiff(diff, registry),
+    attribution: registry.size === 0 && sources.size === 0 ? null : attributeDiff(diff, registry, sources),
     signatures: matchSignatures(diff, nextVersion),
   };
 }
@@ -98,11 +104,13 @@ function contextLines(result: AnalyzeResult): string[] {
     ];
   }
   const lines = [`  app: ${result.appDir} · Next.js ${result.nextVersion ?? "version not found"}`];
-  if (result.registrySize === 0) {
+  if (result.registrySize === 0 && result.locatedSources === 0) {
     lines.push(
-      "  no module registry: .next/server has no sourcemaps this can read (Turbopack builds only),",
-      "  so findings show where the bytes hang, not whose code holds them"
+      "  no sourcemaps this can read in .next/server, so findings show where the bytes hang, not",
+      "  whose code holds them (a webpack build writes them with experimental.serverSourceMaps)"
     );
+  } else if (result.registrySize === 0) {
+    lines.push(`  owners from sourcemaps: ${result.locatedSources} of the functions in retainer chains resolved`);
   } else {
     lines.push(`  module registry: ${result.registrySize} modules`);
   }

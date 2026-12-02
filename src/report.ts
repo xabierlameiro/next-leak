@@ -590,8 +590,7 @@ export function formatReport(report: RunReport): string {
     `next-leak — ${report.appDir}${report.server === "dev" ? " · next dev" : ""}`,
     ...(report.server === "dev"
       ? [
-          `  measured on next dev: findings name no owner, because a dev server has no`,
-          `  production chunks to read module ids from`,
+          `  measured on next dev: owners come from the sourcemaps of the dev server's chunks`,
         ]
       : []),
     "",

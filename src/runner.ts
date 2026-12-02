@@ -248,7 +248,8 @@ async function planRun(
     routes = filterRoutes(routes, options.routeFilter, progress);
   }
 
-  // A dev server has no production chunk set to read module ids from.
+  // A dev server has no production chunk set to read module ids from; its
+  // owners come from the functions in each chain and the dev sourcemaps.
   const registry: Awaited<ReturnType<typeof deps.registry>> =
     options.dev === true
       ? new Map()

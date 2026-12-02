@@ -306,7 +306,7 @@ const FLAGS: FlagSpec[] = [
     flag: "--dev-flags",
     value: "list",
     argName: "<flags>",
-    help: "With --compile or --edits: flags for next dev, without dashes (e.g. webpack,no-server-fast-refresh)",
+    help: "dev only: flags for next dev, without dashes (e.g. webpack,no-server-fast-refresh)",
   },
   {
     flag: "--server",
@@ -703,7 +703,9 @@ const LOAD_ONLY_FLAGS: ReadonlyArray<[keyof CliRunOptions, string]> = [
 function compileModeConflict(options: CliRunOptions): string | null {
   const mode = options.compile ? "--compile" : "--edits";
   if (!options.compile && options.edits === null) {
-    return options.devFlags === null ? null : `option "--dev-flags" applies only with --compile or --edits`;
+    return options.devFlags === null || options.dev
+      ? null
+      : `option "--dev-flags" applies only to "next-leak dev": the flags go to next dev`;
   }
   if (options.compile && options.edits !== null) {
     return `options "--compile" and "--edits" are two measurements — run them one at a time`;

@@ -8,6 +8,7 @@ import {
   SnapshotError,
   diffAgainstBaseline,
   diffSnapshotFiles,
+  locationReader,
   retainerChain,
   summarizeBaseline,
   type HeapLike,
@@ -898,4 +899,93 @@ describe("parsedSectionBytes on a snapshot larger than one chunk", () => {
       await rm(dir, { recursive: true, force: true });
     }
   }, 30_000);
+});
+
+describe("code locations", () => {
+  /** A finding retained through closures, nearest first, each defined in a script. */
+  function scenario(scripts: Array<{ name: string; sourceUrl?: string }>, located = true) {
+    const leaked = makeNode({ id: 100, name: "Array", retainedSize: 500 * KB });
+    const nodes: HeapNodeLike[] = [leaked];
+    let below = leaked;
+    for (const [index, script] of scripts.entries()) {
+      const scriptNode = makeNode({
+        id: 300 + index,
+        type: "code",
+        name: script.name,
+        references:
+          script.sourceUrl === undefined
+            ? []
+            : [
+                { name_or_index: 1, toNode: makeNode({ id: 500 + index, type: "code", name: "(rsc)/./lib/store.ts" }) },
+                { name_or_index: 4, toNode: makeNode({ id: 600 + index, type: "string", name: script.sourceUrl }) },
+              ],
+      });
+      const shared = makeNode({ id: 400 + index, type: "code", name: "fn", references: [{ name_or_index: "script", toNode: scriptNode }] });
+      const closure = makeNode({
+        id: 200 + index,
+        type: "closure",
+        name: `fn${index}`,
+        retainedSize: 600 * KB,
+        references: [{ name_or_index: "shared", toNode: shared }],
+      });
+      link(closure, below, "context", "internal");
+      nodes.push(closure);
+      below = closure;
+    }
+    const heap: HeapLike = {
+      ...makeHeap(nodes),
+      ...(located && {
+        locationOf: (node: HeapNodeLike) => (node.type === "closure" ? { line: node.id, column: 7 } : null),
+      }),
+    };
+    const diff = diffAgainstBaseline(summarizeBaseline(makeHeap([]), OPTIONS), heap, OPTIONS);
+    return diff.newNodes.find((finding) => finding.name === "Array");
+  }
+
+  it("records the functions of the chain, nearest first, at most three", () => {
+    const finding = scenario([{ name: "/a.js" }, { name: "/b.js" }, { name: "/c.js" }, { name: "/d.js" }]);
+    expect(finding?.codeLocations).toEqual([
+      { script: "/a.js", line: 200, column: 7 },
+      { script: "/b.js", line: 201, column: 7 },
+      { script: "/c.js", line: 202, column: 7 },
+    ]);
+  });
+
+  it("names an evaluated script by its sourceURL, with or without a location", () => {
+    const script = { name: "", sourceUrl: "webpack-internal:///(rsc)/./lib/store.ts" };
+    expect(scenario([script])?.codeLocations).toEqual([{ script: script.sourceUrl, line: 200, column: 7 }]);
+    expect(scenario([script], false)?.codeLocations).toEqual([{ script: script.sourceUrl, line: 0, column: 0 }]);
+  });
+
+  it("leaves out a function with no script name or no location", () => {
+    expect(scenario([{ name: "" }])?.codeLocations).toBeUndefined();
+    expect(scenario([{ name: "", sourceUrl: "evalmachine.<anonymous>" }])?.codeLocations).toBeUndefined();
+    expect(scenario([{ name: "/a.js" }], false)?.codeLocations).toBeUndefined();
+  });
+});
+
+describe("locationReader", () => {
+  // V8 keys a location by the node's offset in the `nodes` array, not its index.
+  const snapshot = {
+    snapshot: { meta: { node_fields: ["type", "name", "id", "self_size", "edge_count", "trace_node_id", "detachedness"], location_fields: ["object_index", "script_id", "line", "column"] } },
+    locations: [14, 613, 0, 346, 21, 613, 5, 13],
+  };
+
+  it("reads a node's location by its offset", () => {
+    const read = locationReader({ snapshot });
+    expect(read({ idx: 2 } as unknown as HeapNodeLike)).toEqual({ line: 0, column: 346 });
+    expect(read({ idx: 3 } as unknown as HeapNodeLike)).toEqual({ line: 5, column: 13 });
+    expect(read({ idx: 14 } as unknown as HeapNodeLike)).toBeNull();
+    expect(read(makeNode({ id: 1 }))).toBeNull();
+  });
+
+  it("answers null when the snapshot does not carry what it needs", () => {
+    const node = { idx: 2 } as unknown as HeapNodeLike;
+    expect(locationReader({})(node)).toBeNull();
+    expect(locationReader({ snapshot: { ...snapshot, locations: undefined } })(node)).toBeNull();
+    expect(locationReader({ snapshot: { locations: snapshot.locations, snapshot: { meta: { node_fields: [], location_fields: [] } } } })(node)).toBeNull();
+    expect(
+      locationReader({ snapshot: { locations: snapshot.locations, snapshot: { meta: { node_fields: ["type"], location_fields: ["object_index", "line"] } } } })(node)
+    ).toBeNull();
+  });
 });

@@ -737,8 +737,9 @@ describe("dev --edits", () => {
     expect(message(["dev", "app", "--edits", "5000"])).toContain("capped at 1000");
   });
 
-  it("takes --dev-flags only with --compile or --edits, and only flag names", () => {
-    expect(message(["dev", "app", "--dev-flags", "webpack"])).toContain("applies only with --compile or --edits");
+  it("takes --dev-flags only with next-leak dev, and only flag names", () => {
+    expect(message(["app", "--dev-flags", "webpack"])).toContain('applies only to "next-leak dev"');
+    expect(parseCliArgs(["dev", "app", "--dev-flags", "webpack"])).toMatchObject({ kind: "run", options: { devFlags: ["webpack"] } });
     expect(message(["dev", "app", "--compile", "--dev-flags", "webpack"])).toBe("run");
     expect(message(["dev", "app", "--edits", "5", "--dev-flags", "port=1;rm"])).toContain("without their dashes");
   });

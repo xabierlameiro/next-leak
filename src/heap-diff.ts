@@ -19,14 +19,19 @@ export type HeapNodeLike = {
   retainedSize: number;
   referrers: HeapEdgeLike[];
   /** Outgoing edges; optional because test fixtures rarely need them. */
-  references?: Array<{ name_or_index: string | number }>;
+  references?: Array<{ name_or_index: string | number; toNode?: HeapNodeLike }>;
   /** Immediate dominator, as memlab computes it; absent in most fixtures. */
   dominatorNode?: HeapNodeLike | null;
 };
 
 export type HeapLike = {
   nodes: { forEach(callback: (node: HeapNodeLike) => void): void };
+  /** Where a function was defined in its script, when the snapshot says. */
+  locationOf?: (node: HeapNodeLike) => { line: number; column: number } | null;
 };
+
+/** A function in a retainer chain: its script and, zero-based, where it starts. */
+export type CodeLocation = { script: string; line: number; column: number };
 
 export type DiffOptions = {
   /** Type-level deltas smaller than this are dropped. Default 20 KiB. */
@@ -67,6 +72,12 @@ export type NodeFinding = {
   retainerChain: string;
   /** Bundler module ids seen along the chain (needs `resolveNumeric`). */
   moduleIds: number[];
+  /**
+   * The functions in the chain, nearest to the finding first. A sourcemap
+   * turns each into a source file, which names an owner where no module id
+   * does: webpack builds and dev servers.
+   */
+  codeLocations?: CodeLocation[];
   /** Snapshot node id. Absent in run.json files written before it existed. */
   nodeId?: number;
   /**
@@ -194,6 +205,59 @@ function collectModuleIds(chainNodes: HeapNodeLike[]): number[] {
   return ids;
 }
 
+const MAX_CODE_LOCATIONS = 3;
+
+/** webpack's dev server evaluates each module as a script named after it. */
+const MODULE_NAMED_SCRIPT = /^webpack-internal:\/\//;
+
+const referenceTo = (node: HeapNodeLike | undefined, name: string): HeapNodeLike | undefined =>
+  node?.references?.find((edge) => edge.name_or_index === name)?.toNode;
+
+/**
+ * A script's name, or the `//# sourceURL=` it was evaluated with: webpack's
+ * dev server evaluates every module that way, and V8 leaves the script
+ * unnamed with that URL in an unlabelled field next to it.
+ */
+function scriptNameOf(script: HeapNodeLike | undefined): string {
+  if (script === undefined || script.name !== "") {
+    return script?.name ?? "";
+  }
+  const named = script.references?.find((edge) => MODULE_NAMED_SCRIPT.test(edge.toNode?.name ?? ""));
+  return named?.toNode?.name ?? "";
+}
+
+/**
+ * The closures of the chain, each with the script that defines it. A leak held
+ * in a module-level variable is retained through the closures of that module,
+ * so the nearest one says whose code holds it.
+ */
+function collectCodeLocations(chainNodes: HeapNodeLike[], heap: HeapLike): CodeLocation[] {
+  const found: CodeLocation[] = [];
+  for (const node of chainNodes) {
+    if (node.type !== "closure" || found.length >= MAX_CODE_LOCATIONS) {
+      continue;
+    }
+    const script = scriptNameOf(referenceTo(referenceTo(node, "shared"), "script"));
+    const location = heap.locationOf?.(node) ?? (MODULE_NAMED_SCRIPT.test(script) ? { line: 0, column: 0 } : null);
+    if (script !== "" && location !== null) {
+      found.push({ script, line: location.line, column: location.column });
+    }
+  }
+  return found;
+}
+
+function chainFields(
+  chain: { parts: string[]; nodes: HeapNodeLike[] },
+  heap: HeapLike
+): Pick<NodeFinding, "retainerChain" | "moduleIds" | "codeLocations"> {
+  const codeLocations = collectCodeLocations(chain.nodes, heap);
+  return {
+    retainerChain: chain.parts.join(" <- "),
+    moduleIds: collectModuleIds(chain.nodes),
+    ...(codeLocations.length > 0 && { codeLocations }),
+  };
+}
+
 export function diffAgainstBaseline(
   baseline: BaselineSummary,
   after: HeapLike,
@@ -232,8 +296,7 @@ export function diffAgainstBaseline(
             nodeType: node.type,
             name: truncateLabel(node.name),
             retainedBytes: node.retainedSize,
-            retainerChain: chain.parts.join(" <- "),
-            moduleIds: collectModuleIds(chain.nodes),
+            ...chainFields(chain, after),
             nodeId: node.id,
           },
         });
@@ -251,8 +314,7 @@ export function diffAgainstBaseline(
           nodeType: node.type,
           name: truncateLabel(node.name),
           retainedBytes: node.retainedSize - before,
-          retainerChain: chain.parts.join(" <- "),
-          moduleIds: collectModuleIds(chain.nodes),
+          ...chainFields(chain, after),
           nodeId: node.id,
         },
       });
@@ -537,8 +599,50 @@ const defaultLoader: HeapLoader = async (file) => {
   await assertReadableSnapshot(file);
   // memlab prints parser progress to stderr; keep tool output clean.
   memlabConfig.muteConsole = true;
-  return getFullHeapFromFile(file);
+  const heap = await getFullHeapFromFile(file);
+  return Object.assign(heap, { locationOf: locationReader(heap) });
 };
+
+type RawSnapshot = {
+  locations?: ArrayLike<number>;
+  snapshot?: { meta?: { location_fields?: string[]; node_fields?: string[] } };
+};
+
+/**
+ * Function locations, read from the snapshot's own `locations` section.
+ *
+ * memlab offers `node.location`, but indexes the section by node number where
+ * V8 writes the node's offset in the `nodes` array, so it answers for 408 of
+ * the 20,012 closures that have one (measured on a next@16.5 route handler
+ * snapshot). This reads the section as V8 wrote it. It leans on two memlab
+ * internals, the raw snapshot and a node's index; without either it answers
+ * null and findings simply carry no locations.
+ */
+export function locationReader(heap: unknown): NonNullable<HeapLike["locationOf"]> {
+  const raw = (heap as { snapshot?: RawSnapshot }).snapshot;
+  const fields = raw?.snapshot?.meta?.location_fields ?? [];
+  const nodeFields = raw?.snapshot?.meta?.node_fields?.length ?? 0;
+  const locations = raw?.locations;
+  const [object, line, column] = ["object_index", "line", "column"].map((field) => fields.indexOf(field));
+  if (locations === undefined || nodeFields === 0 || object === undefined || line === undefined || column === undefined || object < 0 || line < 0 || column < 0) {
+    return () => null;
+  }
+  let byOffset: Map<number, number> | null = null;
+  return (node) => {
+    const index = (node as { idx?: unknown }).idx;
+    if (typeof index !== "number") {
+      return null;
+    }
+    if (byOffset === null) {
+      byOffset = new Map();
+      for (let at = 0; at + fields.length <= locations.length; at += fields.length) {
+        byOffset.set(locations[at + object] ?? -1, at);
+      }
+    }
+    const at = byOffset.get(index * nodeFields);
+    return at === undefined ? null : { line: locations[at + line] ?? 0, column: locations[at + column] ?? 0 };
+  };
+}
 
 /**
  * Diffs two snapshot files parsing them strictly sequentially: the baseline

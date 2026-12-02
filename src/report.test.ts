@@ -957,7 +957,7 @@ describe("a run on next dev", () => {
     const output = formatReport(report);
 
     expect(output.split("\n")[0]).toBe("next-leak — /apps/shop · next dev");
-    expect(output).toContain("findings name no owner, because a dev server has no");
+    expect(output).toContain("owners come from the sourcemaps of the dev server's chunks");
   });
 
   it("says nothing about dev on a server run", () => {

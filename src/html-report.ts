@@ -219,7 +219,7 @@ code{background:#f4f4f4;padding:0 4px;border-radius:3px}
 </style></head><body>
 <h1>next-leak report${run.server === "dev" ? " · next dev" : ""}</h1>${
     run.server === "dev"
-      ? `\n<p class="meta">measured on next dev: findings name no owner, because a dev server has no production chunks to read module ids from</p>`
+      ? `\n<p class="meta">measured on next dev: owners come from the sourcemaps of the dev server's chunks</p>`
       : ""
   }
 <p class="meta">${escapeHtml(run.appDir)} · ${escapeHtml(run.startedAt)} · node ${escapeHtml(

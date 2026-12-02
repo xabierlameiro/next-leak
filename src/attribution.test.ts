@@ -442,3 +442,75 @@ describe("chain-based framework detection", () => {
     expect(result).toMatchObject({ owner: "app", source: "src/app/page.tsx" });
   });
 });
+
+describe("webpack sources", () => {
+  it("reads a build's sourcemap paths and a dev server's script names", () => {
+    expect(classifySource("webpack://my-app/./lib/store.ts")).toEqual({ owner: "app", source: "lib/store.ts", packageName: null });
+    expect(classifySource("webpack-internal:///(rsc)/./lib/store.ts")).toEqual({
+      owner: "app",
+      source: "lib/store.ts",
+      packageName: null,
+    });
+    expect(classifySource("webpack://my-app/./node_modules/@scope/pkg/index.js")).toMatchObject({
+      owner: "dependency",
+      packageName: "@scope/pkg",
+    });
+    expect(classifySource("webpack-internal:///(ssr)/./node_modules/next/dist/client/link.js")).toMatchObject({
+      owner: "framework",
+      packageName: "next",
+    });
+  });
+
+  it("calls an external require and a webpack-made module framework", () => {
+    expect(classifySource('webpack://my-app/external commonjs "next/dist/server/x.js"').owner).toBe("framework");
+    expect(classifySource("webpack://my-app/webpack/bootstrap").owner).toBe("framework");
+  });
+});
+
+describe("attribution by code location", () => {
+  const at = (script: string) => ({ script, line: 0, column: 1 });
+  const key = (script: string) => `${script}:0:1`;
+  const located = (chain: string, ...scripts: string[]) =>
+    finding({ moduleIds: [], retainerChain: chain, codeLocations: scripts.map(at) });
+
+  it("names the file of the nearest function a sourcemap resolved", () => {
+    const sources = new Map([
+      [key("/a.js"), "webpack://app/./lib/store.ts"],
+      [key("/b.js"), "webpack://app/./node_modules/heavy-lib/index.js"],
+    ]);
+    expect(attributeFinding(located("x", "/unmapped.js", "/a.js", "/b.js"), new Map(), sources)).toMatchObject({
+      owner: "app",
+      source: "lib/store.ts",
+    });
+    expect(attributeFinding(located("x", "/b.js", "/a.js"), new Map(), sources)).toMatchObject({
+      owner: "dependency",
+      packageName: "heavy-lib",
+    });
+  });
+
+  it("lets a module id win, and app code win over a chain marker", () => {
+    const sources = new Map([[key("/a.js"), "webpack://app/./lib/store.ts"]]);
+    expect(attributeFinding({ ...located("x", "/a.js"), moduleIds: [70000] }, registry, sources)).toMatchObject({
+      owner: "dependency",
+      packageName: "heavy-lib",
+    });
+    expect(attributeFinding(located("NextNodeServer#object", "/a.js"), new Map(), sources).owner).toBe("app");
+  });
+
+  it("prefers the chain marker to a framework function, and falls back to it without one", () => {
+    const sources = new Map([[key("/n.js"), "/srv/node_modules/next/dist/compiled/next-server/app-page.runtime.prod.js"]]);
+    expect(attributeFinding(located("fsChecker#object", "/n.js"), new Map(), sources).packageName).toBe(
+      "next (route filesystem checker)"
+    );
+    expect(attributeFinding(located("x", "/n.js"), new Map(), sources)).toMatchObject({ owner: "framework", packageName: "next" });
+    expect(attributeFinding(located("x", "/unmapped.js"), new Map(), sources).owner).toBe("unattributed");
+    expect(attributeFinding(located("x", "/n.js"), new Map()).owner).toBe("unattributed");
+  });
+
+  it("carries the sources through attributeDiff", () => {
+    const diff = { typeDeltas: [], grownNodes: [{ ...located("x", "/a.js"), kind: "grown" as const, nodeType: "object", name: "Array", retainedBytes: 10 }], newNodes: [] };
+    const sources = new Map([[key("/a.js"), "webpack://app/./lib/store.ts"]]);
+    expect(attributeDiff(diff, new Map(), sources).route).toMatchObject({ owner: "app", source: "lib/store.ts", dominance: 1 });
+    expect(attributeDiff(diff, new Map()).route.owner).toBe("unattributed");
+  });
+});
