@@ -7,7 +7,7 @@ import type { HeapSample } from "./control-server.js";
 import { SnapshotError, type HeapDiff } from "./heap-diff.js";
 import { cacheRoots, cacheRootsIn, listCache, removeNewEntries, type CacheListing } from "./isr-cleanup.js";
 import { auditMeasurement } from "./judge.js";
-import { DEFAULT_MAX_OLD_SPACE_MB } from "./launcher.js";
+import { DEFAULT_MAX_OLD_SPACE_MB, PORT_TAKEN } from "./launcher.js";
 import type { DiscoveredRoute } from "./manifests.js";
 import { boundedMarkerOf } from "./route-config.js";
 import { RITUAL_DEFAULTS } from "./ritual.js";
@@ -247,6 +247,29 @@ function messageOf(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
+type RitualOptions = Parameters<MeasurementContext["deps"]["ritual"]>[0];
+
+/**
+ * The ritual, started once more on another port when the first one was taken.
+ *
+ * A port is picked by binding to 0 and closing, and the server binds it a
+ * moment later: anything else on the machine can take it in between. It did
+ * on a CI runner, and the run reported the route as failed. That is an
+ * accident of the machine, not something about the app.
+ */
+async function ritualOnFreePort(context: MeasurementContext, ritualOptions: RitualOptions) {
+  const { deps, progress } = context;
+  try {
+    return await deps.ritual(ritualOptions);
+  } catch (cause) {
+    if (!messageOf(cause).includes(PORT_TAKEN)) {
+      throw cause;
+    }
+    progress(`port ${ritualOptions.appPort} was taken while the server started: starting again on another`);
+    return deps.ritual({ ...ritualOptions, appPort: await deps.freePort() });
+  }
+}
+
 /** Ritual, audit, diff and attribution for one route in a fresh process. */
 export async function measureRoute(
   context: MeasurementContext,
@@ -259,7 +282,7 @@ export async function measureRoute(
   const { deps, options, routeConfig, registry, nextVersion, progress } = context;
   const cache = cachePlan(context, route, requestPath);
   const ritualOptions = await ritualOptionsFor(context, route, requestPath, index, pass, cache);
-  const result = await withCacheCleanup(context, () => deps.ritual(ritualOptions));
+  const result = await withCacheCleanup(context, () => ritualOnFreePort(context, ritualOptions));
 
   // Audited before anything is derived from the verdict: a measurement that
   // did not observe what it claims must not drive a diff, an attribution, or

@@ -151,6 +151,9 @@ export function unregisterChild(child: ChildProcess): void {
  * `@swc/helpers`, which fails identically when started by hand — the tool is
  * the messenger, and should say so instead of printing 20 lines of trace.
  */
+/** What a startup failure says when the port was no longer free. */
+export const PORT_TAKEN = "the port was taken by another process while starting.";
+
 export function explainStartupFailure(stderr: string): string {
   const missingModule = /Cannot find module '([^']+)'/.exec(stderr);
   if (missingModule !== null) {
@@ -162,7 +165,7 @@ export function explainStartupFailure(stderr: string): string {
     );
   }
   if (/EADDRINUSE/.test(stderr)) {
-    return "the port was taken by another process while starting.";
+    return PORT_TAKEN;
   }
   return `stderr:\n${stderr}`;
 }
