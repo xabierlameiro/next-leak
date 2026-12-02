@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.20.0](https://github.com/xabierlameiro/next-leak/compare/v0.19.0...v0.20.0) (2026-12-02)
+
+
+### Features
+
+* --fail-on exits 2 on chosen verdicts, --json prints run.json to stdout ([#145](https://github.com/xabierlameiro/next-leak/issues/145)) ([4da57fe](https://github.com/xabierlameiro/next-leak/commit/4da57fe0cc2325a150874bf225b8cee679df9819))
+* --server measures an app with its own server file ([#148](https://github.com/xabierlameiro/next-leak/issues/148)) ([a7a5d49](https://github.com/xabierlameiro/next-leak/commit/a7a5d49058c6e4d38eb55d278fb170098da8253f))
+* fail routes that answer 200 with a failed render ([#143](https://github.com/xabierlameiro/next-leak/issues/143)) ([51f8bf0](https://github.com/xabierlameiro/next-leak/commit/51f8bf041695970175ac775c210c942e4ad15267))
+* known-cause signature for the use cache slab ([#100492](https://github.com/xabierlameiro/next-leak/issues/100492)) ([#147](https://github.com/xabierlameiro/next-leak/issues/147)) ([77dad72](https://github.com/xabierlameiro/next-leak/commit/77dad72888f6019cf7c5d0a21933ea0cacf09d73))
+* name owners on webpack builds and on next dev ([#150](https://github.com/xabierlameiro/next-leak/issues/150)) ([c2ad2ec](https://github.com/xabierlameiro/next-leak/commit/c2ad2ec53498fa488948068016bbfa2d27ca6bdc))
+* next-leak analyze diffs two snapshots taken elsewhere ([#146](https://github.com/xabierlameiro/next-leak/issues/146)) ([681af08](https://github.com/xabierlameiro/next-leak/commit/681af08b0408276210b129c229f37f3a243c28f7))
+* next-leak dev --compile and --edits measure one dev server that stays up ([#149](https://github.com/xabierlameiro/next-leak/issues/149)) ([d189804](https://github.com/xabierlameiro/next-leak/commit/d1898042d0db070b48566b3b03bcda23ab37f0fb))
+
 ## [0.19.0](https://github.com/xabierlameiro/next-leak/compare/v0.18.0...v0.19.0) (2026-12-01)
 
 
