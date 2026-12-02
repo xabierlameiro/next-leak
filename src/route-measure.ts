@@ -279,7 +279,7 @@ export async function measureRoute(
   pass: Pass = undefined,
   onMeasured?: (provisional: MeasuredRoute) => Promise<void>
 ): Promise<RouteReport> {
-  const { deps, options, routeConfig, registry, nextVersion, progress } = context;
+  const { options, routeConfig, nextVersion, progress } = context;
   const cache = cachePlan(context, route, requestPath);
   const ritualOptions = await ritualOptionsFor(context, route, requestPath, index, pass, cache);
   const result = await withCacheCleanup(context, () => ritualOnFreePort(context, ritualOptions));
