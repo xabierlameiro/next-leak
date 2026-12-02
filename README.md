@@ -167,7 +167,7 @@ Every report prints the gate it used.
 | `--server <file>` | `.next/standalone/server.js` | Measure an app with its own server file (`next()` + `http.createServer`, Express, Fastify): the file runs from the app directory with the same instrumentation. It must listen on `PORT` and `HOSTNAME`. No `output: "standalone"` needed, only `next build`. On the [#100492](https://github.com/vercel/next.js/issues/100492) reproduction a ten-line custom server measured +7.81 MB/1000 requests, the same as the standalone one |
 | `--compile` | off | **`dev` only.** Measure what compiling each route adds instead of what serving it retains: one `next dev`, every route requested once in turn. See [below](#what-compiling-each-route-costs-next-leak-dev---compile) |
 | `--edits <n>` | off | **`dev` only.** Measure what source edits leave behind: one `next dev`, a comment appended to a route's file n times, every route requested after each. See [below](#what-each-edit-leaves-behind-next-leak-dev---edits) |
-| `--dev-flags <flags>` | none | With `--compile` or `--edits`: flags passed to `next dev`, without their dashes (`webpack,no-server-fast-refresh`) |
+| `--dev-flags <flags>` | none | **`dev` only.** Flags passed to `next dev`, without their dashes (`webpack,no-server-fast-refresh`) |
 | `--fail-on <verdicts>` | off | Exit **2** when any route's verdict is one of `leak`, `saturating`, `pressure`, `inconclusive` (comma-separated). The verdict read is the reported one, after confirmations; a route that died of heap or memory counts as `leak`, and with several `--node` binaries any of them can match. Exit 1 stays for errors |
 | `--json` | off | Print `run.json` to stdout instead of the text report. Progress and notices stay on stderr, so `next-leak app --json > run.json` holds only JSON |
 | `--write-config` | off | Write `next-leak.config.json` for the routes that need sample params, then exit. Never overwrites an existing file |
@@ -645,8 +645,9 @@ npx next-leak analyze before.heapsnapshot after.heapsnapshot --app .
 ```
 
 `--app` is the project directory of the build that is running: owners come
-from the server chunks' sourcemaps in `.next/server`, known causes from its
-`next` version. The standalone output alone is not enough — it ships a handful
+from the server chunks' sourcemaps in `.next/server` (a webpack build writes
+them with `experimental.serverSourceMaps`), known causes from its `next`
+version. The standalone output alone is not enough — it ships a handful
 of the maps, not the chunks' — so keep `.next/server` from the same build (a CI
 artifact works) and point `--app` at it. Without owners the findings still say
 where the bytes hang.
@@ -712,8 +713,8 @@ tool refuses or cannot do it.
 
 | Measures | App Router | Pages Router | Route handlers | ISR / `use cache` | Turbopack | webpack | Owner attribution | Node | OS | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Server (`next-leak`) | yes | accepted (untested here) | yes | ISR routes are driven with the build's revalidate header; `use cache` measured (#97938, #100492) | yes | measured, no attribution | file or package, Turbopack builds only | >= 22 | Linux, macOS; Windows rejected | needs `output: "standalone"`, or `--server <file>` for a custom server |
-| `next-leak dev` | yes | accepted (untested here) | yes | not driven: no build manifest, so no revalidate header | yes (#99983) | untested | none: no production chunks | >= 22 | Linux, macOS; Windows rejected | no build needed; samples the process `next dev` forks; `--compile` measures compile growth (#98707), `--edits` what edits leave behind (#100367) |
+| Server (`next-leak`) | yes | accepted (untested here) | yes | ISR routes are driven with the build's revalidate header; `use cache` measured (#97938, #100492) | yes | yes | file or package. Turbopack builds as they are; webpack builds need `experimental.serverSourceMaps` | >= 22 | Linux, macOS; Windows rejected | needs `output: "standalone"`, or `--server <file>` for a custom server |
+| `next-leak dev` | yes | accepted (untested here) | yes | not driven: no build manifest, so no revalidate header | yes (#99983) | yes, with `--dev-flags webpack` | file or package, from the dev server's sourcemaps (Turbopack) or module script names (webpack) | >= 22 | Linux, macOS; Windows rejected | no build needed; samples the process `next dev` forks; `--compile` measures compile growth (#98707), `--edits` what edits leave behind (#100367) |
 | `next-leak build` | n/a (samples static-generation workers) | n/a | n/a | n/a | yes (#100064, #97802) | untested | `--attribute` only, Turbopack builds only | >= 22 | Linux, macOS; Windows rejected | no standalone output needed; `experimental.workerThreads: true` rejected |
 
 Node and OS limits come from one startup check shared by all three commands.
@@ -777,14 +778,26 @@ Node and OS limits come from one startup check shared by all three commands.
   to projects using `experimental.workerThreads: true`: a worker thread has no
   resident memory of its own to sample, and the run says so instead of
   reporting a number that would be measuring the parent.
+- **Owners** come from two places. A Turbopack build keeps numeric module ids
+  that its server sourcemaps turn into files. Everywhere else — webpack builds,
+  both dev servers — the owner is the function nearest to the finding in its
+  retainer chain: the snapshot says which script defines it and where, and the
+  script's sourcemap (or, on webpack dev, the script's own name) says which
+  file that is. A webpack build writes no server sourcemaps unless
+  `experimental.serverSourceMaps` is on, and without them its findings name no
+  file. With webpack's module concatenation the file named can be the route
+  that imports the module rather than the module: on a planted leak in
+  `lib/store.ts`, the webpack build named `app/api/leak/route.ts` and both dev
+  servers named `lib/store.ts`.
 - **`next-leak dev <dir>`** measures routes on `next dev` instead of a
   standalone server, with the same ritual and options. It needs no build: routes
   come from `app/`, `src/app/`, `pages/` and `src/pages/`, and each route gets a
   fresh `next dev`. Next forks the process that renders and copies
   `NODE_OPTIONS` into it, so the instrumentation goes there and the samples come
   from that fork, never from the `next dev` command process
-  ([#99983](https://github.com/vercel/next.js/issues/99983)). Findings name no
-  owner: a dev server has no production chunks to read module ids from.
+  ([#99983](https://github.com/vercel/next.js/issues/99983)). `--dev-flags
+  webpack` measures the webpack dev server; there the heap also holds webpack's
+  own compilation, which shows up among the findings.
   Compilation that grows with the number of routes
   ([#98707](https://github.com/vercel/next.js/issues/98707)) is measured by
   `--compile`, and what each edit leaves behind

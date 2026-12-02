@@ -443,6 +443,41 @@ describe("mutation-hardening: runner, second pass", () => {
     expect(route.attribution).toBeNull();
   });
 
+  it("attributes from sourcemaps when the registry is empty", async () => {
+    const appDir = await makeAppDir({ "/leaky/page": "app/leaky/page.js" });
+    const asked: Array<string | null> = [];
+    const report = await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js" },
+      {
+        ...makeDeps([]),
+        registry: async () => new Map(),
+        diff: async () => ({
+          typeDeltas: [],
+          grownNodes: [
+            {
+              kind: "grown" as const,
+              nodeType: "object",
+              name: "Array",
+              retainedBytes: 5 * MB,
+              retainerChain: "x <- y",
+              moduleIds: [],
+              codeLocations: [{ script: "/app/.next/server/app/page.js", line: 0, column: 9 }],
+            },
+          ],
+          newNodes: [],
+        }),
+        locations: async (_diff, dir) => {
+          asked.push(dir);
+          return new Map([["/app/.next/server/app/page.js:0:9", "webpack://app/./lib/store.ts"]]);
+        },
+      }
+    );
+    const route = report.routes[0];
+    if (route?.status !== "measured") throw new Error("route should be measured");
+    expect(asked).toEqual([appDir]);
+    expect(route.attribution?.route).toMatchObject({ owner: "app", source: "lib/store.ts" });
+  });
+
   it("omits the Next version from the narration when none was found", async () => {
     const appDir = await makeAppDir({ "/page": "app/page.js" });
     const progressLines: string[] = [];
@@ -2673,6 +2708,18 @@ describe("measuring on next dev", () => {
         },
       }
     );
+    let withFlags: unknown;
+    await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js", dev: true, devArgs: ["--webpack"], routeFilter: ["/"] },
+      {
+        ...makeDeps([]),
+        ritual: async (options) => {
+          withFlags = options.dev;
+          return ritualResult(options.route, [29 * MB, 31 * MB, 33 * MB, 35 * MB]);
+        },
+      }
+    );
+    expect(withFlags).toEqual({ appDir, args: ["--webpack"] });
 
     expect(seen.map((entry) => entry.route)).toEqual(["/", "/dynamic"]);
     expect(seen[0]?.serverPath).toBe(path.join(appDir, "node_modules", "next", "dist", "bin", "next"));

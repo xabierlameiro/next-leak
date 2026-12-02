@@ -1,3 +1,4 @@
+import { locationKey, type LocationSources } from "./code-locations.js";
 import type { HeapDiff, NodeFinding } from "./heap-diff.js";
 import type { ModuleRegistry } from "./module-registry.js";
 
@@ -23,8 +24,27 @@ const UNATTRIBUTED: FindingAttribution = { owner: "unattributed", source: null, 
  * relative paths like `../../../node_modules/.pnpm/%40scope%2Bpkg@1/…`
  * (Next 16.2 sectioned maps). Exported for direct unit testing.
  */
+/**
+ * webpack's dialects, reduced to a path relative to the project:
+ * `webpack://<name>/./lib/store.ts` in a build's sourcemaps and
+ * `webpack-internal:///(rsc)/./lib/store.ts` as a dev script name. An
+ * `external …` entry is a `require` of something outside the bundle, which in
+ * a Next server build is the framework's own runtime.
+ */
+function fromWebpack(rawSource: string): string | null {
+  const match = /^webpack(?:-internal)?:\/\/[^/]*\/(?:\([^)]*\)\/)?(.*)$/.exec(rawSource);
+  if (match?.[1] === undefined) {
+    return null;
+  }
+  const rest = match[1];
+  if (rest.startsWith("./")) {
+    return rest.startsWith("./node_modules/") ? `/${rest.slice(2)}` : `[project]/${rest.slice(2)}`;
+  }
+  return rest.startsWith("external ") ? "[externals]/webpack" : rest;
+}
+
 export function classifySource(rawSource: string): FindingAttribution {
-  let source = rawSource.replace(/^turbopack:\/+(?=\[)/, "");
+  let source = fromWebpack(rawSource) ?? rawSource.replace(/^turbopack:\/+(?=\[)/, "");
   try {
     source = decodeURIComponent(source);
   } catch {
@@ -116,9 +136,30 @@ function classifyByChain(retainerChain: string): FindingAttribution | null {
  * the user's page module), the most user-actionable owner wins: app over
  * dependency over framework. Ties keep chain order (closest to the leak).
  */
+/**
+ * The owner of the function nearest to the finding that a sourcemap resolved.
+ * Only the nearest: further up a chain every leak is reachable from someone's
+ * route handler.
+ */
+function classifyByLocation(
+  finding: Pick<NodeFinding, "codeLocations">,
+  sources: LocationSources
+): FindingAttribution | null {
+  for (const location of finding.codeLocations ?? []) {
+    const source = sources.get(locationKey(location));
+    if (source !== undefined) {
+      return classifySource(source);
+    }
+  }
+  return null;
+}
+
+const NO_SOURCES: LocationSources = new Map();
+
 export function attributeFinding(
-  finding: Pick<NodeFinding, "moduleIds" | "retainerChain">,
-  registry: ModuleRegistry
+  finding: Pick<NodeFinding, "moduleIds" | "retainerChain" | "codeLocations">,
+  registry: ModuleRegistry,
+  sources: LocationSources = NO_SOURCES
 ): FindingAttribution {
   let best: FindingAttribution = UNATTRIBUTED;
   for (const id of finding.moduleIds) {
@@ -133,10 +174,16 @@ export function attributeFinding(
   }
   // Module ids win — they name a file. Only fall back to chain markers when
   // nothing resolved, so a real source path is never overridden by a guess.
-  if (best.owner === "unattributed") {
-    return classifyByChain(finding.retainerChain ?? "") ?? UNATTRIBUTED;
+  if (best.owner !== "unattributed") {
+    return best;
   }
-  return best;
+  // A function in app or dependency code names a file; one in the framework
+  // names only "next", where a chain marker names the component.
+  const located = classifyByLocation(finding, sources);
+  if (located !== null && located.owner !== "framework") {
+    return located;
+  }
+  return classifyByChain(finding.retainerChain ?? "") ?? located ?? UNATTRIBUTED;
 }
 
 export type AttributedDiff = {
@@ -222,11 +269,15 @@ function exclusiveBytes(
  * unnamed 19.84 MB map lost to a 9.31 MB fsChecker LRU reported at a
  * dominance of 1, because unattributed bytes were left out of the share.
  */
-export function attributeDiff(diff: HeapDiff, registry: ModuleRegistry): AttributedDiff {
+export function attributeDiff(
+  diff: HeapDiff,
+  registry: ModuleRegistry,
+  sources: LocationSources = NO_SOURCES
+): AttributedDiff {
   const all = [...diff.grownNodes, ...diff.newNodes];
   const enclosing = enclosingIndexes(all);
   const findings = inheritOwners(
-    all.map((finding) => attributeFinding(finding, registry)),
+    all.map((finding) => attributeFinding(finding, registry, sources)),
     enclosing
   );
   const exclusive = exclusiveBytes(all, enclosing);

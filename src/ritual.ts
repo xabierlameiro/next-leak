@@ -36,7 +36,7 @@ export type RitualOptions = {
   /** Node binary the measured server runs on. Default: the one running next-leak. */
   nodePath?: string;
   /** Run `next dev` in this app instead of a standalone server; `serverPath` is its Next CLI. */
-  dev?: { appDir: string };
+  dev?: { appDir: string; args?: readonly string[] };
   /** Directory the server starts in, for a custom server. Default: where `serverPath` is. */
   serverCwd?: string;
   /** Old-space cap for the measured process (MB). Default: 512. */
