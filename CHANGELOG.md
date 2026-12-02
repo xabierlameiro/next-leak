@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.21.0](https://github.com/xabierlameiro/next-leak/compare/v0.20.0...v0.21.0) (2026-12-02)
+
+
+### Features
+
+* add a GitHub Action and a Markdown summary of the run ([#154](https://github.com/xabierlameiro/next-leak/issues/154)) ([7a4548c](https://github.com/xabierlameiro/next-leak/commit/7a4548ce19d666bcb606e0c1dd8898c1b75e8f86))
+* attribute leaks in proxy.ts and flag culprits shared across routes ([#151](https://github.com/xabierlameiro/next-leak/issues/151)) ([ed40021](https://github.com/xabierlameiro/next-leak/commit/ed400218f6b1d24aab636f75a26f69a5c5785bc6))
+* name the known causes of [#97938](https://github.com/xabierlameiro/next-leak/issues/97938) and [#99983](https://github.com/xabierlameiro/next-leak/issues/99983) ([#153](https://github.com/xabierlameiro/next-leak/issues/153)) ([2a4ca56](https://github.com/xabierlameiro/next-leak/commit/2a4ca5680ed7d36509b53bd64588595384fe1a23))
+
 ## [0.20.0](https://github.com/xabierlameiro/next-leak/compare/v0.19.0...v0.20.0) (2026-12-02)
 
 
