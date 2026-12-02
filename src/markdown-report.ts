@@ -1,3 +1,4 @@
+import { type Comparison, describeChange } from "./compare.js";
 import { effectiveVerdict } from "./confidence.js";
 import { coverageLine, formatGrowth, formatMb, ownerLabel, VERDICT_ICON } from "./report.js";
 import type { RouteReport, RunReport } from "./run-types.js";
@@ -62,29 +63,67 @@ function unmeasured(report: RunReport): string[] {
   return rest.length === 0 ? [] : ["", "<details><summary>Routes without a verdict</summary>", "", ...rest, "", "</details>"];
 }
 
+const REPOSITORY = "https://github.com/xabierlameiro/next-leak";
+const LOGO = "https://raw.githubusercontent.com/xabierlameiro/next-leak/main/docs/logo.svg";
+
+const plural = (count: number): string => (count === 1 ? "route" : "routes");
+
+/** The run in one line: what a reader takes away without opening the table. */
+export function headline(report: Pick<RunReport, "routes">): string {
+  const verdicts = report.routes.flatMap((route) => {
+    if (route.status === "measured") {
+      return [effectiveVerdict(route)];
+    }
+    return route.status === "died-of-heap" || route.status === "died-of-memory" ? ["leak" as const] : [];
+  });
+  const leaks = verdicts.filter((verdict) => verdict === "leak").length;
+  if (leaks > 0) {
+    return `${VERDICT_ICON.leak} ${leaks} of ${verdicts.length} ${plural(verdicts.length)} ${leaks === 1 ? "leaks" : "leak"}`;
+  }
+  if (verdicts.length === 0) {
+    return "no verdict";
+  }
+  const open = verdicts.filter((verdict) => verdict !== "stable").length;
+  return open > 0
+    ? `no leak, ${open} of ${verdicts.length} ${plural(verdicts.length)} not stable`
+    : `${VERDICT_ICON.stable} no leak in ${verdicts.length} ${plural(verdicts.length)}`;
+}
+
 /**
  * The run as GitHub-flavoured Markdown: what a job summary or a pull request
  * comment shows. One row per route that produced a verdict; the full report
  * stays in `report.html` and `run.json`.
  */
-export function formatMarkdown(report: RunReport): string {
+export function formatMarkdown(report: RunReport, comparison?: Comparison): string {
+  const changes = new Map(comparison?.comparable === true ? comparison.changes.map((change) => [change.route, change]) : []);
+  const compared = comparison?.comparable === true;
   const rows = report.routes.flatMap((route) => {
     const cells = row(route);
-    return cells === null ? [] : [`| ${cells.map(cell).join(" | ")} |`];
+    if (cells === null) {
+      return [];
+    }
+    const change = changes.get(route.route);
+    const all = compared ? [...cells, change === undefined ? "" : describeChange(change)] : cells;
+    return [`| ${all.map(cell).join(" | ")} |`];
   });
+  const headers = ["Route", "Verdict", "Growth", "Heap after the last cycle", "Culprit", ...(compared ? ["Against the base run"] : [])];
   const table =
     rows.length === 0
       ? ["No route produced a verdict."]
-      : ["| Route | Verdict | Growth | Heap after the last cycle | Culprit |", "| --- | --- | --- | --- | --- |", ...rows];
-  const notes = [...sharedCulpritNotes(report).map((note) => `- ${note}`), ...knownCauses(report)];
+      : [`| ${headers.join(" | ")} |`, `| ${headers.map(() => "---").join(" | ")} |`, ...rows];
+  const notes = [
+    ...(comparison?.comparable === false ? [`- Not compared with the base run: ${comparison.reason}`] : []),
+    ...sharedCulpritNotes(report).map((note) => `- ${note}`),
+    ...knownCauses(report),
+  ];
   const { cycles, loadRequests } = report.parameters;
   const environment = report.environment;
   const footer =
     `${coverageLine(report)} · ${cycles} cycles × ${loadRequests} requests · ` +
     `next ${environment.nextVersion ?? "unknown"}${report.server === "dev" ? " (next dev)" : ""} · ` +
-    `node ${environment.nodeVersion} · next-leak ${environment.nextLeakVersion}`;
+    `node ${environment.nodeVersion} · [next-leak](${REPOSITORY}) ${environment.nextLeakVersion}`;
   return [
-    "### next-leak",
+    `### <img src="${LOGO}" width="22" height="22" align="top" alt=""> next-leak · ${headline(report)}`,
     "",
     ...table,
     ...(notes.length === 0 ? [] : ["", ...notes]),

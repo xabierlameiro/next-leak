@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMarkdown } from "./markdown-report.js";
+import { formatMarkdown, headline } from "./markdown-report.js";
 import { makeRunReport } from "./run-report.fixture.js";
 import type { RouteReport, RunReport } from "./run-types.js";
 
@@ -14,7 +14,7 @@ describe("formatMarkdown", () => {
   const output = formatMarkdown(base);
 
   it("gives one row per route with a verdict", () => {
-    expect(output).toContain("### next-leak");
+    expect(output.split("\n")[0]).toMatch(/^### <img src="https:\/\/raw\.githubusercontent\.com\/[^"]+\/docs\/logo\.svg" [^>]*> next-leak · ✖ 1 of 2 routes leaks$/);
     expect(output).toContain("| Route | Verdict | Growth | Heap after the last cycle | Culprit |");
     expect(output).toContain("| `/` | ✔ stable | +0.06 MB/1000 req | 32.1 MB |  |");
     expect(output).toMatch(/\| `\/leaky` \| ✖ leak \| \+0\.54 MB\/1000 req \| [\d.]+ MB \| src\/app\/leaky\/page\.tsx \(your code\) \|/);
@@ -35,7 +35,7 @@ describe("formatMarkdown", () => {
   it("folds the routes without a verdict and closes with the regime", () => {
     expect(output).toContain("<details><summary>Routes without a verdict</summary>");
     expect(output).toMatch(/- `[^`]+` skipped: /);
-    expect(output).toContain("4 cycles × 5000 requests · next 16.0.1 · node v24.15.0 · next-leak 0.0.0</sub>");
+    expect(output).toContain("4 cycles × 5000 requests · next 16.0.1 · node v24.15.0 · [next-leak](https://github.com/xabierlameiro/next-leak) 0.0.0</sub>");
     expect(formatMarkdown({ ...base, server: "dev" })).toContain("next 16.0.1 (next dev)");
   });
 
@@ -72,5 +72,31 @@ describe("formatMarkdown", () => {
     const unattributed = formatMarkdown({ ...base, routes: [{ ...route, attribution: null, signatures: [] }] });
     expect(unattributed).toMatch(/\| `\/leaky` \| ✖ leak \| [^|]+ \| [^|]+ \|  \|/);
     expect(unattributed).not.toContain("Known cause");
+  });
+});
+
+describe("headline", () => {
+  const base = makeRunReport();
+  const route = leaky(base);
+  const withVerdict = (name: string, verdict: string): RouteReport =>
+    ({ ...route, route: name, trend: { ...route.trend, verdict }, confidence: { ...route.confidence, supersededVerdict: undefined } }) as unknown as RouteReport;
+  const died = { route: "/d", status: "died-of-heap" } as unknown as RouteReport;
+
+  it("counts the leaks, a death among them", () => {
+    expect(headline({ routes: [withVerdict("/a", "leak"), withVerdict("/b", "leak"), withVerdict("/c", "stable")] })).toBe(
+      "✖ 2 of 3 routes leak"
+    );
+    expect(headline({ routes: [died] })).toBe("✖ 1 of 1 route leaks");
+  });
+
+  it("says when nothing leaks, and when something still is not stable", () => {
+    expect(headline({ routes: [withVerdict("/a", "stable")] })).toBe("✔ no leak in 1 route");
+    expect(headline({ routes: [withVerdict("/a", "stable"), withVerdict("/b", "saturating")] })).toBe(
+      "no leak, 1 of 2 routes not stable"
+    );
+  });
+
+  it("has nothing to say without a verdict", () => {
+    expect(headline({ routes: [{ route: "/x", status: "failed", reason: "500" }] })).toBe("no verdict");
   });
 });

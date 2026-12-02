@@ -233,7 +233,7 @@ describe("snapshot waits judged by progress on disk", () => {
             sample: { gcExposed: true, heapUsed: 1, rss: 1, external: 1, arrayBuffers: 1 },
           })
         );
-      }, 400);
+      }, 1_500);
     });
     // A real snapshot is appended to, never rewritten. `writeFile` truncates to
     // zero on every tick, and the poll reads that zero: measured on this
@@ -243,15 +243,16 @@ describe("snapshot waits judged by progress on disk", () => {
     // wedged — which is how this test failed on CI once.
     const grow = appendingWriter(file);
     // Growing before the wait starts means the first poll reads a real size
-    // rather than a missing file, and appending every 10 ms leaves the widest
-    // observed gap between growths (30 ms, measured) well inside the 100 ms
-    // stall window without relaxing the window itself.
+    // rather than a missing file. The window is 500 ms, not 100: with the whole
+    // suite running beside it on a CI runner, the event loop went more than
+    // 100 ms without running the append timer and the watcher called a growing
+    // file wedged. The answer still comes three windows late.
     await grow();
     const growing = setInterval(() => void grow(), 10);
     try {
       const answer = await requestWatchingFile(channel(port), "/snapshot?name=after", 60_000, {
         file,
-        stallMs: 100,
+        stallMs: 500,
         hardCapMs: 60_000,
         pollMs: 10,
       });
