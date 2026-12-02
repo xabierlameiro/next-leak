@@ -7,33 +7,33 @@ branding:
 
 inputs:
   app-dir:
-    description: Directory of the built Next.js app (output "standalone", or pass --server in args)
+    description: 'Directory of the built Next.js app (output "standalone", or pass --server in args)'
     default: "."
   args:
-    description: Extra next-leak options, e.g. "--routes /api,/blog --quick"
+    description: 'Extra next-leak options, e.g. "--routes /api,/blog --quick"'
     default: ""
   fail-on:
-    description: Verdicts that fail the job, comma-separated (leak, saturating, pressure, inconclusive). Empty never fails on a verdict
+    description: 'Verdicts that fail the job, comma-separated (leak, saturating, pressure, inconclusive). Empty never fails on a verdict'
     default: leak
   comment:
-    description: On a pull request, post the result as a comment and update it on later runs. Needs "pull-requests: write"
+    description: 'On a pull request, post the result as a comment and update it on later runs. Needs "pull-requests: write"'
     default: "true"
   version:
-    description: next-leak version to run from npm. Default is the version of this action
+    description: 'next-leak version to run from npm. Default is the version of this action'
     default: ""
   command:
-    description: Command that runs next-leak, instead of npx (e.g. "pnpm exec next-leak" when it is a devDependency)
+    description: 'Command that runs next-leak, instead of npx (e.g. "pnpm exec next-leak" when it is a devDependency)'
     default: ""
   github-token:
-    description: Token used to post the comment
+    description: 'Token used to post the comment'
     default: ${{ github.token }}
 
 outputs:
   exit-code:
-    description: next-leak's exit code (0 no verdict matched, 2 a verdict in fail-on matched, 1 error)
+    description: 'next-leak''s exit code (0 no verdict matched, 2 a verdict in fail-on matched, 1 error)'
     value: ${{ steps.run.outputs.exit-code }}
   summary:
-    description: Path of the Markdown summary
+    description: 'Path of the Markdown summary'
     value: ${{ steps.run.outputs.summary }}
 
 runs:
