@@ -1,3 +1,4 @@
+import { type Comparison, describeChange } from "./compare.js";
 import { effectiveVerdict } from "./confidence.js";
 import { coverageLine, formatGrowth, formatMb, ownerLabel, VERDICT_ICON } from "./report.js";
 import type { RouteReport, RunReport } from "./run-types.js";
@@ -67,16 +68,28 @@ function unmeasured(report: RunReport): string[] {
  * comment shows. One row per route that produced a verdict; the full report
  * stays in `report.html` and `run.json`.
  */
-export function formatMarkdown(report: RunReport): string {
+export function formatMarkdown(report: RunReport, comparison?: Comparison): string {
+  const changes = new Map(comparison?.comparable === true ? comparison.changes.map((change) => [change.route, change]) : []);
+  const compared = comparison?.comparable === true;
   const rows = report.routes.flatMap((route) => {
     const cells = row(route);
-    return cells === null ? [] : [`| ${cells.map(cell).join(" | ")} |`];
+    if (cells === null) {
+      return [];
+    }
+    const change = changes.get(route.route);
+    const all = compared ? [...cells, change === undefined ? "" : describeChange(change)] : cells;
+    return [`| ${all.map(cell).join(" | ")} |`];
   });
+  const headers = ["Route", "Verdict", "Growth", "Heap after the last cycle", "Culprit", ...(compared ? ["Against the base run"] : [])];
   const table =
     rows.length === 0
       ? ["No route produced a verdict."]
-      : ["| Route | Verdict | Growth | Heap after the last cycle | Culprit |", "| --- | --- | --- | --- | --- |", ...rows];
-  const notes = [...sharedCulpritNotes(report).map((note) => `- ${note}`), ...knownCauses(report)];
+      : [`| ${headers.join(" | ")} |`, `| ${headers.map(() => "---").join(" | ")} |`, ...rows];
+  const notes = [
+    ...(comparison?.comparable === false ? [`- Not compared with the base run: ${comparison.reason}`] : []),
+    ...sharedCulpritNotes(report).map((note) => `- ${note}`),
+    ...knownCauses(report),
+  ];
   const { cycles, loadRequests } = report.parameters;
   const environment = report.environment;
   const footer =

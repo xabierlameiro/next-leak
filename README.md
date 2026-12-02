@@ -170,6 +170,7 @@ Every report prints the gate it used.
 | `--dev-flags <flags>` | none | **`dev` only.** Flags passed to `next dev`, without their dashes (`webpack,no-server-fast-refresh`) |
 | `--fail-on <verdicts>` | off | Exit **2** when any route's verdict is one of `leak`, `saturating`, `pressure`, `inconclusive` (comma-separated). The verdict read is the reported one, after confirmations; a route that died of heap or memory counts as `leak`, and with several `--node` binaries any of them can match. Exit 1 stays for errors |
 | `--markdown <file>` | off | Also write the run as a Markdown table (route, verdict, growth, heap, culprit, known causes) to this file: what the [GitHub Action](#in-ci-the-github-action) puts in the job summary and the pull request comment |
+| `--compare <run.json>` | off | Compare with an earlier run under the same load, usually the base branch's `run.json`: the report says which routes got worse or better, and the Markdown gains a column. Runs with different cycles or requests are not compared, and the report says so |
 | `--json` | off | Print `run.json` to stdout instead of the text report. Progress and notices stay on stderr, so `next-leak app --json > run.json` holds only JSON |
 | `--write-config` | off | Write `next-leak.config.json` for the routes that need sample params, then exit. Never overwrites an existing file |
 
@@ -662,8 +663,17 @@ steps:
 | `args` | none | Any other next-leak option, as on the command line |
 | `fail-on` | `leak` | Verdicts that fail the job. Empty reports without failing |
 | `comment` | `true` | Post the summary on the pull request and rewrite it on later runs. Without `pull-requests: write` (a pull request from a fork) it warns and goes on |
+| `baseline` | `true` | Compare each pull request with the base branch (below) |
 | `version` | the action's | next-leak version run from npm |
 | `command` | `npx next-leak@<version>` | How to run it, e.g. `pnpm exec next-leak` when it is a devDependency |
+
+With `baseline` on, a run on the default branch (`on: push`) stores its
+`run.json` in the Actions cache, and a pull request run reads the one of its
+base commit, or the latest one. The comment then says, route by route, whether
+the verdict is the same, worse or better than on the base branch, so an old
+leak is not blamed on the pull request that happens to measure it. Trigger the
+workflow on both `push` to the default branch and `pull_request`, with the
+same `args`.
 
 Outputs: `exit-code` (next-leak's own: 2 when `fail-on` matched) and `summary`
 (the Markdown file). A full run takes minutes per route, so name the routes

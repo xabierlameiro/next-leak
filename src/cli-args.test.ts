@@ -58,6 +58,7 @@ describe("parseCliArgs", () => {
       failOn: null,
         json: false,
         markdown: null,
+        compare: null,
       },
     });
   });
@@ -108,6 +109,7 @@ describe("parseCliArgs", () => {
       failOn: null,
       json: false,
       markdown: null,
+      compare: null,
     });
   });
 
@@ -670,7 +672,7 @@ describe("--fail-on and --json", () => {
     expect(parseCliArgs(["build", "app", "--json"])).toMatchObject({ kind: "error", message: expect.stringContaining('"--json"') });
     expect(parseCliArgs(["bisect", "app", "--next", "16.4.2..16.4.3", "--routes", "/x", "--fail-on", "leak"])).toMatchObject({
       kind: "error",
-      message: expect.stringContaining("--fail-on, --json, --markdown, --compile, --edits and --server do not apply"),
+      message: expect.stringContaining("--fail-on, --json, --markdown, --compare, --compile, --edits and --server do not apply"),
     });
   });
 });
@@ -767,5 +769,16 @@ describe("--markdown", () => {
     expect(parseCliArgs(["app", "--markdown"]).kind).toBe("error");
     expect(parseCliArgs(["dev", "app", "--compile", "--markdown", "x.md"]).kind).toBe("error");
     expect(parseCliArgs(["bisect", "app", "--next", "16.4.2..16.4.3", "--routes", "/", "--markdown", "x.md"]).kind).toBe("error");
+  });
+});
+
+describe("--compare", () => {
+  it("resolves the base run.json and is for measured runs only", () => {
+    const parsed = parseCliArgs(["app", "--compare", "base/run.json"]);
+    if (parsed.kind !== "run") throw new Error("expected a run");
+    expect(parsed.options.compare).toBe(path.resolve("base/run.json"));
+    expect(parseCliArgs(["build", "app", "--compare", "x.json"]).kind).toBe("error");
+    expect(parseCliArgs(["dev", "app", "--edits", "10", "--compare", "x.json"]).kind).toBe("error");
+    expect(parseCliArgs(["bisect", "app", "--next", "16.4.2..16.4.3", "--routes", "/", "--compare", "x.json"]).kind).toBe("error");
   });
 });

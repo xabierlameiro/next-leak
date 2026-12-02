@@ -20,6 +20,7 @@ import { checkRuntime } from "./guards.js";
 import { NodeBinaryError, resolveNodeBinaries, type NodeBinary } from "./node-binaries.js";
 import { runSelfCheck } from "./self-check.js";
 import { killActiveChildren } from "./launcher.js";
+import { compareWithFile, comparisonLines } from "./compare.js";
 import { formatMarkdown } from "./markdown-report.js";
 import { FAIL_ON_EXIT_CODE, failOnMatches, failOnSummary } from "./fail-on.js";
 import { formatReport } from "./report.js";
@@ -373,9 +374,13 @@ async function main(): Promise<void> {
     ...(options.output !== null && { outputDir: options.output }),
     onProgress: (message) => console.error(`· ${terminalSafe(message)}`),
   });
+  const comparison = options.compare === null ? undefined : await compareWithFile(report, options.compare);
   console.log(options.json ? JSON.stringify(report, null, 2) : formatReport(report));
+  if (comparison !== undefined) {
+    console.error(comparisonLines(comparison).map((line) => `· ${terminalSafe(line)}`).join("\n"));
+  }
   if (options.markdown !== null) {
-    await writeFile(options.markdown, formatMarkdown(report));
+    await writeFile(options.markdown, formatMarkdown(report, comparison));
   }
   const kept = await snapshotsLeft(report.workDir).catch(() => 0);
   if (kept > 0) {

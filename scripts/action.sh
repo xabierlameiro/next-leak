@@ -5,8 +5,10 @@ set -uo pipefail
 
 action_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 summary="${RUNNER_TEMP:-/tmp}/next-leak-summary.md"
+run_json="${RUNNER_TEMP:-/tmp}/next-leak-run.json"
+base_dir="${NEXT_LEAK_BASE_DIR:-${RUNNER_TEMP:-/tmp}/next-leak-base}"
 marker="<!-- next-leak -->"
-rm -f "$summary"
+rm -f "$summary" "$run_json"
 
 if [ -n "${NEXT_LEAK_COMMAND:-}" ]; then
   # shellcheck disable=SC2206 # a command line, split on purpose
@@ -19,20 +21,33 @@ else
   command=(npx --yes "next-leak@$version")
 fi
 
-options=(--markdown "$summary")
+# run.json goes to a file, for the next run to compare with; the log gets the
+# progress as it happens and the summary at the end.
+options=(--markdown "$summary" --json)
+if [ -f "$base_dir/run.json" ] && [ "${NEXT_LEAK_SAVE_BASE:-false}" != "true" ]; then
+  options+=(--compare "$base_dir/run.json")
+fi
 if [ -n "${NEXT_LEAK_FAIL_ON:-}" ]; then
   options+=(--fail-on "$NEXT_LEAK_FAIL_ON")
 fi
 # shellcheck disable=SC2206 # extra options, split on purpose
 extra=(${NEXT_LEAK_ARGS:-})
 
-"${command[@]}" "${NEXT_LEAK_APP_DIR:-.}" "${options[@]}" "${extra[@]}"
+"${command[@]}" "${NEXT_LEAK_APP_DIR:-.}" "${options[@]}" "${extra[@]}" > "$run_json"
 code=$?
+
+save_base=false
+if [ "${NEXT_LEAK_SAVE_BASE:-false}" = "true" ] && [ -s "$run_json" ] && [ -f "$summary" ]; then
+  mkdir -p "$base_dir"
+  cp "$run_json" "$base_dir/run.json"
+  save_base=true
+fi
 
 if [ -n "${GITHUB_OUTPUT:-}" ]; then
   {
     echo "exit-code=$code"
     echo "summary=$summary"
+    echo "save-base=$save_base"
   } >> "$GITHUB_OUTPUT"
 fi
 
@@ -40,6 +55,7 @@ if [ ! -f "$summary" ]; then
   exit "$code"
 fi
 
+cat "$summary"
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   cat "$summary" >> "$GITHUB_STEP_SUMMARY"
 fi

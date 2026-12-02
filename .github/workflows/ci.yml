@@ -12,6 +12,10 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # The action step below keeps its result as a comment on the pull request.
+      pull-requests: write
     strategy:
       fail-fast: false
       matrix:
@@ -50,7 +54,10 @@ jobs:
           command: node dist/cli.js
           args: --requests 300 --connections 10 --idle 3 --output ${{ runner.temp }}/next-leak-action
           fail-on: ""
-          comment: "false"
+          # One leg is enough to keep a comment and a base run: two would
+          # write the same comment and race for the same cache key.
+          comment: ${{ matrix.node == 24 }}
+          baseline: ${{ matrix.node == 24 }}
 
       - name: Action — the summary names the leaky route
         run: grep -F '| `/leaky` | ✖ leak' "${{ steps.action.outputs.summary }}"
