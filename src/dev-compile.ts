@@ -1,0 +1,341 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { requestGc } from "./control-client.js";
+import type { HeapSample } from "./control-server.js";
+import { validateDevTarget } from "./dev-target.js";
+import { launchInstrumented } from "./launcher.js";
+import { discoverPagesRoutes, discoverRoutes, type DiscoveredRoute, type RouteKind } from "./manifests.js";
+import { loadRouteConfig, probeRequestPath, resolveRoutePath } from "./route-config.js";
+import { filterRoutes, freePort, skipReason } from "./runner.js";
+import { readNextVersion } from "./signatures.js";
+import { terminalSafe } from "./terminal-text.js";
+
+/**
+ * `next-leak dev --compile`: what `next dev` holds for each route it compiles.
+ *
+ * The per-route ritual starts a fresh `next dev` for every route, so it never
+ * sees memory that grows with the number of routes one dev server has
+ * compiled — vercel/next.js#98707, where a route handler compiled after N
+ * pages costs about 16 MB × N. Here one server stays up and the routes are
+ * requested one at a time, each for the first time, with a collection and a
+ * reading after each.
+ *
+ * RSS is the axis: Turbopack runs inside the process that renders, and what
+ * it holds is native memory the JS heap never shows.
+ */
+
+const MB = 1024 * 1024;
+
+/** A path no app serves: readiness without compiling a route of the app. */
+const READY_PATH = "/__next-leak-ready";
+
+/** Requests after the first, so the reading is not taken mid-compilation. */
+const SETTLE_REQUESTS = 2;
+
+const REQUEST_TIMEOUT_MS = 120_000;
+
+export type CompileStep = {
+  route: string;
+  kind: RouteKind;
+  requestPath: string;
+  /** HTTP status of the first request, the one that compiled the route. */
+  status: number;
+  /** How long that first request took. */
+  compileMs: number;
+  /** After a forced collection, with this route and all before it compiled. */
+  sample: HeapSample;
+};
+
+export type DevCompileResult = {
+  appDir: string;
+  nextVersion: string | null;
+  workDir: string;
+  baseline: HeapSample;
+  steps: CompileStep[];
+  skipped: Array<{ route: string; reason: string }>;
+  /** After requesting every compiled route once more: nothing new to compile. */
+  rerequest: HeapSample | null;
+  /** Why the run stopped early, when it did. */
+  stopped: string | null;
+};
+
+export type DevCompileOptions = {
+  appDir: string;
+  bootstrapPath: string;
+  routeFilter?: string[];
+  maxOldSpaceMb?: number;
+  readyTimeoutMs?: number;
+  outputDir?: string;
+  nodePath?: string;
+  signal?: AbortSignal;
+  onProgress?: (message: string) => void;
+};
+
+export type DevCompileDeps = {
+  target: typeof validateDevTarget;
+  launch: typeof launchInstrumented;
+  gc: typeof requestGc;
+  freePort: () => Promise<number>;
+  nextVersion: typeof readNextVersion;
+  /** Requests a URL, drains the body, returns the status. */
+  request: (url: string, headers: Record<string, string> | undefined) => Promise<number>;
+};
+
+const defaultDeps: DevCompileDeps = {
+  target: validateDevTarget,
+  launch: launchInstrumented,
+  gc: requestGc,
+  freePort,
+  nextVersion: readNextVersion,
+  request: async (url, headers) => {
+    const response = await fetch(url, {
+      redirect: "manual",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      ...(headers !== undefined && { headers }),
+    });
+    await response.arrayBuffer();
+    return response.status;
+  },
+};
+
+/**
+ * Pages before route handlers, each group by path: the order someone working
+ * on an app meets them in, and the one #98707 is about. Requesting the
+ * handlers first measured 1,461 MB against 1,704 MB on the same app.
+ */
+export function compileOrder(routes: readonly DiscoveredRoute[]): DiscoveredRoute[] {
+  const rank = (route: DiscoveredRoute): number => (route.kind === "page" ? 0 : 1);
+  return [...routes].sort((a, b) => rank(a) - rank(b) || a.path.localeCompare(b.path));
+}
+
+type Plan = {
+  routes: Array<{ route: DiscoveredRoute; requestPath: string }>;
+  skipped: DevCompileResult["skipped"];
+  headers: Record<string, string> | undefined;
+};
+
+async function plan(options: DevCompileOptions, deps: DevCompileDeps, progress: (message: string) => void) {
+  const target = await deps.target(options.appDir);
+  const config = await loadRouteConfig(target.appDir);
+  const byPath = new Map(
+    [...discoverRoutes(target.appPaths), ...discoverPagesRoutes(target.pages)].map((route) => [route.path, route])
+  );
+  let discovered = [...byPath.values()];
+  if (options.routeFilter !== undefined && options.routeFilter.length > 0) {
+    discovered = filterRoutes(discovered, options.routeFilter, progress);
+  }
+  const result: Plan = { routes: [], skipped: [], headers: config.headers };
+  for (const route of compileOrder(discovered)) {
+    const resolved = resolveRoutePath(route.path, config);
+    const reason = skipReason(route, resolved);
+    if (reason !== null || resolved === null) {
+      result.skipped.push({ route: route.path, reason: reason ?? "needs sample params" });
+    } else {
+      result.routes.push({ route, requestPath: probeRequestPath(resolved) });
+    }
+  }
+  return { target, ...result };
+}
+
+export async function runDevCompile(
+  options: DevCompileOptions,
+  deps: DevCompileDeps = defaultDeps
+): Promise<DevCompileResult> {
+  const progress = options.onProgress ?? (() => {});
+  const { target, routes, skipped, headers } = await plan(options, deps, progress);
+  const workDir = path.join(
+    options.outputDir ?? path.join(target.appDir, ".next-leak"),
+    `compile-${new Date().toISOString().replace(/[:.]/g, "-")}`
+  );
+  await mkdir(workDir, { recursive: true });
+  const nextVersion = await deps.nextVersion(target.appDir);
+  progress(`${routes.length} routes to compile in one next dev${nextVersion === null ? "" : ` · next ${nextVersion}`}`);
+
+  const app = await deps.launch({
+    serverPath: target.nextBin,
+    dev: { appDir: target.appDir },
+    workDir,
+    appPort: await deps.freePort(),
+    bootstrapPath: options.bootstrapPath,
+    readyPath: READY_PATH,
+    ...(options.maxOldSpaceMb !== undefined && { maxOldSpaceMb: options.maxOldSpaceMb }),
+    ...(options.readyTimeoutMs !== undefined && { readyTimeoutMs: options.readyTimeoutMs }),
+    ...(options.nodePath !== undefined && { nodePath: options.nodePath }),
+  });
+  const control = { port: app.controlPort, token: app.controlToken };
+  const urlOf = (requestPath: string): string => `http://127.0.0.1:${app.appPort}${requestPath}`;
+  const result: DevCompileResult = {
+    appDir: target.appDir,
+    nextVersion,
+    workDir,
+    baseline: await deps.gc(control),
+    steps: [],
+    skipped,
+    rerequest: null,
+    stopped: null,
+  };
+  try {
+    // One at a time on purpose: the reading after each route is the point.
+    for (const [index, { route, requestPath }] of routes.entries()) {
+      if (options.signal?.aborted === true) {
+        result.stopped = "interrupted";
+        break;
+      }
+      const started = Date.now();
+      const status = await deps.request(urlOf(requestPath), headers);
+      const compileMs = Date.now() - started;
+      for (let extra = 0; extra < SETTLE_REQUESTS; extra += 1) {
+        await deps.request(urlOf(requestPath), headers);
+      }
+      const sample = await deps.gc(control);
+      result.steps.push({ route: route.path, kind: route.kind, requestPath, status, compileMs, sample });
+      const previous = result.steps.at(-2)?.sample ?? result.baseline;
+      progress(
+        `[${index + 1}/${routes.length}] ${route.path}: rss ${mb(sample.rss)} (${signed(sample.rss - previous.rss)}), ` +
+          `compiled in ${compileMs} ms`
+      );
+    }
+    if (result.stopped === null && result.steps.length > 0) {
+      for (const step of result.steps) {
+        await deps.request(urlOf(step.requestPath), headers);
+      }
+      result.rerequest = await deps.gc(control);
+    }
+  } catch (cause) {
+    const death = await app.explainExit();
+    result.stopped = death?.reason ?? (cause instanceof Error ? cause.message : String(cause));
+  } finally {
+    await app.close();
+  }
+  await writeFile(path.join(workDir, "compile.json"), `${JSON.stringify(result, null, 2)}\n`);
+  return result;
+}
+
+const mb = (bytes: number): string => `${(bytes / MB).toFixed(1)} MB`;
+const signed = (bytes: number): string => `${bytes >= 0 ? "+" : "−"}${mb(Math.abs(bytes))}`;
+const mean = (values: readonly number[]): number =>
+  values.length === 0 ? 0 : values.reduce((total, value) => total + value, 0) / values.length;
+
+/** Routes needed before the two halves of a run can be compared. */
+export const MIN_ROUTES_FOR_SHAPE = 8;
+
+/** A later route must cost this many times an earlier one, and at least… */
+const ACCELERATING_RATIO = 2;
+/** …this much more, so two near-zero averages do not make a ratio. */
+const ACCELERATING_FLOOR_BYTES = 4 * MB;
+
+export type CompileShape = "accelerating" | "proportional" | "too-few-routes";
+
+export type CompileSummary = {
+  /** RSS each route added over the one before it. */
+  rssDeltas: number[];
+  heapDeltas: number[];
+  totalRss: number;
+  totalHeap: number;
+  meanRssPerRoute: number;
+  /** Mean RSS added per route in the first and second half of the order. */
+  firstHalfRss: number;
+  secondHalfRss: number;
+  /**
+   * `accelerating`: later routes cost at least twice the earlier ones — memory
+   * grows faster than the number of routes. `proportional`: each route costs
+   * about the same, which is what compiling more code looks like.
+   */
+  shape: CompileShape;
+  /** RSS added by requesting everything again with nothing left to compile. */
+  rerequestRss: number | null;
+};
+
+export function summarizeCompile(result: Pick<DevCompileResult, "baseline" | "steps" | "rerequest">): CompileSummary {
+  const samples = [result.baseline, ...result.steps.map((step) => step.sample)];
+  const deltasOf = (read: (sample: HeapSample) => number): number[] =>
+    samples.slice(1).map((sample, index) => read(sample) - read(samples[index] ?? sample));
+  const rssDeltas = deltasOf((sample) => sample.rss);
+  const heapDeltas = deltasOf((sample) => sample.heapUsed);
+  const half = Math.floor(rssDeltas.length / 2);
+  const firstHalfRss = mean(rssDeltas.slice(0, half));
+  const secondHalfRss = mean(rssDeltas.slice(rssDeltas.length - half));
+  const last = samples.at(-1) ?? result.baseline;
+  let shape: CompileShape = "proportional";
+  if (rssDeltas.length < MIN_ROUTES_FOR_SHAPE) {
+    shape = "too-few-routes";
+  } else if (
+    secondHalfRss - firstHalfRss >= ACCELERATING_FLOOR_BYTES &&
+    secondHalfRss >= ACCELERATING_RATIO * Math.max(firstHalfRss, 0)
+  ) {
+    shape = "accelerating";
+  }
+  return {
+    rssDeltas,
+    heapDeltas,
+    totalRss: last.rss - result.baseline.rss,
+    totalHeap: last.heapUsed - result.baseline.heapUsed,
+    meanRssPerRoute: mean(rssDeltas),
+    firstHalfRss,
+    secondHalfRss,
+    shape,
+    rerequestRss: result.rerequest === null ? null : result.rerequest.rss - last.rss,
+  };
+}
+
+function shapeLines(summary: CompileSummary, routes: number): string[] {
+  const half = Math.floor(routes / 2);
+  const halves =
+    `first ${half} routes ${signed(summary.firstHalfRss)} each, last ${half} ${signed(summary.secondHalfRss)} each`;
+  switch (summary.shape) {
+    case "accelerating":
+      return [
+        `  ✖ accelerating: ${halves}`,
+        `      a route costs more the more routes were compiled before it — memory grows faster than the app`,
+      ];
+    case "proportional":
+      return [`  ✔ proportional: ${halves}`, `      each route costs about the same, whatever was compiled before it`];
+    case "too-few-routes":
+      return [
+        `  ? ${routes} routes compiled: fewer than the ${MIN_ROUTES_FOR_SHAPE} needed to compare early routes with late ones`,
+      ];
+  }
+}
+
+export function formatDevCompile(result: DevCompileResult): string {
+  const summary = summarizeCompile(result);
+  const lines = [
+    `next-leak dev --compile — ${result.appDir}${result.nextVersion === null ? "" : ` · next ${result.nextVersion}`}`,
+    "",
+    `  baseline (no route compiled): rss ${mb(result.baseline.rss)}, heap ${mb(result.baseline.heapUsed)}`,
+  ];
+  for (const [index, step] of result.steps.entries()) {
+    const flag = step.status >= 400 ? `  [HTTP ${step.status}]` : "";
+    lines.push(
+      `  ${String(index + 1).padStart(3)}. ${step.kind === "page" ? "page   " : "handler"} ${step.route}  ` +
+        `rss ${signed(summary.rssDeltas[index] ?? 0)}  heap ${signed(summary.heapDeltas[index] ?? 0)}  ` +
+        `${step.compileMs} ms${flag}`
+    );
+  }
+  if (result.steps.length > 0) {
+    lines.push(
+      "",
+      `  ${result.steps.length} routes compiled: rss ${signed(summary.totalRss)} (${signed(summary.meanRssPerRoute)} per route), ` +
+        `heap ${signed(summary.totalHeap)}`,
+      ...shapeLines(summary, result.steps.length)
+    );
+  }
+  if (summary.rerequestRss !== null) {
+    lines.push(
+      `  requesting all of them again, nothing left to compile: rss ${signed(summary.rerequestRss)}`
+    );
+  }
+  for (const skip of result.skipped) {
+    lines.push(`  skipped ${skip.route}: ${skip.reason}`);
+  }
+  if (result.stopped !== null) {
+    lines.push("", `  stopped early: ${result.stopped}`);
+  }
+  lines.push(
+    "",
+    "  Readings are resident memory of the process that compiles and renders, after a forced",
+    "  collection. Pages are compiled before route handlers, each group in path order.",
+    `  record: ${path.join(result.workDir, "compile.json")}`
+  );
+  return terminalSafe(lines.join("\n"));
+}

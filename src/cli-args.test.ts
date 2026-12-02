@@ -51,7 +51,8 @@ describe("parseCliArgs", () => {
         bisectDev: false,
         nodeRange: null,
         noGithub: false,
-        server: null,
+        compile: false,
+      server: null,
       failOn: null,
         json: false,
       },
@@ -97,6 +98,7 @@ describe("parseCliArgs", () => {
       bisectDev: false,
       nodeRange: null,
       noGithub: false,
+      compile: false,
       server: null,
       failOn: null,
       json: false,
@@ -658,7 +660,7 @@ describe("--fail-on and --json", () => {
     expect(parseCliArgs(["build", "app", "--json"])).toMatchObject({ kind: "error", message: expect.stringContaining('"--json"') });
     expect(parseCliArgs(["bisect", "app", "--next", "16.4.2..16.4.3", "--routes", "/x", "--fail-on", "leak"])).toMatchObject({
       kind: "error",
-      message: expect.stringContaining("--fail-on, --json and --server do not apply"),
+      message: expect.stringContaining("--fail-on, --json, --compile and --server do not apply"),
     });
   });
 });

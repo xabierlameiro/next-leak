@@ -141,7 +141,7 @@ function trimTrailingSlashes(value: string): string {
  * Segment-aware selector filtering: "/" selects only "/", "/api" selects
  * "/api" and "/api/health" but never "/apiary".
  */
-function filterRoutes(
+export function filterRoutes(
   routes: DiscoveredRoute[],
   selectors: readonly string[],
   progress: ProgressFn
@@ -162,7 +162,7 @@ function filterRoutes(
 }
 
 /** Why a route cannot be measured, or null when it can. */
-function skipReason(route: DiscoveredRoute, requestPath: string | null): string | null {
+export function skipReason(route: DiscoveredRoute, requestPath: string | null): string | null {
   if (route.unaddressableReason !== undefined) {
     return route.unaddressableReason;
   }
