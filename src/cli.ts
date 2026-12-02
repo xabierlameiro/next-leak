@@ -22,6 +22,8 @@ import { runSelfCheck } from "./self-check.js";
 import { killActiveChildren } from "./launcher.js";
 import { FAIL_ON_EXIT_CODE, failOnMatches, failOnSummary } from "./fail-on.js";
 import { formatReport } from "./report.js";
+import { formatAnalyze, runAnalyze } from "./analyze.js";
+import { SnapshotError } from "./heap-diff.js";
 import { RouteConfigError } from "./route-config.js";
 import { discoverPagesRoutes, discoverRoutes } from "./manifests.js";
 import { renderConfigSkeleton, writtenConfigNote } from "./route-guidance.js";
@@ -252,6 +254,18 @@ async function main(): Promise<void> {
     );
     return;
   }
+  if (parsed.kind === "analyze") {
+    if (!hasHeapHeadroom()) {
+      reexecWithHeadroom();
+      return;
+    }
+    const result = await runAnalyze({
+      ...parsed.options,
+      onProgress: (message) => console.error(`· ${terminalSafe(message)}`),
+    });
+    console.log(parsed.options.json ? JSON.stringify(result, null, 2) : formatAnalyze(result));
+    return;
+  }
   if (parsed.kind === "bisect") {
     if (!hasHeapHeadroom()) {
       reexecWithHeadroom();
@@ -372,7 +386,7 @@ async function main(): Promise<void> {
 try {
   await main();
 } catch (cause: unknown) {
-  if (cause instanceof TargetError || cause instanceof RouteConfigError) {
+  if (cause instanceof TargetError || cause instanceof RouteConfigError || cause instanceof SnapshotError) {
     console.error(`error: ${terminalSafe(cause.message)}`);
   } else {
     console.error(cause);
