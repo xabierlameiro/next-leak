@@ -63,6 +63,32 @@ function unmeasured(report: RunReport): string[] {
   return rest.length === 0 ? [] : ["", "<details><summary>Routes without a verdict</summary>", "", ...rest, "", "</details>"];
 }
 
+const REPOSITORY = "https://github.com/xabierlameiro/next-leak";
+const LOGO = "https://raw.githubusercontent.com/xabierlameiro/next-leak/main/docs/logo.svg";
+
+const plural = (count: number): string => (count === 1 ? "route" : "routes");
+
+/** The run in one line: what a reader takes away without opening the table. */
+export function headline(report: Pick<RunReport, "routes">): string {
+  const verdicts = report.routes.flatMap((route) => {
+    if (route.status === "measured") {
+      return [effectiveVerdict(route)];
+    }
+    return route.status === "died-of-heap" || route.status === "died-of-memory" ? ["leak" as const] : [];
+  });
+  const leaks = verdicts.filter((verdict) => verdict === "leak").length;
+  if (leaks > 0) {
+    return `${VERDICT_ICON.leak} ${leaks} of ${verdicts.length} ${plural(verdicts.length)} ${leaks === 1 ? "leaks" : "leak"}`;
+  }
+  if (verdicts.length === 0) {
+    return "no verdict";
+  }
+  const open = verdicts.filter((verdict) => verdict !== "stable").length;
+  return open > 0
+    ? `no leak, ${open} of ${verdicts.length} ${plural(verdicts.length)} not stable`
+    : `${VERDICT_ICON.stable} no leak in ${verdicts.length} ${plural(verdicts.length)}`;
+}
+
 /**
  * The run as GitHub-flavoured Markdown: what a job summary or a pull request
  * comment shows. One row per route that produced a verdict; the full report
@@ -95,9 +121,9 @@ export function formatMarkdown(report: RunReport, comparison?: Comparison): stri
   const footer =
     `${coverageLine(report)} · ${cycles} cycles × ${loadRequests} requests · ` +
     `next ${environment.nextVersion ?? "unknown"}${report.server === "dev" ? " (next dev)" : ""} · ` +
-    `node ${environment.nodeVersion} · next-leak ${environment.nextLeakVersion}`;
+    `node ${environment.nodeVersion} · [next-leak](${REPOSITORY}) ${environment.nextLeakVersion}`;
   return [
-    "### next-leak",
+    `### <img src="${LOGO}" width="22" height="22" align="top" alt=""> next-leak · ${headline(report)}`,
     "",
     ...table,
     ...(notes.length === 0 ? [] : ["", ...notes]),

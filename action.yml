@@ -21,6 +21,9 @@ inputs:
   baseline:
     description: 'Compare each pull request with the base branch: runs on the default branch are cached, and a pull request shows which routes got worse or better'
     default: "true"
+  report-artifact:
+    description: 'Name of the artifact that carries report.html, the full report of the run. Empty uploads nothing'
+    default: next-leak-report
   version:
     description: 'next-leak version to run from npm. Default is the version of this action'
     default: ""
@@ -38,6 +41,9 @@ outputs:
   summary:
     description: 'Path of the Markdown summary'
     value: ${{ steps.run.outputs.summary }}
+  report:
+    description: 'Path of report.html, the full report'
+    value: ${{ steps.run.outputs.report }}
 
 runs:
   using: composite
@@ -60,9 +66,18 @@ runs:
         NEXT_LEAK_VERSION: ${{ inputs.version }}
         NEXT_LEAK_COMMAND: ${{ inputs.command }}
         NEXT_LEAK_PR: ${{ github.event.pull_request.number }}
+        NEXT_LEAK_REPORT_ARTIFACT: ${{ inputs.report-artifact }}
         NEXT_LEAK_BASE_DIR: ${{ runner.temp }}/next-leak-base
         NEXT_LEAK_SAVE_BASE: ${{ inputs.baseline == 'true' && github.event_name == 'push' && github.ref_name == github.event.repository.default_branch }}
         GH_TOKEN: ${{ inputs.github-token }}
+
+    - if: always() && inputs.report-artifact != '' && steps.run.outputs.report != ''
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.report-artifact }}
+        path: ${{ steps.run.outputs.report }}
+        if-no-files-found: ignore
+        overwrite: true
 
     - if: always() && steps.run.outputs.save-base == 'true'
       uses: actions/cache/save@v6

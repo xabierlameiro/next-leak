@@ -1,4 +1,4 @@
-# next-leak
+# <img src="https://raw.githubusercontent.com/xabierlameiro/next-leak/main/docs/logo.svg" width="36" height="36" align="top" alt=""> next-leak
 
 [![npm](https://img.shields.io/npm/v/next-leak.svg)](https://www.npmjs.com/package/next-leak)
 [![CI](https://github.com/xabierlameiro/next-leak/actions/workflows/ci.yml/badge.svg)](https://github.com/xabierlameiro/next-leak/actions/workflows/ci.yml)
@@ -664,6 +664,7 @@ steps:
 | `fail-on` | `leak` | Verdicts that fail the job. Empty reports without failing |
 | `comment` | `true` | Post the summary on the pull request and rewrite it on later runs. Without `pull-requests: write` (a pull request from a fork) it warns and goes on |
 | `baseline` | `true` | Compare each pull request with the base branch (below) |
+| `report-artifact` | `next-leak-report` | Name of the artifact that carries `report.html`, linked from the comment. Empty uploads nothing |
 | `version` | the action's | next-leak version run from npm |
 | `command` | `npx next-leak@<version>` | How to run it, e.g. `pnpm exec next-leak` when it is a devDependency |
 
@@ -675,8 +676,8 @@ leak is not blamed on the pull request that happens to measure it. Trigger the
 workflow on both `push` to the default branch and `pull_request`, with the
 same `args`.
 
-Outputs: `exit-code` (next-leak's own: 2 when `fail-on` matched) and `summary`
-(the Markdown file). A full run takes minutes per route, so name the routes
+Outputs: `exit-code` (next-leak's own: 2 when `fail-on` matched), `summary`
+(the Markdown file) and `report` (`report.html`). A full run takes minutes per route, so name the routes
 that matter with `--routes` and start from `--quick`; `--confirm-budget` caps
 what second passes may add.
 
