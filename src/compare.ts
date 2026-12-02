@@ -121,8 +121,13 @@ export async function compareWithFile(
 }
 
 const MB = 1024 * 1024;
-const growth = (bytes: number | null): string =>
-  bytes === null ? "" : ` (${bytes >= 0 ? "+" : ""}${(bytes / MB).toFixed(2)} MB/1000 req)`;
+function growth(bytes: number | null): string {
+  if (bytes === null) {
+    return "";
+  }
+  const sign = bytes >= 0 ? "+" : "";
+  return ` (${sign}${(bytes / MB).toFixed(2)} MB/1000 req)`;
+}
 
 /** What changed for one route, in a few words: a table cell or the end of a line. */
 export function describeChange(change: RouteChange): string {
