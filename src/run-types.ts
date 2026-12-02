@@ -329,6 +329,11 @@ export type RunOptions = {
    */
   dev?: boolean;
   /**
+   * A custom server file to run instead of the standalone `server.js`, from
+   * the app directory. It must listen on `PORT` and `HOSTNAME`.
+   */
+  server?: string;
+  /**
    * Growth the self-check measured on its planted leak, when one ran before
    * this measurement. Its presence is what lets the report say a `stable`
    * verdict was produced by a harness known to work.

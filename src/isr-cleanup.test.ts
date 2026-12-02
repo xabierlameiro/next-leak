@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { cacheRoots, inBatches, listCache, removeNewEntries, type CacheFs } from "./isr-cleanup.js";
+import { cacheRoots, cacheRootsIn, inBatches, listCache, removeNewEntries, type CacheFs } from "./isr-cleanup.js";
 
 let standalone: string;
 let app: string;
@@ -229,4 +229,10 @@ describe("removeNewEntries over a deep tree", () => {
     expect((await removeNewEntries(before)).files).toBe(1200);
     expect((await readdir(app)).sort()).toEqual(["blog", "index.html"]);
   }, 30_000);
+});
+
+describe("cacheRootsIn", () => {
+  it("is where a custom server started in the app directory writes", () => {
+    expect(cacheRootsIn("/apps/shop")).toEqual(["/apps/shop/.next/server/app", "/apps/shop/.next/cache"]);
+  });
 });

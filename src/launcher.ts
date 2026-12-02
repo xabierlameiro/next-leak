@@ -50,6 +50,8 @@ export type LaunchOptions = {
    * there, and both processes open a channel.
    */
   dev?: { appDir: string };
+  /** Directory the server starts in. Default: the one `serverPath` is in. */
+  cwd?: string;
   hostname?: string;
   /**
    * Path the readiness probe asks for. Defaults to `/`, but a run should pass
@@ -350,7 +352,7 @@ export function spawnSpec(
   return {
     command,
     args: [...instrumentation, options.serverPath],
-    cwd: path.dirname(options.serverPath),
+    cwd: options.cwd ?? path.dirname(options.serverPath),
     env: {
       ...process.env,
       ...options.env,

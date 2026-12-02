@@ -44,7 +44,12 @@ const codeOf = (cause: unknown): string | undefined => (cause as NodeJS.ErrnoExc
 
 /** The directories a standalone server writes its caches to. */
 export function cacheRoots(serverPath: string): string[] {
-  const nextDir = path.join(path.dirname(serverPath), ".next");
+  return cacheRootsIn(path.dirname(serverPath));
+}
+
+/** The same, for a server that runs from `dir` whatever file starts it. */
+export function cacheRootsIn(dir: string): string[] {
+  const nextDir = path.join(dir, ".next");
   return [path.join(nextDir, "server", "app"), path.join(nextDir, "cache")];
 }
 

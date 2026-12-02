@@ -42,6 +42,13 @@ describe("spawnSpec", () => {
     }
   });
 
+  it("starts a custom server from the directory it is given", () => {
+    const spec = spawnSpec({ ...base, serverPath: "/app/dist/server.js", cwd: "/app" }, "127.0.0.1", "t");
+    expect(spec.cwd).toBe("/app");
+    expect(spec.args.at(-1)).toBe("/app/dist/server.js");
+    expect(spec.env["PORT"]).toBeDefined();
+  });
+
   it("starts a standalone server as before", () => {
     const spec = spawnSpec({ ...base, serverPath: "/app/.next/standalone/server.js" }, "0.0.0.0", "t");
 

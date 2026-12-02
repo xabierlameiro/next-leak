@@ -51,7 +51,8 @@ describe("parseCliArgs", () => {
         bisectDev: false,
         nodeRange: null,
         noGithub: false,
-        failOn: null,
+        server: null,
+      failOn: null,
         json: false,
       },
     });
@@ -96,6 +97,7 @@ describe("parseCliArgs", () => {
       bisectDev: false,
       nodeRange: null,
       noGithub: false,
+      server: null,
       failOn: null,
       json: false,
     });
@@ -656,7 +658,7 @@ describe("--fail-on and --json", () => {
     expect(parseCliArgs(["build", "app", "--json"])).toMatchObject({ kind: "error", message: expect.stringContaining('"--json"') });
     expect(parseCliArgs(["bisect", "app", "--next", "16.4.2..16.4.3", "--routes", "/x", "--fail-on", "leak"])).toMatchObject({
       kind: "error",
-      message: expect.stringContaining("--fail-on and --json do not apply"),
+      message: expect.stringContaining("--fail-on, --json and --server do not apply"),
     });
   });
 });
@@ -679,5 +681,21 @@ describe("analyze", () => {
       message: expect.stringContaining('"--cycles" does not apply to "next-leak analyze"'),
     });
     expect(parseCliArgs(["analyze", "a", "b", "--app"]).kind).toBe("error");
+  });
+});
+
+describe("--server", () => {
+  it("is made absolute on a server run", () => {
+    const parsed = parseCliArgs(["app", "--server", "server.js"]);
+    expect(parsed.kind === "run" && parsed.options.server).toBe(path.resolve("server.js"));
+  });
+
+  it("does not apply to dev, build or bisect", () => {
+    expect(parseCliArgs(["dev", "app", "--server", "server.js"])).toMatchObject({
+      kind: "error",
+      message: expect.stringContaining('"--server" does not apply to "next-leak dev"'),
+    });
+    expect(parseCliArgs(["build", "app", "--server", "server.js"]).kind).toBe("error");
+    expect(parseCliArgs(["bisect", "app", "--next", "16.4.2..16.4.3", "--routes", "/x", "--server", "s.js"]).kind).toBe("error");
   });
 });

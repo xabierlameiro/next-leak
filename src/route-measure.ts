@@ -4,7 +4,7 @@ import path from "node:path";
 import { attributeDiff } from "./attribution.js";
 import type { HeapSample } from "./control-server.js";
 import { SnapshotError, type HeapDiff } from "./heap-diff.js";
-import { cacheRoots, listCache, removeNewEntries, type CacheListing } from "./isr-cleanup.js";
+import { cacheRoots, cacheRootsIn, listCache, removeNewEntries, type CacheListing } from "./isr-cleanup.js";
 import { auditMeasurement } from "./judge.js";
 import { DEFAULT_MAX_OLD_SPACE_MB } from "./launcher.js";
 import type { DiscoveredRoute } from "./manifests.js";
@@ -108,6 +108,7 @@ async function ritualOptionsFor(
   return {
     serverPath: target.standaloneServer,
     ...(options.dev === true && { dev: { appDir: target.appDir } }),
+    ...(target.serverCwd !== undefined && { serverCwd: target.serverCwd }),
     route: requestPath,
     workDir: path.join(
       workDir,
@@ -207,7 +208,8 @@ async function withCacheCleanup<T>(context: MeasurementContext, run: () => Promi
   if (context.options.dev === true) {
     return run();
   }
-  const roots = cacheRoots(context.target.standaloneServer);
+  const { serverCwd, standaloneServer } = context.target;
+  const roots = serverCwd === undefined ? cacheRoots(standaloneServer) : cacheRootsIn(serverCwd);
   let before: CacheListing;
   try {
     before = await listCache(roots);
