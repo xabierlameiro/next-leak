@@ -53,6 +53,8 @@ export type CliRunOptions = {
   nodeRange: string | null;
   /** `next-leak bisect`: do not list pull requests from api.github.com. */
   noGithub: boolean;
+  /** A custom server file to run instead of the standalone `server.js`. */
+  server: string | null;
   /** Exit 2 when a route's verdict is one of these. */
   failOn: FailOnVerdict[] | null;
   /** Print run.json to stdout instead of the text report. */
@@ -166,6 +168,7 @@ const RUN_ONLY_FLAGS: ReadonlyArray<[keyof CliRunOptions, string]> = [
   ["keepSnapshots", "--keep-snapshots"],
   ["keepRuns", "--keep-runs"],
   ["writeConfig", "--write-config"],
+  ["server", "--server"],
   ["failOn", "--fail-on"],
   ["json", "--json"],
 ];
@@ -274,6 +277,14 @@ const FLAGS: FlagSpec[] = [
     flag: "--self-check",
     value: "none",
     help: "Measure a planted leak first to prove the harness works here — costs one extra route's worth of time",
+  },
+  {
+    flag: "--server",
+    value: "string",
+    argName: "<file>",
+    help:
+      "Measure a custom server: run this file from the app directory instead of .next/standalone/server.js — " +
+      "it must listen on PORT and HOSTNAME; no standalone output needed",
   },
   {
     flag: "--fail-on",
@@ -563,6 +574,9 @@ function applyFlag(spec: FlagSpec, value: string, options: CliRunOptions): FlagO
     case "--json":
       options.json = true;
       return FLAG_OK;
+    case "--server":
+      options.server = path.resolve(value);
+      return FLAG_OK;
     case "--output":
       // The measured server runs with its cwd in .next/standalone and receives
       // this directory through NEXT_LEAK_DIR. Left relative, the server writes
@@ -617,6 +631,9 @@ function parseFlagAt(argv: string[], index: number, options: CliRunOptions): Fla
 
 /** Options a server run accepts one at a time but not together. */
 function runConflict(options: CliRunOptions): string | null {
+  if (options.server !== null && options.dev) {
+    return `option "--server" does not apply to "next-leak dev", which starts next dev itself`;
+  }
   if (options.attributeBuild) {
     return `option "--attribute" applies only to "next-leak build": a run already names what it retains — see --help`;
   }
@@ -635,11 +652,18 @@ function bisectRoute(options: CliRunOptions): { route: string } | { error: strin
   if (route === undefined || others.length > 0) {
     return { error: `"next-leak bisect" measures one route — pass it with --routes, e.g. --routes /blog/[slug]` };
   }
-  if (options.attributeBuild || options.writeConfig || options.selfCheck || options.failOn !== null || options.json) {
+  if (
+    options.attributeBuild ||
+    options.writeConfig ||
+    options.selfCheck ||
+    options.failOn !== null ||
+    options.json ||
+    options.server !== null
+  ) {
     return {
       error:
         `"next-leak bisect" measures one route per version; ` +
-        `--attribute, --write-config, --self-check, --fail-on and --json do not apply`,
+        `--attribute, --write-config, --self-check, --fail-on, --json and --server do not apply`,
     };
   }
   if ((options.repeat ?? 1) > 1) {
@@ -751,6 +775,7 @@ export function parseCliArgs(argv: string[]): ParsedCli {
     bisectDev: false,
     nodeRange: null,
     noGithub: false,
+    server: null,
     failOn: null,
     json: false,
   };

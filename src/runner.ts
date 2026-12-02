@@ -352,7 +352,10 @@ export async function runMeasurement(
   deps: RunnerDeps = defaultDeps
 ): Promise<RunReport> {
   const progress = options.onProgress ?? (() => {});
-  const target = options.dev === true ? await devTarget(options.appDir) : await validateTarget(options.appDir);
+  const target = options.dev === true ? await devTarget(options.appDir) : await validateTarget(options.appDir, options.server);
+  if (options.server !== undefined) {
+    progress(`custom server: ${options.server}, started in ${target.appDir}`);
+  }
   const { routes, routeConfig, registry, nextVersion, parameters } = await planRun(
     options,
     target,

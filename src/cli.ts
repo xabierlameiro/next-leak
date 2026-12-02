@@ -157,11 +157,11 @@ async function runBuildCommand(
  * this cannot reconstruct, and losing them to a convenience flag is worse than
  * printing the fragment and letting them merge it.
  */
-async function writeConfigSkeleton(appDir: string, dev: boolean): Promise<void> {
+async function writeConfigSkeleton(appDir: string, dev: boolean, server: string | null): Promise<void> {
   // A dev app has no build to read, and nothing prerendered to suggest values from.
   const target = dev
     ? { ...(await validateDevTarget(appDir)), prerender: undefined }
-    : await validateTarget(appDir);
+    : await validateTarget(appDir, server ?? undefined);
   const routes = [...discoverRoutes(target.appPaths), ...discoverPagesRoutes(target.pages)]
     .filter((route) => route.dynamic && route.unaddressableReason === undefined)
     .map((route) => route.path);
@@ -278,7 +278,7 @@ async function main(): Promise<void> {
     return;
   }
   if (parsed.options.writeConfig) {
-    await writeConfigSkeleton(parsed.options.appDir, parsed.options.dev);
+    await writeConfigSkeleton(parsed.options.appDir, parsed.options.dev, parsed.options.server);
     return;
   }
   if (!hasHeapHeadroom()) {
@@ -349,6 +349,7 @@ async function main(): Promise<void> {
     ...(options.repeat !== null && { repeat: options.repeat }),
     ...(nodeBinaries !== undefined && { nodeBinaries }),
     ...(options.dev && { dev: true }),
+    ...(options.server !== null && { server: options.server }),
     ...(options.output !== null && { outputDir: options.output }),
     onProgress: (message) => console.error(`· ${terminalSafe(message)}`),
   });

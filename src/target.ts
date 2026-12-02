@@ -11,7 +11,7 @@ import {
   type RoutesManifest,
 } from "./manifests.js";
 
-export type TargetErrorCode = "NO_BUILD" | "NO_STANDALONE" | "BAD_MANIFEST";
+export type TargetErrorCode = "NO_BUILD" | "NO_STANDALONE" | "NO_SERVER" | "BAD_MANIFEST";
 
 export class TargetError extends Error {
   readonly code: TargetErrorCode;
@@ -31,6 +31,12 @@ export type ValidatedTarget = {
    * to the workspace root for a monorepo.
    */
   standaloneServer: string;
+  /**
+   * Set for a custom server (`--server`): the directory it runs from, which is
+   * the app's, not the file's. A custom server calls `next()` against the
+   * `.next` beside it and has no standalone tree.
+   */
+  serverCwd?: string;
   appPaths: AppPathsManifest;
   pages: PagesManifest;
   /** Absent on builds that do not emit it; nothing downstream reads it. */
@@ -117,7 +123,7 @@ async function findStandaloneServer(
  * `output: "standalone"` and readable route manifests. Fails fast with an
  * actionable message otherwise.
  */
-export async function validateTarget(appDir: string): Promise<ValidatedTarget> {
+export async function validateTarget(appDir: string, customServer?: string): Promise<ValidatedTarget> {
   const nextDir = path.resolve(appDir, ".next");
   if (!(await exists(nextDir))) {
     throw new TargetError(
@@ -126,7 +132,11 @@ export async function validateTarget(appDir: string): Promise<ValidatedTarget> {
     );
   }
 
-  const standaloneServer = await findStandaloneServer(appDir, path.join(nextDir, "standalone"));
+  if (customServer !== undefined && !(await exists(customServer))) {
+    throw new TargetError("NO_SERVER", `No server file at ${customServer} (--server).`);
+  }
+  const standaloneServer =
+    customServer ?? (await findStandaloneServer(appDir, path.join(nextDir, "standalone")));
   if (standaloneServer === undefined) {
     // This is the first wall every new user hits, so the message carries the
     // exact fix — three real apps needed hand-patching before this existed.
@@ -139,7 +149,8 @@ export async function validateTarget(appDir: string): Promise<ValidatedTarget> {
         `      // ...your existing config\n` +
         `    };\n\n` +
         `then rebuild:  next build\n` +
-        `This only changes how the build is packaged — not how your app behaves.`
+        `This only changes how the build is packaged — not how your app behaves.\n` +
+        `An app with its own server file is measured with --server <file> instead.`
     );
   }
 
@@ -180,6 +191,7 @@ export async function validateTarget(appDir: string): Promise<ValidatedTarget> {
   return {
     appDir: path.resolve(appDir),
     standaloneServer,
+    ...(customServer !== undefined && { serverCwd: path.resolve(appDir) }),
     appPaths,
     pages,
     routes,

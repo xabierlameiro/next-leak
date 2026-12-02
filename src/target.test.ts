@@ -150,3 +150,41 @@ describe("validateTarget", () => {
     expect(error).toBeInstanceOf(Error);
   });
 });
+
+describe("validateTarget with a custom server", () => {
+  async function buildWithoutStandalone(): Promise<string> {
+    const appDir = await makeAppDir();
+    await mkdir(path.join(appDir, ".next", "server"), { recursive: true });
+    await cp(
+      new URL("app-paths-manifest.json", FIXTURES),
+      path.join(appDir, ".next", "server", "app-paths-manifest.json")
+    );
+    return appDir;
+  }
+
+  it("needs no standalone output and runs the file from the app directory", async () => {
+    const appDir = await buildWithoutStandalone();
+    const server = path.join(appDir, "dist", "server.js");
+    await mkdir(path.dirname(server), { recursive: true });
+    await writeFile(server, "// custom\n");
+    const target = await validateTarget(appDir, server);
+    expect(target.standaloneServer).toBe(server);
+    expect(target.serverCwd).toBe(path.resolve(appDir));
+  });
+
+  it("names a server file that is not there", async () => {
+    const appDir = await buildWithoutStandalone();
+    await expect(validateTarget(appDir, path.join(appDir, "server.js"))).rejects.toMatchObject({
+      code: "NO_SERVER",
+      message: expect.stringContaining("(--server)"),
+    });
+  });
+
+  it("points at --server when there is no standalone output", async () => {
+    const appDir = await buildWithoutStandalone();
+    await expect(validateTarget(appDir)).rejects.toMatchObject({
+      code: "NO_STANDALONE",
+      message: expect.stringContaining("--server <file>"),
+    });
+  });
+});
