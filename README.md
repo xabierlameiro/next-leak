@@ -708,6 +708,7 @@ steps:
 | `only-regressions` | `true` | On a pull request compared with the base branch, fail only for routes that got worse than there, grow faster or are new. A leak the base branch already has is reported and does not fail the job |
 | `comment` | `true` | Post the summary on the pull request and rewrite it on later runs. Without `pull-requests: write` (a pull request from a fork) it warns and goes on |
 | `baseline` | `true` | Compare each pull request with the base branch (below) |
+| `self-check` | `true` | On the default branch runs that store the baseline, run `--self-check` first: a planted leak the harness has to find on this runner. Pull request runs skip it |
 | `report-artifact` | `next-leak-report` | Name of the artifact that carries `report.html`, linked from the comment. Empty uploads nothing |
 | `version` | the action's | next-leak version run from npm |
 | `command` | `npx next-leak@<version>` | How to run it, e.g. `pnpm exec next-leak` when it is a devDependency |
