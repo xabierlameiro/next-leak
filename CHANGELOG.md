@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.24.0](https://github.com/xabierlameiro/next-leak/compare/v0.23.0...v0.24.0) (2026-12-03)
+
+
+### Features
+
+* **action:** self-check the runner on default branch runs ([#165](https://github.com/xabierlameiro/next-leak/issues/165)) ([927b480](https://github.com/xabierlameiro/next-leak/commit/927b480d50bbf5bcf5a2c57f985f37eb824ad8a5))
+
+
+### Bug Fixes
+
+* a long series is not acquitted by a noisy last third ([#161](https://github.com/xabierlameiro/next-leak/issues/161)) ([1910f8f](https://github.com/xabierlameiro/next-leak/commit/1910f8f024b0f26a9fd0d64c1f97a8f4ed12867e))
+* discover a page prerendered per locale under its own path ([#163](https://github.com/xabierlameiro/next-leak/issues/163)) ([840239c](https://github.com/xabierlameiro/next-leak/commit/840239c9cfd1503b59e6377071579b3f15fb2bea))
+* self-check noise came from its own server, and it ignored --quick ([#164](https://github.com/xabierlameiro/next-leak/issues/164)) ([5500455](https://github.com/xabierlameiro/next-leak/commit/5500455d08341bb3ec95a67fbcb7f4d40287da5d))
+
 ## [0.23.0](https://github.com/xabierlameiro/next-leak/compare/v0.22.0...v0.23.0) (2026-12-03)
 
 
