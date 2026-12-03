@@ -36,3 +36,5 @@ export { loadRouteConfig, resolveRoutePath, RouteConfigError, ROUTE_CONFIG_FILE 
 export type { RouteConfig } from "./route-config.js";
 export { checkRuntime } from "./guards.js";
 export { parseCliArgs, helpText } from "./cli-args.js";
+export { RUN_SCHEMA_VERSION, runSchema, parseRun, routeVerdict } from "./run-schema.js";
+export type { Run, RunRoute } from "./run-schema.js";

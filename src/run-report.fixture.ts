@@ -40,6 +40,7 @@ const cleanPhases = () => ({
 
 export function makeRunReport(): RunReport {
   return {
+    schemaVersion: 1,
     appDir: "/apps/shop",
     startedAt: "2026-07-20T12:00:00.000Z",
     workDir: "/apps/shop/.next-leak/2026-07-20T12-00-00-000Z",

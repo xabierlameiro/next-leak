@@ -33,6 +33,7 @@ export type CliRunOptions = {
   /** Seconds each measured process gets to boot before the route is failed. */
   readyTimeoutSeconds: number | null;
   quick: boolean;
+  ci: boolean;
   noResolve: boolean;
   selfCheck: boolean;
   diffAll: boolean;
@@ -174,6 +175,7 @@ const RUN_ONLY_FLAGS: ReadonlyArray<[keyof CliRunOptions, string]> = [
   ["maxOldSpaceMb", "--max-old-space"],
   ["readyTimeoutSeconds", "--ready-timeout"],
   ["quick", "--quick"],
+  ["ci", "--ci"],
   ["noResolve", "--no-resolve"],
   ["selfCheck", "--self-check"],
   ["diffAll", "--diff-all"],
@@ -268,6 +270,11 @@ const FLAGS: FlagSpec[] = [
     flag: "--quick",
     value: "none",
     help: "Fast preset: 2000 requests x 4 cycles, 8s idle — same cycle count as the default, less traffic per cycle",
+  },
+  {
+    flag: "--ci",
+    value: "none",
+    help: "Preset for a CI job: the --quick load, and a second pass only for a verdict that can fail the job (--fail-on, leak by default) or that could not be called",
   },
   { flag: "--diff-all", value: "none", help: "Diff snapshots for stable routes too (slow)" },
   {
@@ -605,6 +612,9 @@ function applyFlag(spec: FlagSpec, value: string, options: CliRunOptions): FlagO
     case "--quick":
       options.quick = true;
       return FLAG_OK;
+    case "--ci":
+      options.ci = true;
+      return FLAG_OK;
     case "--diff-all":
       options.diffAll = true;
       return FLAG_OK;
@@ -727,6 +737,7 @@ const LOAD_ONLY_FLAGS: ReadonlyArray<[keyof CliRunOptions, string]> = [
   ["idleSeconds", "--idle"],
   ["warmupRequests", "--warmup"],
   ["quick", "--quick"],
+  ["ci", "--ci"],
   ["noResolve", "--no-resolve"],
   ["selfCheck", "--self-check"],
   ["diffAll", "--diff-all"],
@@ -907,6 +918,7 @@ export function parseCliArgs(argv: string[]): ParsedCli {
     maxOldSpaceMb: null,
     readyTimeoutSeconds: null,
     quick: false,
+    ci: false,
     noResolve: false,
     selfCheck: false,
     diffAll: false,

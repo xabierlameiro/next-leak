@@ -10,7 +10,7 @@ inputs:
     description: 'Directory of the built Next.js app (output "standalone", or pass --server in args)'
     default: "."
   args:
-    description: 'Extra next-leak options, e.g. "--routes /api,/blog --quick"'
+    description: 'Extra next-leak options, e.g. "--routes /api,/blog --ci"'
     default: ""
   fail-on:
     description: 'Verdicts that fail the job, comma-separated (leak, saturating, pressure, inconclusive). Empty never fails on a verdict'

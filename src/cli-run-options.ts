@@ -1,5 +1,6 @@
 import type { CliRunOptions } from "./cli-args.js";
 import type { RunOptions } from "./run-types.js";
+import type { TrendVerdict } from "./trend.js";
 import type { SelfCheckOptions } from "./self-check.js";
 
 /**
@@ -15,9 +16,18 @@ export function measurementOptionsFrom(
   // default cycle count — what it trades away is traffic per cycle, so the
   // gate sits on its noise floor and the run is less sensitive to slow leaks.
   // Explicit flags override it, so `--quick --cycles 6` works.
-  const quickPreset = options.quick ? { loadRequests: 2000, cycles: 4, idleMs: 8000 } : {};
+  const quickPreset =
+    options.quick || options.ci ? { loadRequests: 2000, cycles: 4, idleMs: 8000 } : {};
+  // A CI job is read by its exit code, so a second pass is spent only where it
+  // can change it: on a verdict the job fails on, and on one that could not be
+  // called and may turn into it. A `saturating` or `stable` first pass is kept
+  // as it is, which is where a slow leak that needs sixteen cycles is missed.
+  const ciPreset = options.ci
+    ? { secondPassFor: [...new Set<TrendVerdict>([...(options.failOn ?? ["leak"]), "inconclusive"])] }
+    : {};
   return {
     ...quickPreset,
+    ...ciPreset,
     ...(options.cycles !== null && { cycles: options.cycles }),
     ...(options.confirmBudgetMinutes !== null && {
       confirmBudgetMs: options.confirmBudgetMinutes * 60_000,

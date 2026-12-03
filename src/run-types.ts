@@ -240,6 +240,8 @@ export type RunParameters = {
 };
 
 export type RunReport = {
+  /** See `RUN_SCHEMA_VERSION`: the version of the fields `runSchema` describes. */
+  schemaVersion: number;
   appDir: string;
   startedAt: string;
   workDir: string;
@@ -308,6 +310,11 @@ export type RunOptions = {
    * call it. Default true: the run should answer the question it was asked.
    */
   resolveInconclusive?: boolean;
+  /**
+   * First-pass verdicts worth measuring again. Default: all of them. A CI run
+   * narrows it to the verdicts that decide its exit code.
+   */
+  secondPassFor?: TrendVerdict[];
   /**
    * How many times to measure each route, each from a fresh server. Default 1.
    *

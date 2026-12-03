@@ -245,6 +245,12 @@ export function confirmationFor(report: RouteReport): Confirmation | null {
   return { reason: `low confidence (${variance.join(", ")})`, budgeted: true };
 }
 
+/** Whether the run was asked to spend a second pass on this first-pass verdict. */
+function earnsSecondPass(context: MeasurementContext, first: RouteReport): boolean {
+  const wanted = context.options.secondPassFor;
+  return wanted === undefined || (first.status === "measured" && wanted.includes(effectiveVerdict(first)));
+}
+
 function clock(context: MeasurementContext): () => number {
   return context.deps.now ?? Date.now;
 }
@@ -273,6 +279,7 @@ async function confirmBorderline(
   if (
     confirmation === null ||
     context.options.resolveInconclusive === false ||
+    !earnsSecondPass(context, first) ||
     context.options.signal?.aborted === true
   ) {
     return first;
@@ -558,7 +565,12 @@ async function measureWithResolution(
       first.status === "measured"
         ? reasonToResolve(effectiveVerdict(first), first.trend.promotedFrom)
         : null;
-    if (first.status !== "measured" || context.options.resolveInconclusive === false || reason === null) {
+    if (
+      first.status !== "measured" ||
+      context.options.resolveInconclusive === false ||
+      reason === null ||
+      !earnsSecondPass(context, first)
+    ) {
       return first;
     }
     // A Ctrl+C that lands after the first pass must not start a second one:

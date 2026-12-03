@@ -199,6 +199,7 @@ Every report prints the gate it used.
 | `--max-old-space <mb>` | 512 | Heap cap of each measured process. Raise it for apps whose legitimate working set is larger, or they die under measurement. Memory outside the heap is not capped: a process the kernel's out-of-memory killer ends mid-run (its cgroup's `oom_kill` count rose, Linux) is reported `leak`, as `died-of-memory` |
 | `--ready-timeout <seconds>` | 60 | How long each measured process gets to start listening. Raise it for apps that boot slowly. A process that never listens reports whatever it wrote to stderr while trying |
 | `--quick` | off | Fast preset (2000 requests × 4 cycles, 8s idle) — the exact profile the real-app validation ran with. Same cycle count as the default; what it trades away is traffic per cycle, so it sits on the noise floor and is less sensitive to slow leaks. Explicit flags override it |
+| `--ci` | off | Preset for a CI job: the `--quick` load, and a second pass only where it can change the exit code — on a verdict in `--fail-on` (`leak` when there is none) and on a route the first pass could not call. A `saturating` or low-confidence `stable` first pass is reported as it is, so a slow leak that only shows over 16 cycles is not looked for; run without it when that is the question. Explicit flags override it |
 | `--no-resolve` | off | Skip the second pass on inconclusive routes and every confirmation from a fresh server |
 | `--self-check` | off | Measure a planted leak first to prove the harness works here. Costs one route's worth of time; a run that cannot detect 8 KB per request produces verdicts worth nothing. It also measures the harness's own noise a cycle (over at least 8 cycles, from the spread of the planted deltas) and prints it next to the growth gate, warning when three times the noise reaches the gate. The gate itself does not move |
 | `--diff-all` | off | Diff snapshots for stable routes too, and keep them |
@@ -520,6 +521,32 @@ container recycled) keeps what it measured. A route saved that way carries
 not the route's final one. `report.html` and the issue drafts are written only
 when the run ends.
 
+Part of `run.json` is a contract, for scripts that act on a run. These fields
+keep their name and meaning, and `schemaVersion` (1) goes up if one ever
+changes; everything else in the file follows what the tool records and may
+change between releases:
+
+- `schemaVersion`, `appDir`, `startedAt`, `harness.verified`
+- `environment`: `nodeVersion`, `nextVersion`, `nextLeakVersion`
+- `parameters`: `warmupRequests`, `loadRequests`, `connections`, `cycles`,
+  `idleMs`, `maxOldSpaceMb`, `minGrowthPerCycle`
+- per route: `route`, `status`, `reason`, `growthPer1000Requests`,
+  `requestsPerCycle`, `trend.verdict`, `trend.growthPerCycle`, `trend.deltas`,
+  `confidence.level`, `confidence.warnings[].code` and `.detail`,
+  `confidence.supersededVerdict`
+
+The package exports the same thing as a zod schema, and the verdict a route
+ends with (the audit can withdraw the measured one; a process that died of
+memory counts as a leak):
+
+```ts
+import { parseRun, routeVerdict } from "next-leak";
+
+// next-leak . --json > run.json
+const run = parseRun(JSON.parse(await readFile("run.json", "utf8")));
+const leaking = run.routes.filter((route) => routeVerdict(route) === "leak");
+```
+
 `report.html` is the one you send to someone else. It is a real run below —
 three routes measured with `--self-check`, on the reproduction this repo tests
 against:
@@ -697,7 +724,7 @@ steps:
   - run: npm ci && npm run build # next.config: output: "standalone"
   - uses: xabierlameiro/next-leak@v0.24.0 # x-release-please-version
     with:
-      args: --routes /api,/blog --quick
+      args: --routes /api,/blog --ci
 ```
 
 | Input | Default | What it does |
@@ -726,8 +753,11 @@ comparable base, `fail-on` counts every route.
 
 Outputs: `exit-code` (next-leak's own: 2 when `fail-on` matched), `summary`
 (the Markdown file) and `report` (`report.html`). A full run takes minutes per route, so name the routes
-that matter with `--routes` and start from `--quick`; `--confirm-budget` caps
-what second passes may add.
+that matter with `--routes` and start from `--ci`, which keeps the `--quick`
+load and measures a route twice only when the second pass can change the job's
+result. On a production blog (Pages Router, three routes, 2026-12-03) that was
+4 min 32 s and 3 min 57 s against 9 min 53 s and 10 min 7 s for `--quick`, with
+the same three verdicts in all four runs.
 
 ## Snapshots you already have: `next-leak analyze`
 
