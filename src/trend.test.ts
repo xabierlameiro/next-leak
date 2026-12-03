@@ -917,9 +917,20 @@ describe("isLongSeriesLeak", () => {
   });
 
 
-  it("needs the last third to keep half the slope", () => {
-    expect(judge(series(400 * KIB, [], 400 * KIB))).toBe(true);
-    expect(judge(series(400 * KIB, [], 40 * KIB))).toBe(false);
+  it("leaves a series that slows down at the end to the shape rules", () => {
+    const slowing = series(400 * KIB, [], 40 * KIB);
+    expect(judge(slowing)).toBe(true);
+    expect(classifyTrend(slowing).verdict).toBe("saturating");
+  });
+
+  it("does not read a quiet last third through noise as a plateau", () => {
+    // vercel/next.js#97938's slug route on 16.3.6, Node 22, measured
+    // 2026-12-03: 0.29 MB a cycle over the series, 0.07 over its last third.
+    const quietEnd = [
+      56.94, 354.06, 355.8, 356.45, 356.76, 357.11, 357.46, 357.52, 357.85, 358.45, 358.62, 359.14,
+      358.98, 359.38, 359.66, 359.43, 359.34,
+    ].map((mb) => mb * MB);
+    expect(classifyTrend(quietEnd, { requestsPerCycle: 300 }).verdict).toBe("leak");
   });
 
   it("needs twelve deltas", () => {
