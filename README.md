@@ -729,8 +729,7 @@ Outputs: `exit-code` (next-leak's own: 2 when `fail-on` matched), `summary`
 (the Markdown file) and `report` (`report.html`). A full run takes minutes per route, so name the routes
 that matter with `--routes` and start from `--ci`, which keeps the `--quick`
 load and measures a route twice only when the second pass can change the job's
-result. Use the same `args` on the default branch and on pull requests, or the
-two runs are not compared.
+result.
 
 ## Snapshots you already have: `next-leak analyze`
 
