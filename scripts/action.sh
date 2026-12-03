@@ -36,6 +36,13 @@ if [ -n "${NEXT_LEAK_FAIL_ON:-}" ]; then
 fi
 # shellcheck disable=SC2206 # extra options, split on purpose
 extra=(${NEXT_LEAK_ARGS:-})
+# The base run vouches for the runner: a harness that cannot see a planted
+# leak there makes every "stable" compared against it worthless. Once per push
+# to the default branch, so pull requests do not pay for it.
+if [ "${NEXT_LEAK_SELF_CHECK:-true}" = "true" ] && [ "${NEXT_LEAK_SAVE_BASE:-false}" = "true" ] &&
+  [[ " ${extra[*]} " != *" --self-check "* ]]; then
+  options+=(--self-check)
+fi
 
 "${command[@]}" "${NEXT_LEAK_APP_DIR:-.}" "${options[@]}" "${extra[@]}" > "$run_json"
 code=$?
