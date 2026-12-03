@@ -114,6 +114,20 @@ and the thresholds were set on this same corpus. A slow leak can read `stable`
 in a short run, and a cache far from its ceiling can read `leak`; `--cycles`
 and a bounded key set (`{n%N}`) are how to tell them apart.
 
+A second set (`src/__fixtures__/holdout`) is measured the same way and kept out
+of that loop: no verdict in it is pinned, so no threshold has been set against
+it. `pnpm holdout` prints how the current code judges it. On 2026-12-03, with
+v0.23.0, it held 33 measurements of 8 routes:
+
+- **29 runs of 7 healthy routes, none called `leak`**: a fresh `create-next-app`
+  on 16.5.0 (four routes, five runs each) and a production blog on 16.4.6 (three
+  routes, three runs each).
+- **4 runs of one leaking route, two called `leak`.** It is the same slug route
+  of #97938 on 16.3.6; the other two read `saturating` and `stable`.
+- **3 of the 8 routes changed verdict between identical runs**, the leak among
+  them. The two healthy ones moved between `stable`, `saturating` and
+  `pressure`, never to `leak`.
+
 Your self-hosted Next.js server's memory climbs until Node gives up:
 
 ```
