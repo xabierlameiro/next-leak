@@ -15,6 +15,9 @@ inputs:
   fail-on:
     description: 'Verdicts that fail the job, comma-separated (leak, saturating, pressure, inconclusive). Empty never fails on a verdict'
     default: leak
+  only-regressions:
+    description: 'On a pull request compared with the base branch, fail only for routes that got worse than there or are new. A leak the base branch already has is reported and does not fail the job'
+    default: "true"
   comment:
     description: 'On a pull request, post the result as a comment and update it on later runs. Needs "pull-requests: write"'
     default: "true"
@@ -62,6 +65,7 @@ runs:
         NEXT_LEAK_APP_DIR: ${{ inputs.app-dir }}
         NEXT_LEAK_ARGS: ${{ inputs.args }}
         NEXT_LEAK_FAIL_ON: ${{ inputs.fail-on }}
+        NEXT_LEAK_ONLY_REGRESSIONS: ${{ inputs.only-regressions }}
         NEXT_LEAK_COMMENT: ${{ inputs.comment }}
         NEXT_LEAK_VERSION: ${{ inputs.version }}
         NEXT_LEAK_COMMAND: ${{ inputs.command }}

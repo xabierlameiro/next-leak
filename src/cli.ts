@@ -22,7 +22,7 @@ import { runSelfCheck } from "./self-check.js";
 import { killActiveChildren } from "./launcher.js";
 import { compareWithFile, comparisonLines } from "./compare.js";
 import { formatMarkdown } from "./markdown-report.js";
-import { FAIL_ON_EXIT_CODE, failOnMatches, failOnSummary } from "./fail-on.js";
+import { FAIL_ON_EXIT_CODE, failOnMatches, failOnSummary, onlyRegressions } from "./fail-on.js";
 import { formatReport } from "./report.js";
 import { formatAnalyze, runAnalyze } from "./analyze.js";
 import { isDevMode, runDevMode } from "./dev-modes.js";
@@ -405,7 +405,11 @@ async function main(): Promise<void> {
     process.exitCode = 1;
     return;
   }
-  const matches = options.failOn === null ? [] : failOnMatches(report, options.failOn);
+  const all = options.failOn === null ? [] : failOnMatches(report, options.failOn);
+  const matches = options.onlyRegressions ? onlyRegressions(all, comparison) : all;
+  if (matches.length < all.length) {
+    console.error(`· --only-regressions: ${all.length - matches.length} route(s) matched --fail-on and were already so on the base run`);
+  }
   if (matches.length > 0) {
     console.error(`· ${terminalSafe(failOnSummary(matches))}`);
     process.exitCode = FAIL_ON_EXIT_CODE;

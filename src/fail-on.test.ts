@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { FAIL_ON_EXIT_CODE, failOnMatches, failOnSummary, parseFailOn } from "./fail-on.js";
+import type { Comparison, RouteChange } from "./compare.js";
+import { FAIL_ON_EXIT_CODE, failOnMatches, failOnSummary, onlyRegressions, parseFailOn } from "./fail-on.js";
 import { makeRunReport } from "./run-report.fixture.js";
 import type { RunReport } from "./run-types.js";
 
@@ -49,6 +50,41 @@ describe("failOnMatches", () => {
       { route: "/", verdict: "leak", node: "v25.9.0" },
       { route: "/leaky", verdict: "leak" },
     ]);
+  });
+});
+
+describe("onlyRegressions", () => {
+  const matches = [
+    { route: "/old", verdict: "leak" as const },
+    { route: "/worse", verdict: "leak" as const },
+    { route: "/faster", verdict: "leak" as const },
+    { route: "/added", verdict: "leak" as const },
+    { route: "/unlisted", verdict: "leak" as const },
+  ];
+  const change = (route: string, kind: RouteChange["change"]): RouteChange => ({
+    route,
+    verdict: "leak",
+    baseVerdict: kind === "new" ? null : "leak",
+    baseGrowth: null,
+    change: kind,
+  });
+
+  it("keeps what got worse and drops what the base already had", () => {
+    const comparison: Comparison = {
+      comparable: true,
+      changes: [change("/old", "same"), change("/worse", "regressed"), change("/faster", "grew"), change("/added", "new")],
+    };
+    expect(onlyRegressions(matches, comparison).map((match) => match.route)).toEqual([
+      "/worse",
+      "/faster",
+      "/added",
+      "/unlisted",
+    ]);
+  });
+
+  it("keeps every match when there is no base to tell them apart", () => {
+    expect(onlyRegressions(matches, undefined)).toEqual(matches);
+    expect(onlyRegressions(matches, { comparable: false, reason: "other load" })).toEqual(matches);
   });
 });
 

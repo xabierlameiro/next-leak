@@ -12,6 +12,7 @@ const VERDICTS = ["leak", "stable", "inconclusive", "saturating", "pressure"] as
  */
 const baseRunSchema = z.looseObject({
   parameters: z.looseObject({ cycles: z.number(), loadRequests: z.number() }),
+  environment: z.looseObject({ nodeVersion: z.string().optional(), nextLeakVersion: z.string().optional() }).optional(),
   routes: z.array(
     z.looseObject({
       route: z.string(),
@@ -33,7 +34,12 @@ export type RouteChange = {
   baseVerdict: TrendVerdict | null;
   /** Growth per 1000 requests on the base run, when it measured one. */
   baseGrowth: number | null;
-  change: "regressed" | "improved" | "same" | "new";
+  /**
+   * `grew` is the same verdict on much more growth: a route that leaked 0.3 MB
+   * per 1000 requests and now leaks 3 has not changed its verdict, and has
+   * changed.
+   */
+  change: "regressed" | "improved" | "same" | "grew" | "new";
 };
 
 export type Comparison = { comparable: true; changes: RouteChange[] } | { comparable: false; reason: string };
@@ -71,20 +77,65 @@ function changeOf(verdict: TrendVerdict, baseVerdict: TrendVerdict | null): Rout
   return difference > 0 ? "regressed" : "improved";
 }
 
+/** Growth has to at least double, and by more than the gate, to count as more of the same. */
+const GREW_FACTOR = 2;
+
 /**
- * This run against an earlier one, route by route. Two runs under different
- * load are different experiments, so they are not compared.
+ * Same verdict, much more growth. A stable route is left out: its growth is
+ * under the gate either way, and the ratio of two small numbers is noise.
  */
-export function compareRuns(report: Pick<RunReport, "routes" | "parameters">, base: BaseRun): Comparison {
+function grew(verdict: TrendVerdict, growth: number | null, baseGrowth: number | null, gatePer1000: number): boolean {
+  if (verdict === "stable" || growth === null || baseGrowth === null) {
+    return false;
+  }
+  return growth - baseGrowth > gatePer1000 && growth >= GREW_FACTOR * Math.max(baseGrowth, 0);
+}
+
+const majorOf = (version: string): string => version.replace(/^v/, "").split(".")[0] ?? version;
+
+/**
+ * Why the two runs are different experiments, or null when they are not.
+ *
+ * Load is the obvious one. The other two were measured: the same leak read
+ * +7.91 MB per 1000 requests on Node 22.23 and +8.05 on Node 24.22 across 13
+ * CI jobs that agreed within 0.02 on one version, so two Node majors compare
+ * the runtimes; and the verdict is this tool's own reading of the curve, so a
+ * base judged by another version compares the two classifiers.
+ */
+function incomparable(report: ComparedRun, base: BaseRun): string | null {
   const { cycles, loadRequests } = report.parameters;
   if (base.parameters.cycles !== cycles || base.parameters.loadRequests !== loadRequests) {
-    return {
-      comparable: false,
-      reason:
-        `the base run used ${base.parameters.cycles} cycles × ${base.parameters.loadRequests} requests ` +
-        `and this one ${cycles} × ${loadRequests}`,
-    };
+    return (
+      `the base run used ${base.parameters.cycles} cycles × ${base.parameters.loadRequests} requests ` +
+      `and this one ${cycles} × ${loadRequests}`
+    );
   }
+  const node = report.environment?.nodeVersion;
+  const baseNode = base.environment?.nodeVersion;
+  if (node !== undefined && baseNode !== undefined && majorOf(node) !== majorOf(baseNode)) {
+    return `the base run was measured on Node ${baseNode} and this one on ${node}`;
+  }
+  const tool = report.environment?.nextLeakVersion;
+  const baseTool = base.environment?.nextLeakVersion;
+  if (tool !== undefined && baseTool !== undefined && tool !== baseTool) {
+    return `the base run was judged by next-leak ${baseTool} and this one by ${tool}; a run on the base branch renews it`;
+  }
+  return null;
+}
+
+/** What a comparison reads from the run being reported. */
+export type ComparedRun = Pick<RunReport, "routes" | "parameters"> & {
+  environment?: { nodeVersion?: string; nextLeakVersion?: string };
+};
+
+/** This run against an earlier one, route by route, when the two are the same experiment. */
+export function compareRuns(report: ComparedRun, base: BaseRun): Comparison {
+  const reason = incomparable(report, base);
+  if (reason !== null) {
+    return { comparable: false, reason };
+  }
+  const { loadRequests, minGrowthPerCycle } = report.parameters;
+  const gatePer1000 = (minGrowthPerCycle * 1000) / loadRequests;
   const baseRoutes = new Map(base.routes.map((route) => [route.route, route]));
   const changes = report.routes.flatMap((route): RouteChange[] => {
     const verdict = verdictOf(route);
@@ -93,13 +144,16 @@ export function compareRuns(report: Pick<RunReport, "routes" | "parameters">, ba
     }
     const baseRoute = baseRoutes.get(route.route);
     const baseVerdict = baseVerdictOf(baseRoute);
+    const baseGrowth = baseVerdict === null ? null : (baseRoute?.growthPer1000Requests ?? null);
+    const growth = route.status === "measured" ? route.growthPer1000Requests : null;
+    const change = changeOf(verdict, baseVerdict);
     return [
       {
         route: route.route,
         verdict,
         baseVerdict,
-        baseGrowth: baseVerdict === null ? null : (baseRoute?.growthPer1000Requests ?? null),
-        change: changeOf(verdict, baseVerdict),
+        baseGrowth,
+        change: change === "same" && grew(verdict, growth, baseGrowth, gatePer1000) ? "grew" : change,
       },
     ];
   });
@@ -108,7 +162,7 @@ export function compareRuns(report: Pick<RunReport, "routes" | "parameters">, ba
 
 /** Reads the base `run.json` and compares. A file that is not one says so instead of failing the run. */
 export async function compareWithFile(
-  report: Pick<RunReport, "routes" | "parameters">,
+  report: ComparedRun,
   file: string,
   read: (file: string) => Promise<string> = (path) => readFile(path, "utf8")
 ): Promise<Comparison> {
@@ -121,12 +175,13 @@ export async function compareWithFile(
 }
 
 const MB = 1024 * 1024;
-function growth(bytes: number | null): string {
-  if (bytes === null) {
-    return "";
-  }
+function rate(bytes: number): string {
   const sign = bytes >= 0 ? "+" : "";
-  return ` (${sign}${(bytes / MB).toFixed(2)} MB/1000 req)`;
+  return `${sign}${(bytes / MB).toFixed(2)} MB/1000 req`;
+}
+
+function growth(bytes: number | null): string {
+  return bytes === null ? "" : ` (${rate(bytes)})`;
 }
 
 /** What changed for one route, in a few words: a table cell or the end of a line. */
@@ -136,6 +191,8 @@ export function describeChange(change: RouteChange): string {
       return "not in the base run";
     case "same":
       return `same verdict${growth(change.baseGrowth)}`;
+    case "grew":
+      return `same verdict, growing faster: was ${rate(change.baseGrowth ?? 0)}`;
     case "regressed":
       return `worse: was ${change.baseVerdict}${growth(change.baseGrowth)}`;
     case "improved":
@@ -148,7 +205,7 @@ export function comparisonLines(comparison: Comparison): string[] {
   if (!comparison.comparable) {
     return [`not compared with the base run: ${comparison.reason}`];
   }
-  const moved = comparison.changes.filter((change) => change.change === "regressed" || change.change === "improved");
+  const moved = comparison.changes.filter((change) => change.change !== "same" && change.change !== "new");
   if (moved.length === 0) {
     return ["against the base run: no route changed its verdict"];
   }

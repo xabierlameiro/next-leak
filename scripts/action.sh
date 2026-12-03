@@ -26,6 +26,10 @@ fi
 options=(--markdown "$summary" --json)
 if [ -f "$base_dir/run.json" ] && [ "${NEXT_LEAK_SAVE_BASE:-false}" != "true" ]; then
   options+=(--compare "$base_dir/run.json")
+  # A pull request answers for what it made worse, not for what the base has.
+  if [ -n "${NEXT_LEAK_FAIL_ON:-}" ] && [ "${NEXT_LEAK_ONLY_REGRESSIONS:-true}" = "true" ]; then
+    options+=(--only-regressions)
+  fi
 fi
 if [ -n "${NEXT_LEAK_FAIL_ON:-}" ]; then
   options+=(--fail-on "$NEXT_LEAK_FAIL_ON")

@@ -88,7 +88,31 @@ inside the callback), same app re-measured with identical parameters:
 that installing it saves memory, but that what it points at is the real cause.
 
 Across ~25 healthy routes on production applications (PPR, MDX, Auth.js,
-Sentry, i18n), it reported **zero false positives**.
+Sentry, i18n), it called none of them a leak. That is a small sample and half
+of the picture. The other half is the calibration corpus
+(`src/__fixtures__/corpus`): 45 recorded measurements, rejudged by the same
+code on every test run. This is how they come out:
+
+| What the route really does | Cases | `leak` | `saturating` | `pressure` | `stable` |
+| --- | --- | --- | --- | --- | --- |
+| Leaks | 29 | 20 | 0 | 4 | 5 |
+| Fills a store that has a ceiling | 12 | 5 | 1 | 4 | 2 |
+| Neither | 4 | 0 | 0 | 3 | 1 |
+
+- **Nine leaks are not called `leak`.** All nine are one route, the slug route
+  of [#97938](https://github.com/vercel/next.js/issues/97938) after its fix,
+  which still keeps about 0.8 KB per new key. Five read `stable`. On one build
+  (16.3.6, Node 22) nine runs gave `leak` five times and `stable` four.
+- **Five bounded stores are called `leak`.** They are short runs of the
+  `use cache` route of [#100492](https://github.com/vercel/next.js/issues/100492),
+  whose ceiling (about 340 MB) lies beyond the requests measured. The runs that
+  reach it read `pressure`.
+- **No route that does neither is called `leak`**, out of four.
+
+These are not validation figures: 42 of the 45 cases come from three issues,
+and the thresholds were set on this same corpus. A slow leak can read `stable`
+in a short run, and a cache far from its ceiling can read `leak`; `--cycles`
+and a bounded key set (`{n%N}`) are how to tell them apart.
 
 Your self-hosted Next.js server's memory climbs until Node gives up:
 
@@ -170,7 +194,8 @@ Every report prints the gate it used.
 | `--dev-flags <flags>` | none | **`dev` only.** Flags passed to `next dev`, without their dashes (`webpack,no-server-fast-refresh`) |
 | `--fail-on <verdicts>` | off | Exit **2** when any route's verdict is one of `leak`, `saturating`, `pressure`, `inconclusive` (comma-separated). The verdict read is the reported one, after confirmations; a route that died of heap or memory counts as `leak`, and with several `--node` binaries any of them can match. Exit 1 stays for errors |
 | `--markdown <file>` | off | Also write the run as a Markdown table (route, verdict, growth, heap, culprit, known causes) to this file: what the [GitHub Action](#in-ci-the-github-action) puts in the job summary and the pull request comment |
-| `--compare <run.json>` | off | Compare with an earlier run under the same load, usually the base branch's `run.json`: the report says which routes got worse or better, and the Markdown gains a column. Runs with different cycles or requests are not compared, and the report says so |
+| `--compare <run.json>` | off | Compare with an earlier run under the same load, usually the base branch's `run.json`: the report says which routes got worse or better, and the Markdown gains a column. A route with the same verdict whose growth at least doubled, by more than the gate, is marked as growing faster. Runs with different cycles or requests, on another Node major or judged by another next-leak version are not compared, and the report says why |
+| `--only-regressions` | off | With `--compare` and `--fail-on`: exit 2 only for routes that got worse than on the base run, grow faster or are new. Without a comparable base every match counts |
 | `--json` | off | Print `run.json` to stdout instead of the text report. Progress and notices stay on stderr, so `next-leak app --json > run.json` holds only JSON |
 | `--write-config` | off | Write `next-leak.config.json` for the routes that need sample params, then exit. Never overwrites an existing file |
 
@@ -662,6 +687,7 @@ steps:
 | `app-dir` | `.` | Directory of the built app |
 | `args` | none | Any other next-leak option, as on the command line |
 | `fail-on` | `leak` | Verdicts that fail the job. Empty reports without failing |
+| `only-regressions` | `true` | On a pull request compared with the base branch, fail only for routes that got worse than there, grow faster or are new. A leak the base branch already has is reported and does not fail the job |
 | `comment` | `true` | Post the summary on the pull request and rewrite it on later runs. Without `pull-requests: write` (a pull request from a fork) it warns and goes on |
 | `baseline` | `true` | Compare each pull request with the base branch (below) |
 | `report-artifact` | `next-leak-report` | Name of the artifact that carries `report.html`, linked from the comment. Empty uploads nothing |
@@ -674,7 +700,10 @@ base commit, or the latest one. The comment then says, route by route, whether
 the verdict is the same, worse or better than on the base branch, so an old
 leak is not blamed on the pull request that happens to measure it. Trigger the
 workflow on both `push` to the default branch and `pull_request`, with the
-same `args`.
+same `args` and the same Node major: a base measured on another Node, or
+judged by another next-leak version, is not compared, and the comment says so
+until the next run on the default branch renews it. While there is no
+comparable base, `fail-on` counts every route.
 
 Outputs: `exit-code` (next-leak's own: 2 when `fail-on` matched), `summary`
 (the Markdown file) and `report` (`report.html`). A full run takes minutes per route, so name the routes

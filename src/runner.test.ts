@@ -176,6 +176,59 @@ describe("mutation-hardening: runner", () => {
     }
   });
 
+  it("starts a route again on another port when the first one was taken", async () => {
+    const appDir = await makeAppDir({ "/page": "app/page.js" });
+    const ports: number[] = [];
+    const next = [65_001, 65_002];
+    const progress: string[] = [];
+    const report = await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js", onProgress: (message) => progress.push(message) },
+      {
+        ...makeDeps([]),
+        freePort: async () => next.shift() ?? 65_003,
+        ritual: async (options) => {
+          ports.push(options.appPort);
+          if (ports.length === 1) {
+            throw new Error("server exited before becoming ready. the port was taken by another process while starting.");
+          }
+          return ritualResult(options.route, [29 * MB, 31 * MB, 33 * MB, 35 * MB]);
+        },
+      }
+    );
+    expect(ports).toEqual([65_001, 65_002]);
+    expect(report.routes[0]?.status).toBe("measured");
+    expect(progress).toContain("port 65001 was taken while the server started: starting again on another");
+  });
+
+  it("gives up when the second port is taken too, and leaves other failures alone", async () => {
+    const appDir = await makeAppDir({ "/page": "app/page.js" });
+    let calls = 0;
+    const taken = await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js" },
+      {
+        ...makeDeps([]),
+        ritual: async () => {
+          calls += 1;
+          throw new Error("server exited before becoming ready. the port was taken by another process while starting.");
+        },
+      }
+    );
+    expect(calls).toBe(2);
+    expect(taken.routes[0]?.status).toBe("failed");
+    calls = 0;
+    await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js" },
+      {
+        ...makeDeps([]),
+        ritual: async () => {
+          calls += 1;
+          throw new Error("route exploded under load");
+        },
+      }
+    );
+    expect(calls).toBe(1);
+  });
+
   it("records the regime in parameters even when defaults fill it", async () => {
     const appDir = await makeAppDir({ "/page": "app/page.js" });
     const report = await runMeasurement(
