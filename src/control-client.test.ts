@@ -121,7 +121,22 @@ describe("control channel errors", () => {
       res.statusCode = 500;
       res.end("{}");
     });
-    await expect(requestWithDeadline(channel(port), "/gc")).rejects.toThrow(/responded 500/);
+    await expect(requestWithDeadline(channel(port), "/gc")).rejects.toThrow(/responded 500$/);
+  });
+
+  it("passes on the reason a non-200 answer gave", async () => {
+    const port = await listen((_req, res) => {
+      res.statusCode = 500;
+      res.end(JSON.stringify({ error: "could not write the heap snapshot in /s: ENOSPC" }));
+    });
+    await expect(requestWithDeadline(channel(port), "/gc")).rejects.toThrow(
+      "control channel /gc responded 500: could not write the heap snapshot in /s: ENOSPC"
+    );
+    const bare = await listen((_req, res) => {
+      res.statusCode = 502;
+      res.end("bad gateway");
+    });
+    await expect(requestWithDeadline(channel(bare), "/gc")).rejects.toThrow(/responded 502$/);
   });
 });
 
