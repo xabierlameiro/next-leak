@@ -1,0 +1,264 @@
+{
+  "id": "blog-16.4.6-legal-2",
+  "arm": "blog-16.4.6-legal",
+  "issue": "xabierlameiro.com",
+  "next": "16.4.6",
+  "node": "v22.23.5",
+  "mode": "server",
+  "route": "/legal/[slug]",
+  "measuredOn": "2026-12-03",
+  "truth": "healthy",
+  "accept": [
+    "stable",
+    "saturating",
+    "pressure"
+  ],
+  "note": "a production blog: Pages Router with i18n and a proxy, webpack build, static pages served through the standalone server; one fixed post and one fixed legal page",
+  "reported": "saturating",
+  "input": {
+    "memorySamples": [
+      {
+        "gcExposed": true,
+        "heapUsed": 80439160,
+        "rss": 214749184,
+        "external": 4511634,
+        "arrayBuffers": 654581
+      },
+      {
+        "gcExposed": true,
+        "heapUsed": 78685448,
+        "rss": 516669440,
+        "external": 4504569,
+        "arrayBuffers": 654581
+      },
+      {
+        "gcExposed": true,
+        "heapUsed": 79496192,
+        "rss": 528601088,
+        "external": 4504569,
+        "arrayBuffers": 654581
+      },
+      {
+        "gcExposed": true,
+        "heapUsed": 79844864,
+        "rss": 532332544,
+        "external": 4504569,
+        "arrayBuffers": 654581
+      },
+      {
+        "gcExposed": true,
+        "heapUsed": 79969568,
+        "rss": 531939328,
+        "external": 4504569,
+        "arrayBuffers": 654581
+      },
+      {
+        "gcExposed": true,
+        "heapUsed": 80045800,
+        "rss": 532201472,
+        "external": 4504569,
+        "arrayBuffers": 654581
+      },
+      {
+        "gcExposed": true,
+        "heapUsed": 80184448,
+        "rss": 532107264,
+        "external": 4504569,
+        "arrayBuffers": 654581
+      },
+      {
+        "gcExposed": true,
+        "heapUsed": 80228696,
+        "rss": 533770240,
+        "external": 4504569,
+        "arrayBuffers": 654581
+      },
+      {
+        "gcExposed": true,
+        "heapUsed": 80354472,
+        "rss": 533729280,
+        "external": 4504569,
+        "arrayBuffers": 654581
+      }
+    ],
+    "peaks": [
+      {
+        "phase": "cycle 1",
+        "heapUsed": 118104016,
+        "external": 4983633,
+        "arrayBuffers": 1133645,
+        "rss": 533495808,
+        "polls": 22
+      },
+      {
+        "phase": "cycle 2",
+        "heapUsed": 124675712,
+        "external": 4883377,
+        "arrayBuffers": 1033389,
+        "rss": 552214528,
+        "polls": 20
+      },
+      {
+        "phase": "cycle 3",
+        "heapUsed": 139427424,
+        "external": 5069350,
+        "arrayBuffers": 1219362,
+        "rss": 562794496,
+        "polls": 23
+      },
+      {
+        "phase": "cycle 4",
+        "heapUsed": 134642424,
+        "external": 4855827,
+        "arrayBuffers": 1005839,
+        "rss": 569839616,
+        "polls": 19
+      },
+      {
+        "phase": "cycle 5",
+        "heapUsed": 128819864,
+        "external": 5069350,
+        "arrayBuffers": 1219362,
+        "rss": 565706752,
+        "polls": 19
+      },
+      {
+        "phase": "cycle 6",
+        "heapUsed": 130437664,
+        "external": 4938701,
+        "arrayBuffers": 1088713,
+        "rss": 566460416,
+        "polls": 18
+      },
+      {
+        "phase": "cycle 7",
+        "heapUsed": 144987816,
+        "external": 4997205,
+        "arrayBuffers": 1147217,
+        "rss": 568193024,
+        "polls": 22
+      },
+      {
+        "phase": "cycle 8",
+        "heapUsed": 132355320,
+        "external": 5069350,
+        "arrayBuffers": 1219362,
+        "rss": 563228672,
+        "polls": 19
+      }
+    ],
+    "requestsPerCycle": 2000,
+    "maxOldSpaceMb": 512,
+    "warmupRequests": 200,
+    "loadOutcomes": [
+      {
+        "phase": "cycle 1",
+        "sent": 2000,
+        "ok2xx": 2000,
+        "non2xx": 0,
+        "errors": 0,
+        "timeouts": 0
+      },
+      {
+        "phase": "cycle 2",
+        "sent": 2000,
+        "ok2xx": 2000,
+        "non2xx": 0,
+        "errors": 0,
+        "timeouts": 0
+      },
+      {
+        "phase": "cycle 3",
+        "sent": 2000,
+        "ok2xx": 2000,
+        "non2xx": 0,
+        "errors": 0,
+        "timeouts": 0
+      },
+      {
+        "phase": "cycle 4",
+        "sent": 2000,
+        "ok2xx": 2000,
+        "non2xx": 0,
+        "errors": 0,
+        "timeouts": 0
+      },
+      {
+        "phase": "cycle 5",
+        "sent": 2000,
+        "ok2xx": 2000,
+        "non2xx": 0,
+        "errors": 0,
+        "timeouts": 0
+      },
+      {
+        "phase": "cycle 6",
+        "sent": 2000,
+        "ok2xx": 2000,
+        "non2xx": 0,
+        "errors": 0,
+        "timeouts": 0
+      },
+      {
+        "phase": "cycle 7",
+        "sent": 2000,
+        "ok2xx": 2000,
+        "non2xx": 0,
+        "errors": 0,
+        "timeouts": 0
+      },
+      {
+        "phase": "cycle 8",
+        "sent": 2000,
+        "ok2xx": 2000,
+        "non2xx": 0,
+        "errors": 0,
+        "timeouts": 0
+      }
+    ],
+    "settleOutcomes": [
+      {
+        "phase": "cycle 1",
+        "status": "settled",
+        "polls": 2
+      },
+      {
+        "phase": "cycle 2",
+        "status": "settled",
+        "polls": 2
+      },
+      {
+        "phase": "cycle 3",
+        "status": "settled",
+        "polls": 2
+      },
+      {
+        "phase": "cycle 4",
+        "status": "settled",
+        "polls": 2
+      },
+      {
+        "phase": "cycle 5",
+        "status": "settled",
+        "polls": 2
+      },
+      {
+        "phase": "cycle 6",
+        "status": "settled",
+        "polls": 2
+      },
+      {
+        "phase": "cycle 7",
+        "status": "settled",
+        "polls": 2
+      },
+      {
+        "phase": "cycle 8",
+        "status": "settled",
+        "polls": 2
+      }
+    ],
+    "cacheDriven": true,
+    "revalidatesFromCache": true
+  }
+}
