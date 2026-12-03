@@ -1,5 +1,6 @@
 import type { CliRunOptions } from "./cli-args.js";
 import type { RunOptions } from "./run-types.js";
+import type { SelfCheckOptions } from "./self-check.js";
 
 /**
  * How each route is loaded and judged, from the command line: everything a
@@ -33,5 +34,25 @@ export function measurementOptionsFrom(
     ...(options.keepSnapshots && { keepSnapshots: true }),
     ...(options.keepRuns !== null && { keepRuns: options.keepRuns }),
     ...(options.noResolve && { resolveInconclusive: false }),
+  };
+}
+
+/**
+ * The load the self-check plants its leak under: the run's own. It used to
+ * read the flags and miss `--quick`, so a quick run was vouched for by 5000
+ * requests and 30 s of idle a cycle, eight times over.
+ */
+export function selfCheckOptionsFrom(
+  options: CliRunOptions
+): Omit<SelfCheckOptions, "bootstrapPath" | "appPort"> {
+  const { loadRequests, connections, idleMs, warmupRequests, maxOldSpaceMb, cycles } =
+    measurementOptionsFrom(options);
+  return {
+    ...(loadRequests !== undefined && { loadRequests }),
+    ...(connections !== undefined && { connections }),
+    ...(idleMs !== undefined && { idleMs }),
+    ...(warmupRequests !== undefined && { warmupRequests }),
+    ...(maxOldSpaceMb !== undefined && { maxOldSpaceMb }),
+    ...(cycles !== undefined && { cycles }),
   };
 }
