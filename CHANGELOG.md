@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/xabierlameiro/next-leak/compare/v0.22.0...v0.23.0) (2026-12-03)
+
+
+### Features
+
+* **compare:** refuse unlike base runs and fail only on regressions ([#158](https://github.com/xabierlameiro/next-leak/issues/158)) ([ff64a8f](https://github.com/xabierlameiro/next-leak/commit/ff64a8f398967ba97537692a56dcf51eaec0e364))
+
 ## [0.22.0](https://github.com/xabierlameiro/next-leak/compare/v0.21.0...v0.22.0) (2026-12-02)
 
 
