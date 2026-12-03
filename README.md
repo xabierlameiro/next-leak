@@ -521,6 +521,32 @@ container recycled) keeps what it measured. A route saved that way carries
 not the route's final one. `report.html` and the issue drafts are written only
 when the run ends.
 
+Part of `run.json` is a contract, for scripts that act on a run. These fields
+keep their name and meaning, and `schemaVersion` (1) goes up if one ever
+changes; everything else in the file follows what the tool records and may
+change between releases:
+
+- `schemaVersion`, `appDir`, `startedAt`, `harness.verified`
+- `environment`: `nodeVersion`, `nextVersion`, `nextLeakVersion`
+- `parameters`: `warmupRequests`, `loadRequests`, `connections`, `cycles`,
+  `idleMs`, `maxOldSpaceMb`, `minGrowthPerCycle`
+- per route: `route`, `status`, `reason`, `growthPer1000Requests`,
+  `requestsPerCycle`, `trend.verdict`, `trend.growthPerCycle`, `trend.deltas`,
+  `confidence.level`, `confidence.warnings[].code` and `.detail`,
+  `confidence.supersededVerdict`
+
+The package exports the same thing as a zod schema, and the verdict a route
+ends with (the audit can withdraw the measured one; a process that died of
+memory counts as a leak):
+
+```ts
+import { parseRun, routeVerdict } from "next-leak";
+
+// next-leak . --json > run.json
+const run = parseRun(JSON.parse(await readFile("run.json", "utf8")));
+const leaking = run.routes.filter((route) => routeVerdict(route) === "leak");
+```
+
 `report.html` is the one you send to someone else. It is a real run below —
 three routes measured with `--self-check`, on the reproduction this repo tests
 against:

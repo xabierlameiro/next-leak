@@ -240,6 +240,8 @@ export type RunParameters = {
 };
 
 export type RunReport = {
+  /** See `RUN_SCHEMA_VERSION`: the version of the fields `runSchema` describes. */
+  schemaVersion: number;
   appDir: string;
   startedAt: string;
   workDir: string;

@@ -1,3 +1,4 @@
+import { RUN_SCHEMA_VERSION } from "./run-schema.js";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import path from "node:path";
@@ -425,6 +426,7 @@ export async function runMeasurement(
    */
   const proxy = await findProxy(deps, target.appDir, options.dev === true, progress);
   const buildReport = (): RunReport => ({
+    schemaVersion: RUN_SCHEMA_VERSION,
     appDir: target.appDir,
     startedAt: startedAt.toISOString(),
     workDir,

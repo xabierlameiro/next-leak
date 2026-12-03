@@ -1,3 +1,4 @@
+import { parseRun, RUN_SCHEMA_VERSION } from "./run-schema.js";
 import { cp, mkdir, mkdtemp, readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -1206,6 +1207,7 @@ describe("runMeasurement", () => {
       await readFile(path.join(report.workDir, "run.json"), "utf8")
     ) as typeof report;
     expect(persisted).toEqual(report);
+    expect(parseRun(persisted).schemaVersion).toBe(RUN_SCHEMA_VERSION);
     expect(persisted.workDir.startsWith(outputDir)).toBe(true);
   });
 
