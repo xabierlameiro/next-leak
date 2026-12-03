@@ -16,19 +16,26 @@ import { minGrowthFor, type TrendVerdict } from "./trend.js";
  * against: `Buffer.alloc().toString()` materializes a real 8 KB string, where
  * `"z".repeat(8192)` would give V8 a ~400 byte cons rope and leak almost
  * nothing.
+ *
+ * Kept in a linked list, not an array: an array reallocates its backing store
+ * as it grows, and at 5000 requests a cycle those steps alone read as 124–137
+ * KB a cycle of "harness noise" against a 256 KB gate. The same server holding
+ * a fixed-size store measured 1–4 KB (2026-12-03).
  */
 export const SELF_CHECK_SERVER = `import http from "node:http";
 
 const port = Number(process.env.PORT ?? 3000);
 const hostname = process.env.HOSTNAME ?? "127.0.0.1";
 
-const retained = [];
+let retained = null;
+let count = 0;
 
 http
   .createServer((req, res) => {
-    retained.push(Buffer.alloc(8192, retained.length & 0xff).toString("latin1"));
+    retained = { value: Buffer.alloc(8192, count & 0xff).toString("latin1"), next: retained };
+    count += 1;
     res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify({ retained: retained.length }));
+    res.end(JSON.stringify({ retained: count }));
   })
   .listen(port, hostname);
 `;

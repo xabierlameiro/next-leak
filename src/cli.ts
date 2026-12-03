@@ -4,7 +4,7 @@ import "./zod-jitless.js";
 import { runNodeBisect } from "./bisect-node.js";
 import { snapshotNotice, snapshotsLeft } from "./snapshot-retention.js";
 import { formatBisect, runBisect, type BisectReport } from "./bisect-run.js";
-import { measurementOptionsFrom } from "./cli-run-options.js";
+import { measurementOptionsFrom, selfCheckOptionsFrom } from "./cli-run-options.js";
 import { spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -344,10 +344,7 @@ async function main(): Promise<void> {
     const check = await runSelfCheck({
       bootstrapPath,
       appPort: await freePort(),
-      ...(options.requests !== null && { loadRequests: options.requests }),
-      ...(options.connections !== null && { connections: options.connections }),
-      ...(options.idleSeconds !== null && { idleMs: options.idleSeconds * 1000 }),
-      ...(options.maxOldSpaceMb !== null && { maxOldSpaceMb: options.maxOldSpaceMb }),
+      ...selfCheckOptionsFrom(options),
     });
     console.error(`· ${terminalSafe(check.summary)}`);
     if (!check.passed) {
