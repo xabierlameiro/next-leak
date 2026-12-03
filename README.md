@@ -88,7 +88,31 @@ inside the callback), same app re-measured with identical parameters:
 that installing it saves memory, but that what it points at is the real cause.
 
 Across ~25 healthy routes on production applications (PPR, MDX, Auth.js,
-Sentry, i18n), it reported **zero false positives**.
+Sentry, i18n), it called none of them a leak. That is a small sample and half
+of the picture. The other half is the calibration corpus
+(`src/__fixtures__/corpus`): 45 recorded measurements, rejudged by the same
+code on every test run. This is how they come out:
+
+| What the route really does | Cases | `leak` | `saturating` | `pressure` | `stable` |
+| --- | --- | --- | --- | --- | --- |
+| Leaks | 29 | 20 | 0 | 4 | 5 |
+| Fills a store that has a ceiling | 12 | 5 | 1 | 4 | 2 |
+| Neither | 4 | 0 | 0 | 3 | 1 |
+
+- **Nine leaks are not called `leak`.** All nine are one route, the slug route
+  of [#97938](https://github.com/vercel/next.js/issues/97938) after its fix,
+  which still keeps about 0.8 KB per new key. Five read `stable`. On one build
+  (16.3.6, Node 22) nine runs gave `leak` five times and `stable` four.
+- **Five bounded stores are called `leak`.** They are short runs of the
+  `use cache` route of [#100492](https://github.com/vercel/next.js/issues/100492),
+  whose ceiling (about 340 MB) lies beyond the requests measured. The runs that
+  reach it read `pressure`.
+- **No route that does neither is called `leak`**, out of four.
+
+These are not validation figures: 42 of the 45 cases come from three issues,
+and the thresholds were set on this same corpus. A slow leak can read `stable`
+in a short run, and a cache far from its ceiling can read `leak`; `--cycles`
+and a bounded key set (`{n%N}`) are how to tell them apart.
 
 Your self-hosted Next.js server's memory climbs until Node gives up:
 
