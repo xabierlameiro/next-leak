@@ -1600,6 +1600,27 @@ describe("saturating routes are measured again", () => {
     ).toBe(true);
   });
 
+  it("stays on one pass when saturating is not a verdict worth a second one", async () => {
+    const appDir = await makeAppDir({ "/page": "app/page.js" });
+    const count = async (secondPassFor: Array<"leak" | "saturating" | "inconclusive">) => {
+      let passes = 0;
+      await runMeasurement(
+        { appDir, bootstrapPath: "/fake/bootstrap.js", secondPassFor },
+        {
+          ...makeDeps([]),
+          ritual: async (options) => {
+            passes += 1;
+            return saturatingResult(options.route);
+          },
+        }
+      );
+      return passes;
+    };
+
+    expect(await count(["leak", "inconclusive"])).toBe(1);
+    expect(await count(["saturating"])).toBe(2);
+  });
+
   it("stays on one pass when the caller opted out", async () => {
     const appDir = await makeAppDir({ "/page": "app/page.js" });
     let passes = 0;
@@ -1870,6 +1891,7 @@ describe("confirming a borderline leak from a fresh server", () => {
     options: {
       repeat?: number;
       resolveInconclusive?: boolean;
+      secondPassFor?: Array<"leak" | "stable" | "saturating" | "pressure" | "inconclusive">;
       abortAfterFirst?: boolean;
       confirmBudgetMs?: number;
       cycles?: number;
@@ -1918,6 +1940,30 @@ describe("confirming a borderline leak from a fresh server", () => {
     if (route?.status !== "measured") throw new Error("expected a measured route");
     return { route, calls: call, progress, workDirs, cycleCounts };
   }
+
+  // What `--ci` asks for: time goes where the exit code can change.
+  describe("with second passes narrowed to some verdicts", () => {
+    const CI = { secondPassFor: ["leak" as const, "inconclusive" as const] };
+
+    it("still confirms an accusation", async () => {
+      const { calls, route } = await run([BORDERLINE, BORDERLINE_CONFIRMED], CI);
+      expect(calls).toBe(2);
+      expect(route.trend.verdict).toBe("leak");
+    });
+
+    it("keeps a low-confidence stable as its first pass read it", async () => {
+      const { calls, route } = await run([{ ...FLAT, unsettled: true }, CLEAR], CI);
+      expect(calls).toBe(1);
+      expect(route.trend.verdict).toBe("stable");
+    });
+
+    it("confirms that stable when it is one of the verdicts asked for", async () => {
+      const { calls } = await run([{ ...FLAT, unsettled: true }, FLAT], {
+        secondPassFor: ["stable"],
+      });
+      expect(calls).toBe(2);
+    });
+  });
 
   // vercel/next.js#97938 on 16.3.6 / Node 22: three of five runs ended in a
   // disagreement at 4 and 8 cycles; 16 showed the leak.

@@ -309,6 +309,11 @@ export type RunOptions = {
    */
   resolveInconclusive?: boolean;
   /**
+   * First-pass verdicts worth measuring again. Default: all of them. A CI run
+   * narrows it to the verdicts that decide its exit code.
+   */
+  secondPassFor?: TrendVerdict[];
+  /**
    * How many times to measure each route, each from a fresh server. Default 1.
    *
    * Distinct from `cycles`, which watches a single process for longer. The
