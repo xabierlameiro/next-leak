@@ -3,7 +3,10 @@
 //
 //   node scripts/corpus-add.mjs <run.json> --route /x --id <id> --arm <arm>
 //     --truth leak|bounded|healthy --accept leak,saturating --issue 97938|"synthetic control"
-//     [--note "..."]
+//     [--note "..."] [--set corpus|holdout]
+//
+// --set holdout writes to the validation set instead: measurements the
+// classifier is reported against and never tuned on (src/holdout.test.ts).
 //
 // Process identity (pid, ppid, argv, cwd) and paths never enter the corpus:
 // cases are committed, and those fields carry the measuring machine's layout.
@@ -25,6 +28,7 @@ const { values, positionals } = parseArgs({
     accept: { type: "string" },
     issue: { type: "string" },
     note: { type: "string", default: "" },
+    set: { type: "string", default: "corpus" },
   },
 });
 
@@ -43,6 +47,7 @@ const accept = values.accept.split(",").map((verdict) => verdict.trim());
 for (const verdict of accept) {
   if (!VERDICTS.has(verdict)) fail(`--accept has an unknown verdict "${verdict}"`);
 }
+if (values.set !== "corpus" && values.set !== "holdout") fail("--set must be corpus or holdout");
 if (!/^[a-z0-9.-]+$/.test(values.id)) fail("--id must be lowercase letters, digits, dots and dashes");
 
 const run = JSON.parse(readFileSync(runFile, "utf8"));
@@ -91,7 +96,7 @@ const out = path.join(
   "..",
   "src",
   "__fixtures__",
-  "corpus",
+  values.set,
   `${values.id}.json`
 );
 writeFileSync(out, `${JSON.stringify(kase, null, 2)}\n`);

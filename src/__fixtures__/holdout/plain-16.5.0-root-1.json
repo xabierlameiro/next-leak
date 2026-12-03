@@ -1,0 +1,150 @@
+{
+  "id": "plain-16.5.0-root-1",
+  "arm": "plain-16.5.0-root",
+  "issue": "create-next-app",
+  "next": "16.5.0",
+  "node": "v22.23.5",
+  "mode": "server",
+  "route": "/",
+  "measuredOn": "2026-12-03",
+  "truth": "healthy",
+  "accept": [
+    "stable",
+    "saturating",
+    "pressure"
+  ],
+  "note": "create-next-app 16.5.0 with a static page, a dynamic page, a route handler and a 50-slug dynamic route; no store of its own",
+  "reported": "stable",
+  "input": {
+    "memorySamples": [
+      {
+        "gcExposed": true,
+        "heapUsed": 26504888,
+        "rss": 110104576,
+        "external": 3915417,
+        "arrayBuffers": 91349
+      },
+      {
+        "gcExposed": true,
+        "heapUsed": 27218008,
+        "rss": 255430656,
+        "external": 3908352,
+        "arrayBuffers": 91349
+      },
+      {
+        "gcExposed": true,
+        "heapUsed": 25905928,
+        "rss": 269381632,
+        "external": 3908352,
+        "arrayBuffers": 91349
+      },
+      {
+        "gcExposed": true,
+        "heapUsed": 26263728,
+        "rss": 272789504,
+        "external": 3908352,
+        "arrayBuffers": 91349
+      },
+      {
+        "gcExposed": true,
+        "heapUsed": 26360288,
+        "rss": 274362368,
+        "external": 3908352,
+        "arrayBuffers": 91349
+      }
+    ],
+    "peaks": [
+      {
+        "phase": "cycle 1",
+        "heapUsed": 45635056,
+        "external": 3908354,
+        "arrayBuffers": 91351,
+        "rss": 255430656,
+        "polls": 10
+      },
+      {
+        "phase": "cycle 2",
+        "heapUsed": 39790856,
+        "external": 3908352,
+        "arrayBuffers": 91349,
+        "rss": 269533184,
+        "polls": 6
+      },
+      {
+        "phase": "cycle 3",
+        "heapUsed": 47318688,
+        "external": 3908352,
+        "arrayBuffers": 91349,
+        "rss": 272789504,
+        "polls": 6
+      },
+      {
+        "phase": "cycle 4",
+        "heapUsed": 42462616,
+        "external": 3908352,
+        "arrayBuffers": 91349,
+        "rss": 274362368,
+        "polls": 7
+      }
+    ],
+    "requestsPerCycle": 2000,
+    "maxOldSpaceMb": 512,
+    "warmupRequests": 200,
+    "loadOutcomes": [
+      {
+        "phase": "cycle 1",
+        "sent": 2000,
+        "ok2xx": 2000,
+        "non2xx": 0,
+        "errors": 0,
+        "timeouts": 0
+      },
+      {
+        "phase": "cycle 2",
+        "sent": 2000,
+        "ok2xx": 2000,
+        "non2xx": 0,
+        "errors": 0,
+        "timeouts": 0
+      },
+      {
+        "phase": "cycle 3",
+        "sent": 2000,
+        "ok2xx": 2000,
+        "non2xx": 0,
+        "errors": 0,
+        "timeouts": 0
+      },
+      {
+        "phase": "cycle 4",
+        "sent": 2000,
+        "ok2xx": 2000,
+        "non2xx": 0,
+        "errors": 0,
+        "timeouts": 0
+      }
+    ],
+    "settleOutcomes": [
+      {
+        "phase": "cycle 1",
+        "status": "settled",
+        "polls": 2
+      },
+      {
+        "phase": "cycle 2",
+        "status": "settled",
+        "polls": 3
+      },
+      {
+        "phase": "cycle 3",
+        "status": "settled",
+        "polls": 3
+      },
+      {
+        "phase": "cycle 4",
+        "status": "settled",
+        "polls": 2
+      }
+    ]
+  }
+}
