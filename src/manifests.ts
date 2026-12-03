@@ -19,6 +19,7 @@ export const routesManifestSchema = z.looseObject({
   basePath: z.string(),
   staticRoutes: z.array(routeEntrySchema),
   dynamicRoutes: z.array(routeEntrySchema),
+  i18n: z.looseObject({ locales: z.array(z.string()) }).optional(),
 });
 export type RoutesManifest = z.infer<typeof routesManifestSchema>;
 
@@ -139,19 +140,34 @@ const PAGES_INTERNAL = new Set(["/_app", "/_document", "/_error", "/404", "/500"
  * still travel the server's request path, so a leak there is a real finding,
  * and dropping routes silently is worse than measuring a cheap one.
  */
-export function discoverPagesRoutes(pages: PagesManifest): DiscoveredRoute[] {
-  const routes: DiscoveredRoute[] = [];
+export function discoverPagesRoutes(
+  pages: PagesManifest,
+  locales: readonly string[] = []
+): DiscoveredRoute[] {
+  const routes = new Map<string, DiscoveredRoute>();
   for (const key of Object.keys(pages)) {
-    if (PAGES_INTERNAL.has(key)) {
+    const path = withoutLocale(key, locales);
+    if (PAGES_INTERNAL.has(path) || routes.has(path)) {
       continue;
     }
-    routes.push({
-      path: key,
-      kind: key === "/api" || key.startsWith("/api/") ? "route-handler" : "page",
-      dynamic: key.includes("["),
+    routes.set(path, {
+      path,
+      kind: path === "/api" || path.startsWith("/api/") ? "route-handler" : "page",
+      dynamic: path.includes("["),
     });
   }
-  return routes.sort((a, b) => a.path.localeCompare(b.path));
+  return [...routes.values()].sort((a, b) => a.path.localeCompare(b.path));
+}
+
+/**
+ * With `i18n` configured, a prerendered page is listed once per locale
+ * (`/en/comments`, `/es/comments`) while a rendered one keeps its bare path.
+ * Left as they were, the same page was three routes, none of them the one
+ * `--routes /comments` asks for, and `/en/404` got past the internal list.
+ */
+function withoutLocale(key: string, locales: readonly string[]): string {
+  const [, first = "", ...rest] = key.split("/");
+  return locales.includes(first) ? `/${rest.join("/")}` : key;
 }
 
 export function discoverRoutes(appPaths: AppPathsManifest): DiscoveredRoute[] {

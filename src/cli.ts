@@ -165,7 +165,8 @@ async function writeConfigSkeleton(appDir: string, dev: boolean, server: string 
   const target = dev
     ? { ...(await validateDevTarget(appDir)), prerender: undefined }
     : await validateTarget(appDir, server ?? undefined);
-  const routes = [...discoverRoutes(target.appPaths), ...discoverPagesRoutes(target.pages)]
+  const locales = "routes" in target ? target.routes?.i18n?.locales : undefined;
+  const routes = [...discoverRoutes(target.appPaths), ...discoverPagesRoutes(target.pages, locales)]
     .filter((route) => route.dynamic && route.unaddressableReason === undefined)
     .map((route) => route.path);
   const skeleton = renderConfigSkeleton(routes, target.prerender);
