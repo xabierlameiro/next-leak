@@ -165,6 +165,22 @@ describe("discoverPagesRoutes", () => {
     expect(routes.map((route) => route.path)).toEqual(["/real"]);
   });
 
+  it("lists a page prerendered per locale once, under its own path", () => {
+    const routes = discoverPagesRoutes(
+      {
+        "/": "pages/index.js",
+        "/en/comments": "pages/en/comments.html",
+        "/es/comments": "pages/es/comments.html",
+        "/en/404": "pages/en/404.html",
+        "/es": "pages/es.html",
+        "/english": "pages/english.js",
+      },
+      ["en", "es"]
+    );
+
+    expect(routes.map((route) => route.path)).toEqual(["/", "/comments", "/english"]);
+  });
+
   it("marks parameterised paths as dynamic", () => {
     const routes = discoverPagesRoutes({
       "/products/[id]": "pages/products/[id].js",
