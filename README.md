@@ -755,7 +755,9 @@ Outputs: `exit-code` (next-leak's own: 2 when `fail-on` matched), `summary`
 (the Markdown file) and `report` (`report.html`). A full run takes minutes per route, so name the routes
 that matter with `--routes` and start from `--ci`, which keeps the `--quick`
 load and measures a route twice only when the second pass can change the job's
-result.
+result. On a production blog (Pages Router, three routes, 2026-12-03) that was
+4 min 32 s and 3 min 57 s against 9 min 53 s and 10 min 7 s for `--quick`, with
+the same three verdicts in all four runs.
 
 ## Snapshots you already have: `next-leak analyze`
 
