@@ -128,6 +128,10 @@ v0.23.0, it held 33 measurements of 8 routes:
   them. The two healthy ones moved between `stable`, `saturating` and
   `pressure`, never to `leak`.
 
+The two misses came from judging a 16-cycle series by the slope of its last
+six points, which that route's noise swamps. The rule was changed after seeing
+them and all four runs now read `leak`, so those four no longer count as unseen.
+
 Your self-hosted Next.js server's memory climbs until Node gives up:
 
 ```

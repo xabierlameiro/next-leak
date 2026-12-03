@@ -563,9 +563,16 @@ export function mannKendallP(values: readonly number[]): number {
  * rules acquit on one. Over sixteen, noise of ±1 MB a cycle makes one nearly
  * certain: the settling pass on the vercel/next.js#97938 slug route (16.3.6,
  * Node 22) grew 0.39 MB a cycle by Theil–Sen against a 0.25 MB gate, 12 of
- * 15 deltas positive, and was called stable. Three conditions together:
- * the robust slope clears the gate; the trend is upward beyond chance
- * (Mann–Kendall); the last third of the series keeps half the slope.
+ * 15 deltas positive, and was called stable. Two conditions together: the
+ * robust slope clears the gate, and the trend is upward beyond chance
+ * (Mann–Kendall).
+ *
+ * There was a third, that the last third keep half the slope. Six points
+ * through that noise do not measure a slope: four runs of the same route with
+ * the same command (2026-12-03) had whole-series slopes of 0.29–0.41 MB a
+ * cycle and last thirds at 24%, 43%, 89% and 104% of them, and the two under
+ * half were called saturating and stable. A series that really stopped is
+ * `endsOnPlateau`'s to veto.
  *
  * The test alone separates nothing: every long series in hand trends upward,
  * flat and bounded routes included (the same route over 50 repeating keys,
@@ -588,8 +595,25 @@ export function isLongSeriesLeak(
   if (mannKendallP(series) >= LONG_SERIES_MAX_P) {
     return false;
   }
-  const lastThird = series.slice(-(Math.floor(series.length / 3) + 1));
-  return theilSenSlope(lastThird) >= slope * CREEP_MIN_SLOPE_RATIO;
+  return true;
+}
+
+/** Standard errors added to the last third's slope before it counts as flat. */
+const PLATEAU_SLOPE_ERRORS = 2;
+
+/**
+ * Scatter of one post-GC sample, read off consecutive deltas: their standard
+ * deviation, halved in variance because a delta carries the noise of two
+ * samples.
+ */
+function sampleNoise(series: readonly number[]): number {
+  const deltas = series.slice(1).map((value, index) => value - (series[index] ?? 0));
+  if (deltas.length < 2) {
+    return 0;
+  }
+  const mean = deltas.reduce((sum, delta) => sum + delta, 0) / deltas.length;
+  const variance = deltas.reduce((sum, delta) => sum + (delta - mean) ** 2, 0) / (deltas.length - 1);
+  return Math.sqrt(variance / 2);
 }
 
 /** Share of the whole series' slope under which its last third counts as flat. */
@@ -604,8 +628,10 @@ const PLATEAU_MAX_SLOPE_SHARE = 0.25;
  * cleared the gate six times over, nothing was handed back, and the stepwise
  * rule called it a leak. A leak keeps climbing at the end; this one stopped.
  * The last third has to be under the gate and under a quarter of the whole
- * series' slope: the noisy #97938 leaks end at 58–110% of theirs, some of
- * them under the gate.
+ * series' slope, and to be so with its own noise counted against it: two
+ * standard errors are added to its slope first. The #100492 series ends at
+ * 0.01 ± 0.01 MB a cycle against a slope of 0.94; a #97938 leak that ended at
+ * 0.07 MB, 24% of its slope, did so within ± 0.05 and is not a plateau.
  */
 function endsOnPlateau(
   samples: readonly number[],
@@ -617,7 +643,9 @@ function endsOnPlateau(
   }
   const series = samples.slice(1);
   const lastThird = series.slice(-(Math.floor(series.length / 3) + 1));
-  const endSlope = theilSenSlope(lastThird);
+  const points = lastThird.length;
+  const slopeError = sampleNoise(lastThird) * Math.sqrt(12 / (points ** 3 - points));
+  const endSlope = theilSenSlope(lastThird) + PLATEAU_SLOPE_ERRORS * slopeError;
   return endSlope < minGrowth && endSlope < theilSenSlope(series) * PLATEAU_MAX_SLOPE_SHARE;
 }
 
