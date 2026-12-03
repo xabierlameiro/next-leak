@@ -91,6 +91,29 @@ function grew(verdict: TrendVerdict, growth: number | null, baseGrowth: number |
   return growth - baseGrowth > gatePer1000 && growth >= GREW_FACTOR * Math.max(baseGrowth, 0);
 }
 
+/**
+ * `stable` and `saturating` read the same post-GC series, and a route that
+ * fills a small store and stops lands on either side of the line between
+ * them: five runs of one healthy API route came out stable, saturating,
+ * saturating, stable, saturating, all between 0.07 and 0.12 MB per 1000
+ * requests against a gate of 0.125. A move
+ * between the two is a change only when the growth moved with it, by more
+ * than the gate.
+ */
+function withinNoise(
+  verdict: TrendVerdict,
+  baseVerdict: TrendVerdict | null,
+  growth: number | null,
+  baseGrowth: number | null,
+  gatePer1000: number
+): boolean {
+  const pair = new Set([verdict, baseVerdict]);
+  if (pair.size !== 2 || !pair.has("stable") || !pair.has("saturating") || growth === null || baseGrowth === null) {
+    return false;
+  }
+  return Math.abs(growth - baseGrowth) <= gatePer1000;
+}
+
 const majorOf = (version: string): string => version.replace(/^v/, "").split(".")[0] ?? version;
 
 /**
@@ -146,7 +169,8 @@ export function compareRuns(report: ComparedRun, base: BaseRun): Comparison {
     const baseVerdict = baseVerdictOf(baseRoute);
     const baseGrowth = baseVerdict === null ? null : (baseRoute?.growthPer1000Requests ?? null);
     const growth = route.status === "measured" ? route.growthPer1000Requests : null;
-    const change = changeOf(verdict, baseVerdict);
+    const moved = changeOf(verdict, baseVerdict);
+    const change = withinNoise(verdict, baseVerdict, growth, baseGrowth, gatePer1000) ? "same" : moved;
     return [
       {
         route: route.route,
@@ -190,7 +214,9 @@ export function describeChange(change: RouteChange): string {
     case "new":
       return "not in the base run";
     case "same":
-      return `same verdict${growth(change.baseGrowth)}`;
+      return change.baseVerdict === change.verdict
+        ? `same verdict${growth(change.baseGrowth)}`
+        : `no change: was ${change.baseVerdict}${growth(change.baseGrowth)}, within the noise of one run`;
     case "grew":
       return `same verdict, growing faster: was ${rate(change.baseGrowth ?? 0)}`;
     case "regressed":
