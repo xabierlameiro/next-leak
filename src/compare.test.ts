@@ -79,6 +79,20 @@ describe("compareRuns", () => {
     ]);
   });
 
+  it("does not call stable against saturating a change while the growth stays within the gate", () => {
+    // The report has / stable at 0.06 MB per 1000 requests; the gate is 0.05.
+    const flip = compareRuns(report, base(measured("/", "saturating", 0.09 * MB), measured("/leaky", "leak", 0.5 * MB)));
+    if (!flip.comparable) throw new Error("expected a comparison");
+    expect(flip.changes[0]).toMatchObject({ verdict: "stable", baseVerdict: "saturating", change: "same" });
+    expect(describeChange(flip.changes[0]!)).toBe("no change: was saturating (+0.09 MB/1000 req), within the noise of one run");
+    expect(comparisonLines(flip)).toEqual(["against the base run: no route changed its verdict"]);
+
+    const emptied = compareRuns(report, base(measured("/", "saturating", 0.2 * MB)));
+    expect(emptied.comparable && emptied.changes[0]?.change).toBe("improved");
+    const pressure = compareRuns(report, base(measured("/", "pressure", 0.06 * MB)));
+    expect(pressure.comparable && pressure.changes[0]?.change).toBe("improved");
+  });
+
   it("refuses a base from another Node major or another next-leak", () => {
     const withEnvironment = (environment: object) =>
       compareRuns(report, { parameters, routes: [], environment } as Parameters<typeof compareRuns>[1]);
