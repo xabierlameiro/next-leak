@@ -602,8 +602,9 @@ async function measureWithResolution(
       return first;
     }
   } catch (cause) {
+    const unmeasured = (why: unknown) => unmeasuredReport(route, requestPath, label, why, progress);
     if (!timedOutUnderLoad(context, cause)) {
-      return unmeasuredReport(route, requestPath, label, cause, progress);
+      return unmeasured(cause);
     }
     progress(
       `${label} timed out under ${RITUAL_DEFAULTS.connections} connections ` +
@@ -614,7 +615,7 @@ async function measureWithResolution(
       dirSuffix: `${repetitionSuffix}-slow`,
       connections: SLOW_ROUTE_CONNECTIONS,
       ...(nodePath !== undefined && { nodePath }),
-    }).catch((failure: unknown) => unmeasuredReport(route, requestPath, label, failure, progress));
+    }).catch(unmeasured);
   }
 }
 
