@@ -279,6 +279,15 @@ describe("signatures matched by chain alone", () => {
     expect(ids(CHANNELS, "16.3.6")).toEqual([]);
   });
 
+  it("names the sandbox's timeout ids before the fix", () => {
+    // The chain next-leak printed on the vercel/next.js#95094 reproduction.
+    const TIMEOUTS =
+      "TimeoutsManager#object[.resources] <- system / Context#object[.timeoutsManager] <- destroy#closure[.context]";
+    expect(ids(TIMEOUTS, "16.2.4")).toEqual(["middleware-sandbox-timeout-ids"]);
+    expect(ids(TIMEOUTS, "16.3.0")).toEqual([]);
+    expect(ids(SIGNALS, "16.2.4")).toEqual([]);
+  });
+
   it("marks the fixed one historical and the open one not", () => {
     const byId = new Map(loadSignatures().map((signature) => [signature.id, signature]));
     expect(byId.get("use-cache-abort-signal-composites")?.historical).toBe(true);

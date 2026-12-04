@@ -112,6 +112,20 @@ const RAW_SIGNATURES: unknown[] = [
     // The Map only exists in the dev server, so the chain alone is specific.
     match: { chainIncludes: "Context#object[.reactDebugChannelsByHtmlRequestId]" },
   },
+  {
+    id: "middleware-sandbox-timeout-ids",
+    title: "middleware `setTimeout` ids kept by the edge sandbox",
+    // Flat after the fix in 16.3.0; the release that introduced it was not bisected.
+    nextRange: "<16.3.0",
+    cause:
+      "Every setTimeout a middleware calls registers its id in the sandbox's " +
+      "TimeoutsManager, and nothing removes it when the timer fires, so the " +
+      "list grows with each request (112.5 MB on the reproduction). Fixed in 16.3.0.",
+    issue: "https://github.com/vercel/next.js/issues/95094",
+    historical: true,
+    // The manager only exists in the edge sandbox, so the chain alone is specific.
+    match: { chainIncludes: "TimeoutsManager#object[.resources]" },
+  },
 ];
 
 export function loadSignatures(raw: unknown[] = RAW_SIGNATURES): Signature[] {
