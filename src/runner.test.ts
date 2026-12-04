@@ -1502,6 +1502,41 @@ describe("cache-driven routes", () => {
     expect(flag).toBeUndefined();
   });
 
+  it("measures a dynamic route with no sample params on the paths the build prerendered", async () => {
+    const appDir = await makeAppDir({ "/docs/[slug]/page": "app/docs/[slug]/page.js" });
+    await writeFile(
+      path.join(appDir, ".next", "prerender-manifest.json"),
+      JSON.stringify({
+        routes: {
+          "/docs/b": { srcRoute: "/docs/[slug]" },
+          "/docs/a": { srcRoute: "/docs/[slug]" },
+        },
+        preview: { previewModeId: "preview-id" },
+      })
+    );
+    const seen: Array<{ route: string; paths: readonly string[] | undefined }> = [];
+    const progress: string[] = [];
+    const report = await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js", onProgress: (message) => progress.push(message) },
+      {
+        ...makeDeps([]),
+        ritual: async (options) => {
+          seen.push({ route: options.route, paths: options.paths });
+          return ritualResult(options.route, [30 * MB, 30 * MB, 30 * MB, 30 * MB]);
+        },
+      }
+    );
+    expect(seen[0]).toEqual({ route: "/docs/a", paths: ["/docs/a", "/docs/b"] });
+    expect(report.routes[0]).toMatchObject({ route: "/docs/[slug]", status: "measured", requestPath: "/docs/a" });
+    expect(progress.join("\n")).toContain("requesting the 2 path(s) the build prerendered");
+  });
+
+  it("still skips a dynamic route the build prerendered nothing for", async () => {
+    const appDir = await makeAppDir({ "/docs/[slug]/page": "app/docs/[slug]/page.js" });
+    const report = await runMeasurement({ appDir, bootstrapPath: "/fake/bootstrap.js" }, makeDeps([]));
+    expect(report.routes[0]).toMatchObject({ status: "skipped", reason: expect.stringContaining("sample params") });
+  });
+
   it("marks a template that caches each new key with nothing prerendered", async () => {
     // vercel/next.js#99335: `generateStaticParams() → []` leaves the template
     // only in `dynamicRoutes`, with a blocking fallback and no period anywhere.

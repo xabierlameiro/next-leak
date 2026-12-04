@@ -158,9 +158,9 @@ The answers, all valuable:
 ## Quickstart
 
 ```bash
-# 1. Your app must build with standalone output — in next.config:
-#      output: "standalone"
-next build
+# 1. Build with standalone output. No config change needed:
+NEXT_PRIVATE_STANDALONE=1 next build
+#    (or set output: "standalone" in next.config and run next build)
 
 # 2. Measure it
 npx next-leak .
@@ -242,7 +242,10 @@ finding the worker verdict rests on. It is there because a build can fail
 entirely in the parent, during compilation or file tracing, where no worker
 exists yet.
 
-Dynamic routes need sample params in `next-leak.config.json` in your app dir:
+A dynamic route the build prerendered paths for (`generateStaticParams`) is
+measured on those paths, up to 50 of them in turn. Any other dynamic route, and
+any you want requested with params the build never saw, needs sample params in
+`next-leak.config.json` in your app dir:
 
 ```json
 {

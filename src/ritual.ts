@@ -23,6 +23,8 @@ export type RitualOptions = {
   serverPath: string;
   /** Concrete request path (dynamic params already resolved), e.g. "/products/42". */
   route: string;
+  /** Paths the load requests in turn instead of `route` alone; `route` is the first of them. */
+  paths?: readonly string[];
   /** Directory for this route's snapshots and control file. */
   workDir: string;
   /** Built bootstrap module for `--import`. */
@@ -427,6 +429,7 @@ export async function runRitual(
         amount,
         connections,
         ...(options.headers !== undefined && { headers: options.headers }),
+        ...(options.paths !== undefined && { paths: options.paths }),
       });
       loadOutcomes.push({
         phase,
@@ -496,6 +499,7 @@ export async function runRitual(
         amount: warmupRequests,
         connections: 10,
         ...(options.headers !== undefined && { headers: options.headers }),
+        ...(options.paths !== undefined && { paths: options.paths }),
       })
     );
     const baseline = await timed("baseline snapshot", () =>

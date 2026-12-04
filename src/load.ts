@@ -8,6 +8,8 @@ export type LoadPhaseOptions = {
   connections: number;
   /** Sent with every request (compression, cookies, auth). */
   headers?: Record<string, string>;
+  /** Request these paths in turn instead of the one in `url`. */
+  paths?: readonly string[];
   /**
    * Maximum tolerated ratio of non-2xx responses plus socket errors before
    * the phase fails. A route that errors under load must fail the run, not
@@ -133,6 +135,26 @@ function boundedRequestSequence(
   };
 }
 
+/** Cycles through a fixed list of paths, one per request, shared across connections. */
+function listedRequestSequence(
+  fullUrl: string,
+  paths: readonly string[]
+): { origin: string; requests: Array<Record<string, unknown>> } {
+  let counter = 0;
+  return {
+    origin: new URL(fullUrl).origin,
+    requests: [
+      {
+        setupRequest: (request: Record<string, unknown>) => {
+          const path = paths[counter % paths.length];
+          counter += 1;
+          return { ...request, path };
+        },
+      },
+    ],
+  };
+}
+
 /**
  * What the failures look like, and which knob addresses them.
  *
@@ -175,8 +197,13 @@ export async function runLoadPhase(options: LoadPhaseOptions): Promise<LoadPhase
   // idReplacement is unbounded by construction, so the sequence is generated
   // here instead, one path per request.
   const bounded = boundedMarkerOf(options.url);
+  const listed = options.paths !== undefined && options.paths.length > 0 ? options.paths : undefined;
   const boundedRequests =
-    bounded === null ? undefined : boundedRequestSequence(options.url, bounded);
+    listed !== undefined
+      ? listedRequestSequence(options.url, listed)
+      : bounded === null
+        ? undefined
+        : boundedRequestSequence(options.url, bounded);
 
   const raw = await autocannon({
     url: boundedRequests === undefined ? url : boundedRequests.origin,

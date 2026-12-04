@@ -195,6 +195,37 @@ describe("request headers", () => {
 // revisited. The reported leaks turn on the second shape — #96533 revalidates
 // a fixed set of 200 posts over and over — and until now only the first
 // existed.
+describe("a list of paths", () => {
+  it("requests each listed path in turn instead of the one in the url", async () => {
+    const counts = new Map<string, number>();
+    const port = await listen((request, response) => {
+      const path = request.url ?? "";
+      counts.set(path, (counts.get(path) ?? 0) + 1);
+      response.end("ok");
+    });
+
+    const result = await runLoadPhase({
+      url: `http://127.0.0.1:${port}/docs/a`,
+      amount: 30,
+      connections: 3,
+      paths: ["/docs/a", "/docs/b", "/docs/c%20d"],
+    });
+
+    expect(result.sent).toBe(30);
+    expect(Object.fromEntries(counts)).toEqual({ "/docs/a": 10, "/docs/b": 10, "/docs/c%20d": 10 });
+  });
+
+  it("ignores an empty list", async () => {
+    const seen = new Set<string>();
+    const port = await listen((request, response) => {
+      seen.add(request.url ?? "");
+      response.end("ok");
+    });
+    await runLoadPhase({ url: `http://127.0.0.1:${port}/only`, amount: 10, connections: 2, paths: [] });
+    expect([...seen]).toEqual(["/only"]);
+  });
+});
+
 describe("bounded key cardinality", () => {
   it("cycles through exactly N distinct paths", async () => {
     const seen = new Set<string>();
