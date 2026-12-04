@@ -234,6 +234,44 @@ describe("snapshot waits judged by progress on disk", () => {
     return dir;
   }
 
+  it("does not count against the child the time this process spent not polling", async () => {
+    const workDir = await tempDir();
+    const file = snapshotPathFor(workDir, "after");
+    const port = await listen((_req, res) => {
+      setTimeout(() => {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ file, sample: { gcExposed: true, heapUsed: 1, rss: 1, external: 1, arrayBuffers: 1 } }));
+      }, 700);
+    });
+    const grow = appendingWriter(file);
+    await grow();
+    let growing: ReturnType<typeof setInterval> | undefined;
+    // Two stall windows with this event loop blocked, and the file grows again
+    // only after the overdue poll has run: the poll sees a file that has not
+    // moved for 400 ms and has watched it for none of them.
+    const block = setTimeout(() => {
+      const until = Date.now() + 400;
+      while (Date.now() < until) {
+        // busy on purpose
+      }
+      setTimeout(() => {
+        growing = setInterval(() => void grow(), 10);
+      }, 30);
+    }, 50);
+    try {
+      const answer = await requestWatchingFile(channel(port), "/snapshot?name=after", 60_000, {
+        file,
+        stallMs: 200,
+        hardCapMs: 60_000,
+        pollMs: 10,
+      });
+      expect(answer).toMatchObject({ file });
+    } finally {
+      clearTimeout(block);
+      clearInterval(growing);
+    }
+  });
+
   it("keeps waiting while the file is still growing, past the stall window", async () => {
     const workDir = await tempDir();
     const file = snapshotPathFor(workDir, "after");
