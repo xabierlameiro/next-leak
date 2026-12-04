@@ -1573,6 +1573,26 @@ describe("cache-driven routes", () => {
     expect(progress.join("\n")).toContain("timed out under 100 connections (80 of 2000 requests): measuring it again with 10");
   });
 
+  it("does not start a slower pass that would load for hours", async () => {
+    const appDir = await makeAppDir({ "/og/page": "app/og/page.js" });
+    let calls = 0;
+    const report = await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js" },
+      {
+        ...makeDeps([]),
+        ritual: async () => {
+          calls += 1;
+          // 9 answers in 220 s: 20,000 requests at that rate is over five days.
+          throw new LoadError("1991 of 2000 requests failed", {
+            sent: 2000, ok2xx: 9, non2xx: 0, errors: 1991, timeouts: 1991, durationSeconds: 220,
+          });
+        },
+      }
+    );
+    expect(calls).toBe(1);
+    expect(report.routes[0]).toMatchObject({ status: "failed" });
+  });
+
   it("does not lower a concurrency the user chose, nor retry a route that answers with errors", async () => {
     const appDir = await makeAppDir({ "/docs/page": "app/docs/page.js" });
     const timeouts = { sent: 2000, ok2xx: 1920, non2xx: 0, errors: 80, timeouts: 80, durationSeconds: 90 };

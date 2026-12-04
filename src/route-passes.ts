@@ -643,8 +643,33 @@ function timedOutUnderLoad(context: MeasurementContext, cause: unknown): cause i
     cause.result.non2xx === 0 &&
     context.options.connections === undefined &&
     context.routeConfig.abandonAfterMs === undefined &&
-    context.options.signal?.aborted !== true
+    context.options.signal?.aborted !== true &&
+    slowPassSeconds(context, cause.result) <= SLOW_PASS_LIMIT_SECONDS
   );
+}
+
+/**
+ * The longest a slower pass may be expected to load for before it is not worth
+ * starting. A route this slow needs a smaller `--requests`, which is the
+ * user's call: it changes what the verdict is judged over.
+ */
+const SLOW_PASS_LIMIT_SECONDS = 30 * 60;
+
+/**
+ * How long the load of a whole pass would take at the rate the failed phase
+ * answered. Fewer connections do not make a route faster, so the rate it
+ * managed while timing out is the best it will do: tailwindcss.com's `/api/og`
+ * draws an image in 0.6–1 s and answered 9 of 2000 requests before the rest
+ * timed out, which projects to hours.
+ */
+function slowPassSeconds(context: MeasurementContext, failed: LoadError["result"]): number {
+  if (failed.ok2xx === 0 || failed.durationSeconds <= 0) {
+    return Number.POSITIVE_INFINITY;
+  }
+  const { options } = context;
+  const requests =
+    (options.cycles ?? RITUAL_DEFAULTS.cycles) * (options.loadRequests ?? RITUAL_DEFAULTS.loadRequests);
+  return requests / (failed.ok2xx / failed.durationSeconds);
 }
 
 /** The report for a route whose first pass threw. */
