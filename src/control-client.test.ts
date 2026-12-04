@@ -241,16 +241,19 @@ describe("snapshot waits judged by progress on disk", () => {
       setTimeout(() => {
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify({ file, sample: { gcExposed: true, heapUsed: 1, rss: 1, external: 1, arrayBuffers: 1 } }));
-      }, 700);
+      }, 1200);
     });
     const grow = appendingWriter(file);
     await grow();
     let growing: ReturnType<typeof setInterval> | undefined;
     // Two stall windows with this event loop blocked, and the file grows again
     // only after the overdue poll has run: the poll sees a file that has not
-    // moved for 400 ms and has watched it for none of them.
+    // moved for 800 ms and has watched it for none of them. The window is wide
+    // on purpose: a loaded CI runner delays every poll, each late poll counts
+    // double, and with a 200 ms window the polls around the block added up to
+    // a stall on their own (verify (22) on #182).
     const block = setTimeout(() => {
-      const until = Date.now() + 400;
+      const until = Date.now() + 800;
       while (Date.now() < until) {
         // busy on purpose
       }
@@ -261,7 +264,7 @@ describe("snapshot waits judged by progress on disk", () => {
     try {
       const answer = await requestWatchingFile(channel(port), "/snapshot?name=after", 60_000, {
         file,
-        stallMs: 200,
+        stallMs: 400,
         hardCapMs: 60_000,
         pollMs: 10,
       });
