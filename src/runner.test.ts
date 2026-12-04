@@ -1354,6 +1354,40 @@ describe("runMeasurement", () => {
     expect(JSON.parse(await readFile(path.join(report.workDir, "run.json"), "utf8"))).toEqual(report);
   });
 
+  it("stops measuring when the disk cannot take another route's snapshots", async () => {
+    const appDir = await makeAppDir({
+      "/a/page": "app/a/page.js",
+      "/b/page": "app/b/page.js",
+      "/c/page": "app/c/page.js",
+    });
+    const outputDir = await mkdtemp(path.join(tmpdir(), "next-leak-out-"));
+    const asked: number[] = [];
+    const lines: string[] = [];
+    const report = await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js", outputDir, onProgress: (line) => lines.push(line) },
+      {
+        ...makeDeps([]),
+        diskShortfall: (_workDir, heapBytes) => {
+          asked.push(heapBytes);
+          return asked.length === 1 ? null : "the disk holding /run has 0 MB free";
+        },
+      }
+    );
+
+    expect(report.routes.map((route) => `${route.route}:${route.status}`)).toEqual([
+      "/a:measured",
+      "/b:skipped",
+      "/c:skipped",
+    ]);
+    expect(report.routes[1]).toMatchObject({ reason: "the disk holding /run has 0 MB free" });
+    // Asked once per route until the answer is no, with the heap of the route before.
+    expect(asked).toHaveLength(2);
+    expect(asked[0]).toBe(0);
+    expect(asked[1]).toBeGreaterThan(0);
+    expect(lines.filter((line) => line.startsWith("stopping: "))).toHaveLength(1);
+    expect(JSON.parse(await readFile(path.join(report.workDir, "run.json"), "utf8"))).toEqual(report);
+  });
+
   it("captures the environment and writes the evidence bundle", async () => {
     const appDir = await makeAppDir({
       "/page": "app/page.js",

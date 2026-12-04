@@ -1,3 +1,4 @@
+import { statfsSync } from "node:fs";
 import { readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 
@@ -9,6 +10,44 @@ import path from "node:path";
  */
 
 const SNAPSHOT = ".heapsnapshot";
+
+const MB = 1024 * 1024;
+
+/** A route takes a baseline and an after snapshot, each about the size of the heap. */
+const SNAPSHOTS_PER_ROUTE = 2;
+
+/** Room kept beyond the snapshots themselves, for run.json and the report. */
+const DISK_MARGIN_BYTES = 256 * MB;
+
+type FreeSpace = (directory: string) => { bavail: number; bsize: number };
+
+/**
+ * Why the next route cannot be measured for lack of disk, or null when there
+ * is room. Measured on cal.com: with a 250 MB heap the run wrote snapshots
+ * until the volume had 0 MB, every later route failed, and saving run.json
+ * threw ENOSPC.
+ */
+export function diskShortfall(
+  workDir: string,
+  heapBytes: number,
+  statfs: FreeSpace = statfsSync
+): string | null {
+  let free: number;
+  try {
+    const { bavail, bsize } = statfs(workDir);
+    free = bavail * bsize;
+  } catch {
+    return null;
+  }
+  const needed = heapBytes * SNAPSHOTS_PER_ROUTE + DISK_MARGIN_BYTES;
+  if (free >= needed) {
+    return null;
+  }
+  return (
+    `the disk holding ${workDir} has ${Math.round(free / MB)} MB free and the next route needs about ` +
+    `${Math.round(needed / MB)} MB for its heap snapshots — free space or point --output at another volume`
+  );
+}
 
 /** A run directory name: the ISO start time with `:` and `.` replaced. */
 const RUN_DIR = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z$/;

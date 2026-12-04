@@ -3,7 +3,7 @@ import { mkdir, rename, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import path from "node:path";
 import { effectiveVerdict, resolveCycles, settleCycles, warrantsIssueDraft } from "./confidence.js";
-import { keepsSnapshots, pruneRuns, removeRouteSnapshots } from "./snapshot-retention.js";
+import { diskShortfall, keepsSnapshots, pruneRuns, removeRouteSnapshots } from "./snapshot-retention.js";
 import { captureEnvironment, memoryLimitBytes, memoryLimitWarning } from "./environment.js";
 import { diffSnapshotFiles } from "./heap-diff.js";
 import { DEFAULT_MAX_OLD_SPACE_MB } from "./launcher.js";
@@ -504,10 +504,24 @@ export async function runMeasurement(
   );
   let measuredSeconds = 0;
   let measuredCount = 0;
+  let diskFull: string | null | undefined;
+  let diskFullAnnounced = false;
   for (const [index, route] of routes.entries()) {
     if (options.signal?.aborted === true) {
       reports.push({ route: route.path, status: "skipped", reason: "interrupted" });
       continue;
+    }
+    if (willRun[index] === true) {
+      diskFull ??= (deps.diskShortfall ?? diskShortfall)(workDir, lastHeapBytes(reports));
+      if (diskFull !== null) {
+        if (!diskFullAnnounced) {
+          progress(`stopping: ${diskFull}`);
+          diskFullAnnounced = true;
+        }
+        reports.push({ route: route.path, status: "skipped", reason: diskFull });
+        continue;
+      }
+      diskFull = undefined;
     }
     const started = clock();
     const report = await routeReportFor(context, route, index, routes.length);
@@ -520,10 +534,10 @@ export async function runMeasurement(
         progress(remainingNote(left, measuredSeconds / measuredCount, report));
       }
     }
+    await dropUnusedSnapshots(reports, index, workDir, options, progress);
     await persist(buildReport());
   }
 
-  await dropUnusedSnapshots(reports, workDir, options, progress);
   const report = buildReport();
   await writeEvidenceBundle(report, workDir);
   await persist(report);
@@ -536,35 +550,51 @@ export async function runMeasurement(
   return report;
 }
 
+/** The heap of the last route measured: what the next snapshot will weigh. */
+function lastHeapBytes(reports: RouteReport[]): number {
+  for (let index = reports.length - 1; index >= 0; index -= 1) {
+    const report = reports[index];
+    if (report?.status === "measured") {
+      return report.samples.at(-1) ?? 0;
+    }
+  }
+  return 0;
+}
+
 /**
- * Deletes the snapshots of routes whose verdict never uses them, once the run
- * knows every route's final verdict: a pass that came back stable can be
- * followed by one that leaks, and that one keeps its own.
+ * Deletes the snapshots of a route whose outcome never uses them, as soon as
+ * the route is done rather than at the end of the run: cal.com's server holds
+ * about 250 MB, so each snapshot is that size, and five measured routes plus
+ * two that failed filled 4 GB of disk before the run reached the 90th of 162.
+ * A failed route has nothing to diff, so its snapshots go as well.
  */
 async function dropUnusedSnapshots(
   reports: RouteReport[],
+  index: number,
   workDir: string,
   options: RunOptions,
   progress: ProgressFn
 ): Promise<void> {
-  await Promise.all(
-    reports.map(async (route, index) => {
-      if (route.status !== "measured") {
-        return;
-      }
-      const verdict = effectiveVerdict(route);
-      if (keepsSnapshots(verdict, options)) {
-        return;
-      }
-      const routeDir = `${String(index + 1).padStart(2, "0")}-${routeSlug(route.route)}`;
-      const bytes = await removeRouteSnapshots(workDir, routeDir);
-      if (bytes > 0) {
-        reports[index] = { ...route, snapshotsRemoved: true };
-        progress(
-          `removed ${(bytes / (1024 * 1024)).toFixed(1)} MB of snapshots for ${route.route} ` +
-            `(${verdict}: never diffed; --keep-snapshots keeps them)`
-        );
-      }
-    })
-  );
+  const route = reports[index];
+  if (route === undefined || (route.status !== "measured" && route.status !== "failed")) {
+    return;
+  }
+  const verdict = route.status === "measured" ? effectiveVerdict(route) : "failed";
+  if (verdict !== "failed" && keepsSnapshots(verdict, options)) {
+    return;
+  }
+  if (verdict === "failed" && options.keepSnapshots === true) {
+    return;
+  }
+  const routeDir = `${String(index + 1).padStart(2, "0")}-${routeSlug(route.route)}`;
+  const bytes = await removeRouteSnapshots(workDir, routeDir);
+  if (bytes > 0) {
+    if (route.status === "measured") {
+      reports[index] = { ...route, snapshotsRemoved: true };
+    }
+    progress(
+      `removed ${(bytes / (1024 * 1024)).toFixed(1)} MB of snapshots for ${route.route} ` +
+        `(${verdict}: never diffed; --keep-snapshots keeps them)`
+    );
+  }
 }

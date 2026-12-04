@@ -417,6 +417,11 @@ try {
 } catch (cause: unknown) {
   if (cause instanceof TargetError || cause instanceof RouteConfigError || cause instanceof SnapshotError) {
     console.error(`error: ${terminalSafe(cause.message)}`);
+  } else if ((cause as NodeJS.ErrnoException | null)?.code === "ENOSPC") {
+    console.error(
+      "error: the disk is full — next-leak could not write its results. Heap snapshots take about as much as " +
+        "the heap they describe; free space or point --output at another volume"
+    );
   } else {
     console.error(cause);
   }
