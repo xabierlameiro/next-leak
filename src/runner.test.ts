@@ -1,3 +1,4 @@
+import { RenderRedirect } from "./render-check.js";
 import { LoadError } from "./load.js";
 import { parseRun, RUN_SCHEMA_VERSION } from "./run-schema.js";
 import { cp, mkdir, mkdtemp, readdir, readFile, symlink, writeFile } from "node:fs/promises";
@@ -1581,6 +1582,21 @@ describe("cache-driven routes", () => {
       }
     );
     expect(report.routes[0]).toEqual({ route: "/docs", status: "skipped", reason });
+  });
+
+  it("skips a route whose render redirects behind a 200", async () => {
+    const appDir = await makeAppDir({ "/event-types/page": "app/event-types/page.js" });
+    const redirect = new RenderRedirect("/auth/login");
+    const report = await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js" },
+      {
+        ...makeDeps([]),
+        ritual: async () => {
+          throw redirect;
+        },
+      }
+    );
+    expect(report.routes[0]).toEqual({ route: "/event-types", status: "skipped", reason: redirect.message });
   });
 
   it("measures a route again with fewer connections when only timeouts failed it", async () => {

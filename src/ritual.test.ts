@@ -1,3 +1,4 @@
+import { RenderRedirect } from "./render-check.js";
 import http from "node:http";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -241,6 +242,15 @@ describe("runRitual", () => {
       runRitual({ ...(await baseOptions()), route: "/blog/a", paths: ["/blog/a", "/blog/b"] }, deps)
     ).rejects.toThrow(/renders Next's 404 page\. The build prerendered this path.*outputFileTracingIncludes/);
     await expect(runRitual(await baseOptions(), deps)).rejects.toThrow(/renders Next's 404 page$/);
+  });
+
+  it("passes a render that redirects on as it is, so the run can skip the route", async () => {
+    harness = await makeHarness([29 * MB, 29 * MB]);
+    const redirect = new RenderRedirect("/auth/login");
+    const deps: RitualDeps = { ...harness.deps, inspectRender: async () => redirect };
+
+    await expect(runRitual(await baseOptions(), deps)).rejects.toBe(redirect);
+    expect(redirect.message).not.toContain("outputFileTracingIncludes");
   });
 
   it("adds what the server logged when a failing route misses a file in the standalone output", async () => {
