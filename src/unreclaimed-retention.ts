@@ -65,8 +65,16 @@ const MIN_GAP_BYTES = 2 * MB;
  * healthy 1.9 MB (0.27x), the leaky fixture 5.9 MB (0.06x), #96533 24.8 MB
  * (0.89x). The leaky route clears the floor and fails the ratio, correctly —
  * its memory really is retained after a GC, which is what makes it a leak.
+ *
+ * It was 0.35 until the first run on a real site. On tailwindcss.com
+ * (Next 16.2.6, 2026-12-04) all ten stable static pages held 15 to 28 MB of
+ * heap seconds after the load against 36 MB retained, 0.4x to 0.7x: garbage
+ * not collected yet, on every route, which made the note say nothing. The
+ * routes that stood apart were the home page under revalidation (2.9x),
+ * `/partners` (2.4x) and the two image routes (6.4x and 8.3x of arrayBuffers).
+ * #96533 stays above the line through its arrayBuffers, at 3.96x.
  */
-const MIN_GAP_RATIO = 0.35;
+const MIN_GAP_RATIO = 1;
 
 /**
  * Floor for the denominator, so a class retaining almost nothing does not

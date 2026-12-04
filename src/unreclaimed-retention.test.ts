@@ -154,6 +154,28 @@ describe("assessUnreclaimedRetention", () => {
     expect(retention).toBeNull();
   });
 
+  it("stays quiet on a static page that holds less than it retains", () => {
+    // tailwindcss.com /brand, 2026-12-04: 27.8 MB held seconds after the load
+    // against 38.6 MB retained, 0.72x. All ten stable pages of the site looked
+    // like this; the note on every one of them said nothing.
+    const quiet = assessUnreclaimedRetention({
+      unreclaimedSamples: samples({ heap: [60.5, 57.8, 63.8, 58.6] }),
+      memorySamples: samples({ heap: [38.3, 38.6, 35.7, 36.0, 36.1] }),
+      verdict: "stable",
+      verdictIsWellSupported: true,
+    });
+    expect(quiet).toBeNull();
+
+    // Its home page under revalidation: 217 MB held against 75.6 MB, 2.9x.
+    const loud = assessUnreclaimedRetention({
+      unreclaimedSamples: samples({ heap: [208.8, 247.5, 195.7, 292.9] }),
+      memorySamples: samples({ heap: [72.2, 74.4, 75.1, 75.6, 75.6] }),
+      verdict: "pressure",
+      verdictIsWellSupported: true,
+    });
+    expect(loud?.ratio ?? 0).toBeGreaterThan(2.5);
+  });
+
   it("measures a growing route against the most it retained, not the least", () => {
     // Measured on the vercel/next.js#99077 reproduction, 2026-09-23: the heap
     // after a GC goes 266.1 → 463.2 → 660.2 MB, and the largest gap is 107.3 MB.
