@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.27.0](https://github.com/xabierlameiro/next-leak/compare/v0.26.0...v0.27.0) (2026-12-04)
+
+
+### Features
+
+* measure a dynamic route on the paths the build prerendered ([#175](https://github.com/xabierlameiro/next-leak/issues/175)) ([8c57757](https://github.com/xabierlameiro/next-leak/commit/8c5775786f70504f94a8b708fb37be02470d7263))
+
+
+### Bug Fixes
+
+* request routes under basePath, and explain 400s and routes too slow for the load ([#179](https://github.com/xabierlameiro/next-leak/issues/179)) ([3138ae1](https://github.com/xabierlameiro/next-leak/commit/3138ae16d9cc60c1b60ca1edc9ec02feb08b0219))
+* request trailingSlash apps with the slash, and skip paths prerendered as error pages ([#177](https://github.com/xabierlameiro/next-leak/issues/177)) ([afc4459](https://github.com/xabierlameiro/next-leak/commit/afc4459b3c22f04779ca8b1a1aff847c11054e7b))
+* skip routes that want credentials or lack a GET handler, with the reason ([#178](https://github.com/xabierlameiro/next-leak/issues/178)) ([10aab7a](https://github.com/xabierlameiro/next-leak/commit/10aab7a65d3020a6a619ca9a31280f4de8e59a17))
+
 ## [0.26.0](https://github.com/xabierlameiro/next-leak/compare/v0.25.0...v0.26.0) (2026-12-04)
 
 
