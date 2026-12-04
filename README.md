@@ -786,15 +786,22 @@ reproduction (16.4.6), a pair taken by hand around 4,000 requests named the
 same culprit as a full run, `next (default use cache handler)`, with the
 `LRUCache` first.
 
-Three measured causes are recognised by name, each only on the Next versions
-where it was measured: the `use cache` slab above
+Six measured causes are recognised by name, each only on the Next versions
+where it was measured or reported: the `use cache` slab above
 ([#100492](https://github.com/vercel/next.js/issues/100492), 16.4 and 16.5),
 the `AbortSignal.any` composites of
 [#97938](https://github.com/vercel/next.js/issues/97938) (16.3.0 to 16.3.4;
-Node's set of signals with listeners held 40 MB after 180 requests on 16.3.4)
-and the debug channels `next dev` keeps per page render
+Node's set of signals with listeners held 40 MB after 180 requests on 16.3.4),
+the debug channels `next dev` keeps per page render
 ([#99983](https://github.com/vercel/next.js/issues/99983), 16.4.0 to
-16.5.0-canary.17). The report prints them as `⚠ known cause` with the issue.
+16.5.0-canary.17), the timeout ids the edge sandbox kept for middleware
+([#95094](https://github.com/vercel/next.js/issues/95094), before 16.3.0), the
+abort listener undici keeps when a proxy calls axios with an `AbortSignal`
+([#84884](https://github.com/vercel/next.js/issues/84884); +17.07 MB per 1000
+requests on 16.3.5 with Node 22.23) and the cache control every ISR path leaves
+in a process-wide map
+([#99335](https://github.com/vercel/next.js/issues/99335), 16.4.0-canary.50).
+The report prints them as `⚠ known cause` with the issue.
 
 ### Taking the pair
 
