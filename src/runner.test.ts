@@ -1649,6 +1649,9 @@ describe("cache-driven routes", () => {
       status: "skipped",
       reason: expect.stringContaining("the build prerendered a 404 page for every path"),
     });
+    // The config skeleton is offered for routes that lack params; its values come from
+    // these same prerendered paths, so offering it here would suggest more 404s.
+    expect(report.routes[0]).not.toMatchObject({ reason: expect.stringContaining("sample params") });
   });
 
   it("still skips a dynamic route the build prerendered nothing for", async () => {
