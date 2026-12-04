@@ -1,5 +1,5 @@
 import autocannon from "autocannon";
-import { boundedMarkerOf, UNIQUE_MARKER } from "./route-config.js";
+import { boundedMarkerOf, ROUTE_CONFIG_FILE, UNIQUE_MARKER } from "./route-config.js";
 
 export type LoadPhaseOptions = {
   url: string;
@@ -29,27 +29,51 @@ export type LoadPhaseResult = {
 
 export class LoadError extends Error {
   readonly result: LoadPhaseResult;
-  /** Set when every failure is the route answering with a redirect: where it sends the client. */
-  readonly redirect: string | undefined;
+  /**
+   * Set when every failure is the route turning the request away for a reason
+   * that is not a fault in it (a redirect, missing credentials, no GET handler).
+   */
+  readonly notAFault: string | undefined;
 
-  constructor(message: string, result: LoadPhaseResult, redirect?: string) {
+  constructor(message: string, result: LoadPhaseResult, notAFault?: string) {
     super(message);
     this.name = "LoadError";
     this.result = result;
-    this.redirect = redirect;
+    this.notAFault = notAFault;
   }
 }
 
 /**
- * A localized app answers `/` with a 307 to `/es`. Reporting only "non-2xx"
- * left users guessing; one extra request turns it into an instruction.
+ * What a route that answers no request with a 2xx is telling the client, when
+ * that is not a fault in the route.
+ *
+ * A localized app answers `/` with a 307 to `/es`. A product's API answers 401
+ * until the request carries a session, and a handler that only exports `POST`
+ * answers 405 to the GET this tool sends: on umami, every `/api/auth/*` and
+ * `/api/admin/*` route came back as "a fault in the route — fix that before
+ * measuring it", which is advice for a different problem. One extra request
+ * turns each of those into an instruction.
  */
-async function describeRedirect(url: string): Promise<string | null> {
+async function describeAnswer(
+  url: string,
+  headers: Record<string, string> | undefined
+): Promise<string | null> {
   try {
-    const response = await fetch(url, { redirect: "manual" });
+    const response = await fetch(url, { redirect: "manual", ...(headers !== undefined && { headers }) });
+    await response.body?.cancel();
+    const { status } = response;
     const location = response.headers.get("location");
-    if (response.status >= 300 && response.status < 400 && location !== null) {
-      return `the route redirects (${response.status}) to "${location}" — measure that route instead`;
+    if (status >= 300 && status < 400 && location !== null) {
+      return `the route redirects (${status}) to "${location}" — measure that route instead`;
+    }
+    if (status === 401 || status === 403) {
+      return (
+        `the route answers ${status}: it wants credentials this run did not send — set the ` +
+        `header it expects (a cookie, an authorization token) under "headers" in ${ROUTE_CONFIG_FILE}`
+      );
+    }
+    if (status === 405) {
+      return `the route answers 405 to GET, the only method this run sends: it has no GET handler to measure`;
     }
     return null;
   } catch {
@@ -193,21 +217,21 @@ function diagnoseFailure(result: LoadPhaseResult, connections: number): string {
  * redirects came back, since a route that also errors is a failure.
  */
 async function explainNon2xx(
-  url: string,
+  options: LoadPhaseOptions,
   result: LoadPhaseResult,
   failures: number
-): Promise<{ explained: string | null; redirect: string | undefined }> {
+): Promise<{ explained: string | null; notAFault: string | undefined }> {
   if (result.non2xx === 0) {
-    return { explained: null, redirect: undefined };
+    return { explained: null, notAFault: undefined };
   }
-  const unprerendered = await describeUnprerenderedParams(url);
+  const unprerendered = await describeUnprerenderedParams(options.url);
   if (unprerendered !== null) {
-    return { explained: unprerendered, redirect: undefined };
+    return { explained: unprerendered, notAFault: undefined };
   }
-  const redirect = await describeRedirect(url);
+  const answer = await describeAnswer(options.url, options.headers);
   return {
-    explained: redirect,
-    redirect: redirect !== null && result.non2xx === failures ? redirect : undefined,
+    explained: answer,
+    notAFault: answer !== null && result.non2xx === failures ? answer : undefined,
   };
 }
 
@@ -272,7 +296,7 @@ export async function runLoadPhase(options: LoadPhaseOptions): Promise<LoadPhase
     // Ordered by how specific the answer is. A varying value hitting a closed
     // param set is the one cause the run can prove rather than infer, so it is
     // asked first; blaming the route is the fallback, not the default.
-    const { explained, redirect } = await explainNon2xx(options.url, result, failures);
+    const { explained, notAFault } = await explainNon2xx(options, result, failures);
     throw new LoadError(
       `${failures} of ${options.amount} requests failed against ${options.url} ` +
         `(${result.non2xx} non-2xx, ${result.errors} errors, ${result.timeouts} timeouts` +
@@ -280,7 +304,7 @@ export async function runLoadPhase(options: LoadPhaseOptions): Promise<LoadPhase
         ")" +
         (explained === null ? diagnoseFailure(result, options.connections) : ` — ${explained}`),
       result,
-      redirect
+      notAFault
     );
   }
   return result;
