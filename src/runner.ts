@@ -207,8 +207,8 @@ export function skipReason(
   if (builtAs !== null) {
     return (
       `the build prerendered a ${builtAs} page for every path it generated for this route, so ` +
-      `the route does not render with its own params — fix that, or give it sample params ` +
-      `that render (next-leak.config.json)`
+      `the route does not render with its own params — fix that, or set params that do ` +
+      `render in next-leak.config.json`
     );
   }
   if (requestPath === null) {

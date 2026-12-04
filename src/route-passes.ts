@@ -686,12 +686,12 @@ function unmeasuredReport(
     progress(`leak ${label}: ${cause.message}`);
     return diedOfHeap(route, requestPath, cause);
   }
-  if (cause instanceof LoadError && cause.redirect !== undefined) {
-    // The app sends this path elsewhere (a `redirects()` entry over a page
-    // that still exists, an i18n or auth redirect): there is no route here
-    // to measure, and nothing went wrong.
-    progress(`skipping ${label}: ${cause.redirect}`);
-    return { route: route.path, status: "skipped", reason: cause.redirect };
+  if (cause instanceof LoadError && cause.notAFault !== undefined) {
+    // The app turns this request away on purpose (a `redirects()` entry, an
+    // i18n or auth redirect, a 401 without a session, a handler with no GET):
+    // nothing here to measure as requested, and nothing went wrong.
+    progress(`skipping ${label}: ${cause.notAFault}`);
+    return { route: route.path, status: "skipped", reason: cause.notAFault };
   }
   const failure = cause instanceof Error ? cause.message : String(cause);
   progress(`failed ${label}: ${failure}`);

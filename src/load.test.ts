@@ -98,15 +98,58 @@ describe("mutation-hardening: load", () => {
     await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
 
     await expect((await at(307, "/es"))()).rejects.toMatchObject({
-      redirect: expect.stringContaining('redirects (307) to "/es"'),
+      notAFault: expect.stringContaining('redirects (307) to "/es"'),
     });
     await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
 
     // 400 is outside it: a location header there is not a redirect.
-    await expect((await at(400, "/es"))()).rejects.toMatchObject({ redirect: undefined });
+    await expect((await at(400, "/es"))()).rejects.toMatchObject({ notAFault: undefined });
     await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
     await expect((await at(400, "/es"))()).rejects.toThrow(LoadError);
     await expect((await at(400, "/es"))()).rejects.not.toThrow(/redirects/);
+  }, 30_000);
+
+  it("says a route wants credentials or has no GET handler, instead of calling it faulty", async () => {
+    const answering = async (status: number): Promise<() => Promise<unknown>> => {
+      const port = await listen((_req, res) => {
+        res.statusCode = status;
+        res.end();
+      });
+      return () => runLoadPhase({ url: `http://127.0.0.1:${port}/api/me`, amount: 20, connections: 2 });
+    };
+    const closeServer = () =>
+      new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
+
+    await expect((await answering(401))()).rejects.toMatchObject({
+      notAFault: expect.stringContaining('answers 401: it wants credentials this run did not send'),
+    });
+    await closeServer();
+    await expect((await answering(403))()).rejects.toMatchObject({
+      notAFault: expect.stringContaining('"headers" in next-leak.config.json'),
+    });
+    await closeServer();
+    await expect((await answering(405))()).rejects.toMatchObject({
+      notAFault: expect.stringContaining("no GET handler"),
+    });
+    await closeServer();
+    // A 500 is the route's own failure and stays one.
+    await expect((await answering(500))()).rejects.toMatchObject({ notAFault: undefined });
+  }, 30_000);
+
+  it("probes with the headers the load sent, so credentials that work are not asked for again", async () => {
+    const port = await listen((req, res) => {
+      // With the header the app lets the request in and then fails on its own.
+      res.statusCode = req.headers.authorization === "Bearer ok" ? 500 : 401;
+      res.end();
+    });
+    await expect(
+      runLoadPhase({
+        url: `http://127.0.0.1:${port}/api/me`,
+        amount: 20,
+        connections: 2,
+        headers: { authorization: "Bearer ok" },
+      })
+    ).rejects.toMatchObject({ notAFault: undefined });
   }, 30_000);
 
   it("tolerates failures exactly at the error budget", async () => {
