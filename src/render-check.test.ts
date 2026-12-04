@@ -32,6 +32,16 @@ describe("inspectRender", () => {
     expect(message).toContain("React digest 3227098399");
   });
 
+  it("names the call behind a not-found, forbidden or unauthorized page served with a 200", async () => {
+    const page = (digest: string): string => ERRORED.split("3227098399").join(digest);
+    const at = (digest: string) => inspectRender("http://127.0.0.1:1/x", undefined, html(page(digest)));
+    expect(await at("NEXT_HTTP_ERROR_FALLBACK;404")).toContain("renders Next's 404 page: the app reaches notFound()");
+    expect(await at("NEXT_HTTP_ERROR_FALLBACK;403")).toContain("403 page: the app reaches forbidden()");
+    expect(await at("NEXT_HTTP_ERROR_FALLBACK;401")).toContain("401 page: the app reaches unauthorized()");
+    expect(await at("NEXT_HTTP_ERROR_FALLBACK;418")).toContain("418 page: the app reaches an HTTP fallback");
+    expect(await at("NEXT_HTTP_ERROR_FALLBACK;404")).not.toContain("render failed");
+  });
+
   it("passes the configured headers and stays quiet on a healthy page", async () => {
     let seen: RequestInit | undefined;
     const message = await inspectRender("http://127.0.0.1:1/x", { cookie: "a=b" }, async (_url, init) => {
