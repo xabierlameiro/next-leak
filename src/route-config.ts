@@ -108,6 +108,27 @@ export async function loadRouteConfig(appDir: string): Promise<RouteConfig> {
   }
 }
 
+/**
+ * The query string configured for a route: its own entry, or else the longest
+ * `prefix/*` entry it falls under (`"*"` covers every route).
+ *
+ * umami validates a date range on 27 routes under `/api/websites/[websiteId]/`;
+ * naming each one in the config is 27 lines that say the same thing.
+ */
+function queryFor(routeTemplate: string, queries: RouteConfig["query"]): string | undefined {
+  if (queries === undefined) return undefined;
+  const own = queries[routeTemplate];
+  if (own !== undefined) return own;
+  let best: string | undefined;
+  for (const pattern of Object.keys(queries)) {
+    if (pattern !== "*" && !pattern.endsWith("/*")) continue;
+    const prefix = pattern.slice(0, -1);
+    if (!routeTemplate.startsWith(prefix)) continue;
+    if (best === undefined || pattern.length > best.length) best = pattern;
+  }
+  return best === undefined ? undefined : queries[best];
+}
+
 const SEGMENT_PATTERN = /^\[(\[)?(\.\.\.)?([^\]]+?)\]?\]$/;
 
 export type DynamicSegment = {
@@ -246,6 +267,6 @@ export function resolveRoutePath(routeTemplate: string, config: RouteConfig): st
   }
   const joined = resolved.join("/");
   const path = joined === "" ? "/" : joined;
-  const query = config.query?.[routeTemplate];
+  const query = queryFor(routeTemplate, config.query);
   return query === undefined || query === "" ? path : `${path}?${query}`;
 }

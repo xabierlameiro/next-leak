@@ -280,7 +280,9 @@ same fragment.
   URL — route caches, LRUs, bot traffic with varied tails — are invisible
   without it.
 - **`query`** appends a query string per route template
-  (`{ "/api/payload/[slug]": "weightKb=2048" }`).
+  (`{ "/api/payload/[slug]": "weightKb=2048" }`). A key ending in `/*` covers
+  every route under that prefix (`"/api/reports/*"`), and `"*"` every route; a
+  route's own entry wins, then the longest prefix.
 - **`abandonAfterMs`** makes clients hang up mid-response, the way closed tabs,
   load-balancer timeouts and bots do. Some leaks only exist on that path
   (`ServerResponse` retained after an early disconnect; the RSC tee branch in
