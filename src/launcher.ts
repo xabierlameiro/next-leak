@@ -86,6 +86,8 @@ export type LaunchedApp = {
    * the only one the run is allowed to call a verdict rather than a failure.
    */
   explainExit: () => Promise<RuntimeDeath | null>;
+  /** What the process has written to stderr so far, bounded to a window from each end. */
+  stderr?: () => string;
   /** SIGTERM, then SIGKILL after a grace period. Resolves when the child exited. */
   close: () => Promise<void>;
 };
@@ -536,6 +538,7 @@ export async function launchInstrumented(options: LaunchOptions): Promise<Launch
           memoryExhausted,
         };
       },
+      stderr: stderrWindow,
       close: async () => {
         if (exited) {
           return;

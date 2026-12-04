@@ -15,7 +15,9 @@ import {
 } from "./abandon-load.js";
 import { runLoadPhase } from "./load.js";
 import { probeRequestPath } from "./route-config.js";
+import { answeringPaths } from "./path-probe.js";
 import { inspectRender } from "./render-check.js";
+import { explainMissingStandaloneFile } from "./standalone-files.js";
 import { classifyMemoryTrend, minGrowthFor, type TrendResult } from "./trend.js";
 
 export type RitualOptions = {
@@ -213,7 +215,23 @@ export type RitualDeps = {
   readMemory: (control: ControlChannel) => Promise<HeapSample>;
   /** Why the route's render failed behind a 200, or null. */
   inspectRender?: (url: string, headers: Record<string, string> | undefined) => Promise<string | null>;
+  /** The listed paths worth requesting: those that answer 2xx. */
+  answeringPaths?: typeof answeringPaths;
 };
+
+/**
+ * Added when a path taken from the build's own prerender list does not render.
+ *
+ * The build rendered it, so the route and its params exist; what changed is
+ * where it runs. On tailwindcss.com all 65 prerendered `/blog/[slug]` paths
+ * render `notFound()` from the standalone server, because the page looks its
+ * post up under `src/blog` with `fs.stat(…).catch(() => null)` and standalone
+ * output does not carry that directory — nothing reaches stderr to say so.
+ */
+const BUILT_BUT_NOT_SERVED =
+  "The build prerendered this path, so the app found it then and does not now: most often it " +
+  'reads a file at request time that the standalone output lacks ("outputFileTracingIncludes" ' +
+  "in next.config adds it)";
 
 const SETTLE_POLL_MS = 2000;
 const SETTLE_TOLERANCE = 0.01;
@@ -337,6 +355,7 @@ const defaultDeps: RitualDeps = {
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   readMemory: requestMemory,
   inspectRender,
+  answeringPaths,
 };
 
 /**
@@ -422,6 +441,7 @@ export async function runRitual(
   // Abandonment needs raw sockets: autocannon's timeout is in whole seconds,
   // so a route answering in milliseconds is never actually abandoned.
   const abandonAfterMs = options.abandonAfterMs;
+  let paths = options.paths;
   const loadCycle = async (phase: string, amount: number): Promise<void> => {
     if (abandonAfterMs === undefined) {
       const outcome = await deps.load({
@@ -429,7 +449,7 @@ export async function runRitual(
         amount,
         connections,
         ...(options.headers !== undefined && { headers: options.headers }),
-        ...(options.paths !== undefined && { paths: options.paths }),
+        ...(paths !== undefined && { paths }),
       });
       loadOutcomes.push({
         phase,
@@ -481,16 +501,21 @@ export async function runRitual(
   let cyclesCompleted = 0;
 
   try {
-    const routeUrl = `http://127.0.0.1:${app.appPort}${options.route}`;
+    const origin = `http://127.0.0.1:${app.appPort}`;
+    if (paths !== undefined && deps.answeringPaths !== undefined) {
+      paths = await deps.answeringPaths(origin, paths, options.headers);
+    }
+    const route = paths?.[0] ?? options.route;
+    const routeUrl = `${origin}${route}`;
 
     // Before any load: a route whose render fails still answers 200, and
     // every number after this would describe the error fallback.
     const renderFailure = await deps.inspectRender?.(
-      `http://127.0.0.1:${app.appPort}${probeRequestPath(options.route)}`,
+      `${origin}${probeRequestPath(route)}`,
       options.headers
     );
     if (renderFailure !== undefined && renderFailure !== null) {
-      throw new Error(renderFailure);
+      throw new Error(paths === undefined ? renderFailure : `${renderFailure}. ${BUILT_BUT_NOT_SERVED}`);
     }
 
     await timed("warm-up", () =>
@@ -499,7 +524,7 @@ export async function runRitual(
         amount: warmupRequests,
         connections: 10,
         ...(options.headers !== undefined && { headers: options.headers }),
-        ...(options.paths !== undefined && { paths: options.paths }),
+        ...(paths !== undefined && { paths }),
       })
     );
     const baseline = await timed("baseline snapshot", () =>
@@ -629,6 +654,10 @@ export async function runRitual(
         }, death.heapExhausted ? "heap" : "memory");
       }
       throw new Error(death.reason);
+    }
+    const missing = explainMissingStandaloneFile(app.stderr?.() ?? "");
+    if (missing !== null && cause instanceof Error) {
+      cause.message = `${cause.message} — ${missing}`;
     }
     throw cause;
   } finally {

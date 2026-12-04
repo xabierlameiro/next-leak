@@ -122,7 +122,7 @@ async function ritualOptionsFor(
     }),
     ...(target.serverCwd !== undefined && { serverCwd: target.serverCwd }),
     route: requestPath,
-    ...(paths.length > 1 && { paths }),
+    ...(paths.length > 0 && { paths }),
     workDir: path.join(
       workDir,
       `${String(index + 1).padStart(2, "0")}-${routeSlug(route.path)}${pass?.dirSuffix ?? ""}`
