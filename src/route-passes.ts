@@ -610,15 +610,11 @@ async function measureWithResolution(
         `(${cause.result.timeouts} of ${cause.result.sent} requests): measuring it again with ` +
         `${SLOW_ROUTE_CONNECTIONS}`
     );
-    try {
-      return await measureRoute(context, route, requestPath, index, {
-        dirSuffix: `${repetitionSuffix}-slow`,
-        connections: SLOW_ROUTE_CONNECTIONS,
-        ...(nodePath !== undefined && { nodePath }),
-      });
-    } catch (again) {
-      return unmeasuredReport(route, requestPath, label, again, progress);
-    }
+    return measureRoute(context, route, requestPath, index, {
+      dirSuffix: `${repetitionSuffix}-slow`,
+      connections: SLOW_ROUTE_CONNECTIONS,
+      ...(nodePath !== undefined && { nodePath }),
+    }).catch((failure: unknown) => unmeasuredReport(route, requestPath, label, failure, progress));
   }
 }
 
