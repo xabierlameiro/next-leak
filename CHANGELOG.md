@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.0](https://github.com/xabierlameiro/next-leak/compare/v0.27.0...v0.28.0) (2026-12-04)
+
+
+### Features
+
+* let one query entry cover every route under a prefix ([#180](https://github.com/xabierlameiro/next-leak/issues/180)) ([310e98b](https://github.com/xabierlameiro/next-leak/commit/310e98b1e9644846948432698450bbc0ce52f499))
+
 ## [0.27.0](https://github.com/xabierlameiro/next-leak/compare/v0.26.0...v0.27.0) (2026-12-04)
 
 
