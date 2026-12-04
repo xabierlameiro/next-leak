@@ -17,7 +17,8 @@ const signatureSchema = z
     historical: z.boolean(),
     match: z
       .object({
-        chainIncludes: z.string().min(1).optional(),
+        /** One substring, or several when the same cycle is reached from either end: any of them matches. */
+        chainIncludes: z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]).optional(),
         typeDeltaAbove: z.object({ type: z.string(), bytes: z.number() }).optional(),
       })
       .refine((match) => match.chainIncludes !== undefined || match.typeDeltaAbove !== undefined, {
@@ -126,6 +127,30 @@ const RAW_SIGNATURES: unknown[] = [
     // The manager only exists in the edge sandbox, so the chain alone is specific.
     match: { chainIncludes: "TimeoutsManager#object[.resources]" },
   },
+  {
+    id: "proxy-fetch-abort-listener-cycle",
+    title: "a fetch with an AbortSignal from proxy/middleware keeps its abort listener",
+    // Reported from 15.4; measured on 16.3.5 and 16.4.0-canary.29. No release with a fix yet.
+    nextRange: ">=15.4.0 <16.6.0",
+    cause:
+      "undici registers an abort listener for each Request and releases it through a " +
+      "FinalizationRegistry. When Turbopack's scope hoisting inlines axios's " +
+      "composeSignals into the proxy, the listener and the registry entry hold each " +
+      "other, so neither is collected (+17 MB per 1,000 requests on 16.3.5). " +
+      "`experimental.turbopackScopeHoisting: false` avoids it.",
+    issue: "https://github.com/vercel/next.js/issues/84884",
+    historical: false,
+    // The two ends of the cycle: two runs of one build reached the retained
+    // context through the signal's listener and through the registry's held
+    // value. undici's own listener, so app code that reuses one long-lived
+    // signal for every fetch lands here too.
+    match: {
+      chainIncludes: [
+        "abort#closure[.context] <- Listener#object[.callback]",
+        "abort#closure[.context] <- Object#object[.abort] <- system / WeakCell",
+      ],
+    },
+  },
 ];
 
 export function loadSignatures(raw: unknown[] = RAW_SIGNATURES): Signature[] {
@@ -157,9 +182,8 @@ export function matchSignatures(
     if (!semver.satisfies(version, signature.nextRange)) {
       continue;
     }
-    const byChain =
-      signature.match.chainIncludes !== undefined &&
-      chains.some((chain) => chain.includes(signature.match.chainIncludes ?? ""));
+    const wanted = [signature.match.chainIncludes ?? []].flat();
+    const byChain = chains.some((chain) => wanted.some((part) => chain.includes(part)));
     const rule = signature.match.typeDeltaAbove;
     const byTypeDelta =
       rule !== undefined &&
