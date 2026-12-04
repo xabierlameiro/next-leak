@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.1](https://github.com/xabierlameiro/next-leak/compare/v0.28.0...v0.28.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* drop unused snapshots after each route and stop before the disk fills ([#182](https://github.com/xabierlameiro/next-leak/issues/182)) ([587807e](https://github.com/xabierlameiro/next-leak/commit/587807e5cd9b254c295ded54afaec8b91fd7df3d))
+
 ## [0.28.0](https://github.com/xabierlameiro/next-leak/compare/v0.27.0...v0.28.0) (2026-12-04)
 
 
