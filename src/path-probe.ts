@@ -1,4 +1,5 @@
-const PROBE_TIMEOUT_MS = 10_000;
+/** Generous on purpose: the probes go out together, and a slow page is not a missing one. */
+const PROBE_TIMEOUT_MS = 30_000;
 
 /**
  * The listed paths that answer 2xx, in order; all of them when none does.
@@ -15,21 +16,22 @@ export async function answeringPaths(
   paths: readonly string[],
   headers: Record<string, string> | undefined
 ): Promise<readonly string[]> {
-  const kept: string[] = [];
-  for (const path of paths) {
-    try {
-      const response = await fetch(`${origin}${path}`, {
-        redirect: "manual",
-        signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-        ...(headers !== undefined && { headers }),
-      });
-      await response.body?.cancel();
-      if (response.ok) {
-        kept.push(path);
-      }
-    } catch {
-      // Unanswered counts as not answering.
-    }
-  }
+  const answers = await Promise.all(paths.map((path) => answers2xx(`${origin}${path}`, headers)));
+  const kept = paths.filter((_, index) => answers[index] === true);
   return kept.length === 0 ? paths : kept;
+}
+
+async function answers2xx(url: string, headers: Record<string, string> | undefined): Promise<boolean> {
+  try {
+    const response = await fetch(url, {
+      redirect: "manual",
+      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+      ...(headers !== undefined && { headers }),
+    });
+    await response.body?.cancel();
+    return response.ok;
+  } catch {
+    // Unanswered counts as not answering.
+    return false;
+  }
 }
