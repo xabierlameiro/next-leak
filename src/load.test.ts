@@ -97,7 +97,14 @@ describe("mutation-hardening: load", () => {
     await expect((await at(300, "/es"))()).rejects.toThrow(/redirects \(300\) to "\/es"/);
     await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
 
+    await expect((await at(307, "/es"))()).rejects.toMatchObject({
+      redirect: expect.stringContaining('redirects (307) to "/es"'),
+    });
+    await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
+
     // 400 is outside it: a location header there is not a redirect.
+    await expect((await at(400, "/es"))()).rejects.toMatchObject({ redirect: undefined });
+    await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
     await expect((await at(400, "/es"))()).rejects.toThrow(LoadError);
     await expect((await at(400, "/es"))()).rejects.not.toThrow(/redirects/);
   }, 30_000);

@@ -1,3 +1,4 @@
+import { LoadError } from "./load.js";
 import { effectiveVerdict, resolveCycles, settleCycles, type WarningCode } from "./confidence.js";
 import { paceNote, passSecondsAt } from "./eta.js";
 import type { DiscoveredRoute } from "./manifests.js";
@@ -606,6 +607,13 @@ async function measureWithResolution(
       // stopped fitting, which is the strongest evidence a run can produce.
       progress(`leak ${label}: ${cause.message}`);
       return diedOfHeap(route, requestPath, cause);
+    }
+    if (cause instanceof LoadError && cause.redirect !== undefined) {
+      // The app sends this path elsewhere (a `redirects()` entry over a page
+      // that still exists, an i18n or auth redirect): there is no route here
+      // to measure, and nothing went wrong.
+      progress(`skipping ${label}: ${cause.redirect}`);
+      return { route: route.path, status: "skipped", reason: cause.redirect };
     }
     const failure = cause instanceof Error ? cause.message : String(cause);
     progress(`failed ${label}: ${failure}`);

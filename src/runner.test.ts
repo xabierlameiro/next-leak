@@ -1,3 +1,4 @@
+import { LoadError } from "./load.js";
 import { parseRun, RUN_SCHEMA_VERSION } from "./run-schema.js";
 import { cp, mkdir, mkdtemp, readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -1529,6 +1530,23 @@ describe("cache-driven routes", () => {
     expect(seen[0]).toEqual({ route: "/docs/a", paths: ["/docs/a", "/docs/b"] });
     expect(report.routes[0]).toMatchObject({ route: "/docs/[slug]", status: "measured", requestPath: "/docs/a" });
     expect(progress.join("\n")).toContain("requesting the 2 path(s) the build prerendered");
+  });
+
+  it("skips, rather than fails, a route the app only redirects", async () => {
+    const appDir = await makeAppDir({ "/docs/page": "app/docs/page.js" });
+    const reason = 'the route redirects (307) to "/docs/start" — measure that route instead';
+    const report = await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js" },
+      {
+        ...makeDeps([]),
+        ritual: async () => {
+          throw new LoadError("200 of 200 requests failed", {
+            sent: 200, ok2xx: 0, non2xx: 200, errors: 0, timeouts: 0, durationSeconds: 1,
+          }, reason);
+        },
+      }
+    );
+    expect(report.routes[0]).toEqual({ route: "/docs", status: "skipped", reason });
   });
 
   it("still skips a dynamic route the build prerendered nothing for", async () => {

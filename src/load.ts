@@ -29,11 +29,14 @@ export type LoadPhaseResult = {
 
 export class LoadError extends Error {
   readonly result: LoadPhaseResult;
+  /** Set when every failure is the route answering with a redirect: where it sends the client. */
+  readonly redirect: string | undefined;
 
-  constructor(message: string, result: LoadPhaseResult) {
+  constructor(message: string, result: LoadPhaseResult, redirect?: string) {
     super(message);
     this.name = "LoadError";
     this.result = result;
+    this.redirect = redirect;
   }
 }
 
@@ -245,18 +248,18 @@ export async function runLoadPhase(options: LoadPhaseOptions): Promise<LoadPhase
     // Ordered by how specific the answer is. A varying value hitting a closed
     // param set is the one cause the run can prove rather than infer, so it is
     // asked first; blaming the route is the fallback, not the default.
-    const explained =
-      result.non2xx > 0
-        ? ((await describeUnprerenderedParams(options.url)) ??
-          (await describeRedirect(options.url)))
-        : null;
+    const unprerendered = result.non2xx > 0 ? await describeUnprerenderedParams(options.url) : null;
+    const redirect = result.non2xx > 0 && unprerendered === null ? await describeRedirect(options.url) : null;
+    const explained = unprerendered ?? redirect;
     throw new LoadError(
       `${failures} of ${options.amount} requests failed against ${options.url} ` +
         `(${result.non2xx} non-2xx, ${result.errors} errors, ${result.timeouts} timeouts` +
         (unanswered > 0 ? `, ${unanswered} with no recorded response` : "") +
         ")" +
         (explained === null ? diagnoseFailure(result, options.connections) : ` — ${explained}`),
-      result
+      result,
+      // Only when nothing but redirects came back: a route that also errors is a failure.
+      redirect !== null && result.non2xx === failures ? redirect : undefined
     );
   }
   return result;
