@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RouteReport } from "./run-types.js";
-import { sharedCulpritNotes, sharedCulprits } from "./shared-culprit.js";
+import { sharedCulpritNotes, sharedCulprits, sharedSaturationNote } from "./shared-culprit.js";
 
 type Owner = "app" | "dependency" | "framework" | "unattributed";
 
@@ -71,5 +71,64 @@ describe("sharedCulpritNotes", () => {
 
   it("does not mention the proxy when nothing is shared", () => {
     expect(sharedCulpritNotes({ routes: [routes[0] as RouteReport], proxy: { runtime: "edge", matchers: [] } })).toEqual([]);
+  });
+});
+
+const MB = 1024 * 1024;
+
+function saturating(route: string, growthMb: number, finalHeapMb: number): RouteReport {
+  return {
+    status: "measured",
+    route,
+    trend: { verdict: "saturating" },
+    confidence: {},
+    attribution: null,
+    growthPer1000Requests: growthMb * MB,
+    samples: [finalHeapMb * MB],
+  } as unknown as RouteReport;
+}
+
+describe("sharedSaturationNote", () => {
+  it("reads routes that saturate along one curve as one finding", () => {
+    // As printed by the first umami run (Next 16.4.6): growth and final heap per page.
+    const routes = [
+      saturating("/", 0.4, 107.7),
+      saturating("/dashboard", 0.42, 108.9),
+      saturating("/login", 0.39, 108.1),
+      saturating("/settings/teams", 0.41, 108.8),
+      saturating("/sso", 0.41, 108.1),
+      saturating("/websites", 0.42, 109.0),
+    ];
+
+    const [note, ...rest] = sharedSaturationNote({ routes });
+
+    expect(rest).toEqual([]);
+    expect(note).toContain("6 routes saturate along the same curve (about +0.41 MB/1000 req, ending near 109 MB");
+    expect(note).toContain("/, /dashboard, /login, /settings/teams, /sso and 1 more");
+    expect(note).toContain("one finding rather than 6");
+    expect(sharedCulpritNotes({ routes })).toEqual([note]);
+  });
+
+  it("stays quiet when routes share a verdict but not a curve", () => {
+    // timlrx/tailwind-nextjs-starter-blog: four saturating routes, each with its own cache.
+    const routes = [
+      saturating("/blog/[...slug]", 0.17, 50.5),
+      saturating("/blog/page/[page]", 0.28, 44.5),
+      saturating("/tags/[tag]", 0.35, 47.4),
+      saturating("/tags/[tag]/page/[page]", 0.33, 47.6),
+    ];
+
+    expect(sharedSaturationNote({ routes })).toEqual([]);
+  });
+
+  it("needs three routes, and ignores other verdicts", () => {
+    expect(
+      sharedSaturationNote({ routes: [saturating("/a", 0.4, 108), saturating("/b", 0.4, 108), skipped] })
+    ).toEqual([]);
+    expect(
+      sharedSaturationNote({
+        routes: [measured("/x", "app", "a.ts"), measured("/y", "app", "a.ts"), measured("/z", "app", "a.ts")],
+      })
+    ).toEqual([]);
   });
 });

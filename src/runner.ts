@@ -15,7 +15,7 @@ import {
 } from "./manifests.js";
 import { extractModuleRegistry } from "./module-registry.js";
 import { loadRouteConfig, mixesMarkers, resolveRoutePath, ROUTE_CONFIG_FILE, type RouteConfig } from "./route-config.js";
-import { prerenderedErrorStatus, prerenderedPathsFor, withTrailingSlash } from "./route-guidance.js";
+import { prerenderedErrorStatus, prerenderedPathsFor, servedPath } from "./route-guidance.js";
 import { RITUAL_DEFAULTS, runRitual } from "./ritual.js";
 import { readNextVersion } from "./signatures.js";
 import { validateTarget, type ValidatedTarget } from "./target.js";
@@ -251,7 +251,7 @@ async function routeReportFor(
   const { routeConfig, progress } = context;
   const label = `${route.path} (${index + 1}/${total})`;
   const named = requestPathFor(route, routeConfig, context.target.prerender);
-  const requestPath = named === null ? null : withTrailingSlash(named, context.target.trailingSlash);
+  const requestPath = named === null ? null : servedPath(named, context.target);
   const reason = skipReason(route, requestPath, context.target.prerender);
   if (reason !== null || requestPath === null) {
     progress(`skipping ${label}: ${reason ?? "needs sample params"}`);

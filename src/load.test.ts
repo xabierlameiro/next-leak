@@ -1,6 +1,6 @@
 import http from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
-import { describeUnprerenderedParams, LoadError, runLoadPhase } from "./load.js";
+import { describeUnprerenderedParams, LoadError, runLoadPhase, slowRouteNote } from "./load.js";
 
 let server: http.Server | undefined;
 
@@ -102,11 +102,11 @@ describe("mutation-hardening: load", () => {
     });
     await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
 
-    // 400 is outside it: a location header there is not a redirect.
-    await expect((await at(400, "/es"))()).rejects.toMatchObject({ notAFault: undefined });
+    // 500 is outside it: a location header there is not a redirect.
+    await expect((await at(500, "/es"))()).rejects.toMatchObject({ notAFault: undefined });
     await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
-    await expect((await at(400, "/es"))()).rejects.toThrow(LoadError);
-    await expect((await at(400, "/es"))()).rejects.not.toThrow(/redirects/);
+    await expect((await at(500, "/es"))()).rejects.toThrow(LoadError);
+    await expect((await at(500, "/es"))()).rejects.not.toThrow(/redirects/);
   }, 30_000);
 
   it("says a route wants credentials or has no GET handler, instead of calling it faulty", async () => {
@@ -134,6 +134,19 @@ describe("mutation-hardening: load", () => {
     await closeServer();
     // A 500 is the route's own failure and stays one.
     await expect((await answering(500))()).rejects.toMatchObject({ notAFault: undefined });
+  }, 30_000);
+
+  it("says a route rejects the request as sent, and quotes what it answered", async () => {
+    const port = await listen((_req, res) => {
+      res.statusCode = 400;
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ error: { message: "startAt is required" } }));
+    });
+    await expect(
+      runLoadPhase({ url: `http://127.0.0.1:${port}/api/stats`, amount: 20, connections: 2 })
+    ).rejects.toMatchObject({
+      notAFault: expect.stringMatching(/answers 400.*"query" in next-leak\.config\.json\. It said: .*startAt is required/),
+    });
   }, 30_000);
 
   it("probes with the headers the load sent, so credentials that work are not asked for again", async () => {
@@ -366,6 +379,17 @@ describe("bounded key cardinality", () => {
 // A failed load phase says the run did not happen; it does not say whose fault
 // that is, and the two causes need opposite responses from the user.
 describe("saturation is not the same as a broken route", () => {
+  it("adds the route's own pace when most of a timed-out phase went unanswered", () => {
+    const answered = (ok2xx: number, durationSeconds: number) =>
+      slowRouteNote({ sent: 2000, ok2xx, non2xx: 0, errors: 2000 - ok2xx, timeouts: 2000 - ok2xx, durationSeconds });
+
+    expect(answered(9, 220)).toContain("It answered 9 of 2000 in 220s (about 0.0 req/s)");
+    expect(answered(9, 220)).toContain("lower --requests");
+    // Nothing answered: no pace to report. Most answered: concurrency is the story.
+    expect(answered(0, 220)).toBe("");
+    expect(answered(1920, 90)).toBe("");
+  });
+
   it("names --connections when the failures are timeouts", async () => {
     // The #97424 shape: 0 non-2xx, all timeouts, because each render fans out
     // to 30 fetches and 5 concurrent renders is already too many.
