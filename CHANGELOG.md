@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.26.0](https://github.com/xabierlameiro/next-leak/compare/v0.25.0...v0.26.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* runSchema is no longer exported; use parseRun.
+
+### Features
+
+* no runtime dependencies, and drop the runSchema export ([#174](https://github.com/xabierlameiro/next-leak/issues/174)) ([bc346a4](https://github.com/xabierlameiro/next-leak/commit/bc346a40d7e0eca6ddd65df5a863dac06fc42dfa))
+* **signatures:** name the causes of [#84884](https://github.com/xabierlameiro/next-leak/issues/84884) and [#99335](https://github.com/xabierlameiro/next-leak/issues/99335) ([#172](https://github.com/xabierlameiro/next-leak/issues/172)) ([c7f2d83](https://github.com/xabierlameiro/next-leak/commit/c7f2d838dc2f7195678d8b0896eea8be824bc99c))
+
 ## [0.25.0](https://github.com/xabierlameiro/next-leak/compare/v0.24.0...v0.25.0) (2026-12-04)
 
 
