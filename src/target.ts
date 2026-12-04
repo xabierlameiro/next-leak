@@ -128,7 +128,7 @@ export async function validateTarget(appDir: string, customServer?: string): Pro
   if (!(await exists(nextDir))) {
     throw new TargetError(
       "NO_BUILD",
-      `No .next directory in ${appDir}. Run "next build" first.`
+      `No .next directory in ${path.resolve(appDir)} — run "next build" first.`
     );
   }
 
@@ -143,13 +143,11 @@ export async function validateTarget(appDir: string, customServer?: string): Pro
     throw new TargetError(
       "NO_STANDALONE",
       `No ${path.join(nextDir, "standalone", "server.js")}.\n` +
-        `next-leak measures the standalone server bundle. Enable it once in next.config:\n\n` +
-        `    const nextConfig = {\n` +
-        `      output: "standalone",\n` +
-        `      // ...your existing config\n` +
-        `    };\n\n` +
-        `then rebuild:  next build\n` +
-        `This only changes how the build is packaged — not how your app behaves.\n` +
+        `next-leak measures the standalone server bundle. Build it without touching your config:\n\n` +
+        `    NEXT_PRIVATE_STANDALONE=1 next build\n\n` +
+        `(with your own build script: NEXT_PRIVATE_STANDALONE=1 npm run build). Next reads that\n` +
+        `variable as the default for "output"; to keep it, set output: "standalone" in next.config.\n` +
+        `Either way it only changes how the build is packaged — not how your app behaves.\n` +
         `An app with its own server file is measured with --server <file> instead.`
     );
   }

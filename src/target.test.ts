@@ -78,8 +78,7 @@ describe("validateTarget", () => {
     expect(failure).toBeInstanceOf(TargetError);
     const message = (failure as TargetError).message;
     expect(message).toContain('output: "standalone"');
-    expect(message).toContain("// ...your existing config");
-    expect(message).toContain("then rebuild:  next build");
+    expect(message).toContain("NEXT_PRIVATE_STANDALONE=1 next build");
     expect(message).toContain("not how your app behaves");
     expect(message).toContain(path.join(".next", "standalone", "server.js"));
   });
