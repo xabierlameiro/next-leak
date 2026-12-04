@@ -182,6 +182,24 @@ const RAW_SIGNATURES: unknown[] = [
     // The store only shows up in a diff while it is growing.
     match: { chainIncludes: "SharedCacheControls#closure[.properties]" },
   },
+  {
+    id: "perf-hooks-entries-never-cleared",
+    title: "performance.mark()/measure() entries are never cleared",
+    // Not a Next.js bug: Node keeps every mark and measure in the process-wide
+    // timeline until the code that made them clears them.
+    nextRange: ">=13.0.0",
+    cause:
+      "Node keeps every performance.mark() and performance.measure() entry in a " +
+      "global buffer until clearMarks()/clearMeasures() is called, and a " +
+      "PerformanceObserver does not drain it. Code that marks and measures each " +
+      "request without clearing grows by those entries for the life of the " +
+      "process: on cal.com (Next 16.4.3, Node 22) two marks and one measure per " +
+      "request to an API route, about 0.46 MB per 1000 requests. Clear what you " +
+      "measure, or time with performance.now() and skip the timeline.",
+    issue: "https://nodejs.org/api/perf_hooks.html#performanceclearmarksname",
+    historical: false,
+    match: { chainIncludes: ["[.measureEntryBuffer]", "[.markEntryBuffer]"] },
+  },
 ];
 
 export function loadSignatures(raw: unknown[] = RAW_SIGNATURES): Signature[] {
