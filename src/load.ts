@@ -43,6 +43,18 @@ export class LoadError extends Error {
   }
 }
 
+const QUOTED_BODY_LIMIT = 160;
+
+/** The start of an error body, quoted, when it is short text worth showing. */
+function saying(body: string): string {
+  const text = body.replace(/\s+/g, " ").trim();
+  if (text === "" || text.startsWith("<")) {
+    return "";
+  }
+  const shown = text.length > QUOTED_BODY_LIMIT ? `${text.slice(0, QUOTED_BODY_LIMIT)}…` : text;
+  return `. It said: ${shown}`;
+}
+
 /**
  * What a route that answers no request with a 2xx is telling the client, when
  * that is not a fault in the route.
@@ -60,7 +72,7 @@ async function describeAnswer(
 ): Promise<string | null> {
   try {
     const response = await fetch(url, { redirect: "manual", ...(headers !== undefined && { headers }) });
-    await response.body?.cancel();
+    const body = await response.text().catch(() => "");
     const { status } = response;
     const location = response.headers.get("location");
     if (status >= 300 && status < 400 && location !== null) {
@@ -70,6 +82,12 @@ async function describeAnswer(
       return (
         `the route answers ${status}: it wants credentials this run did not send — set the ` +
         `header it expects (a cookie, an authorization token) under "headers" in ${ROUTE_CONFIG_FILE}`
+      );
+    }
+    if (status === 400 || status === 422) {
+      return (
+        `the route answers ${status}: it rejects the request as sent, most often for a query ` +
+        `string it requires — give it one under "query" in ${ROUTE_CONFIG_FILE}${saying(body)}`
       );
     }
     if (status === 405) {
@@ -183,6 +201,25 @@ function listedRequestSequence(
 }
 
 /**
+ * Added when a phase that timed out answered so little that concurrency is not
+ * the whole story. On tailwindcss.com `/api/og` draws an image in 0.6–1 s and
+ * answered 3 of 2000 requests: fewer connections do not make that route fit
+ * 2000 requests into a cycle, fewer requests do. A phase that answered nothing
+ * says nothing about the route's pace, so it gets no note.
+ */
+export function slowRouteNote(result: LoadPhaseResult): string {
+  if (result.ok2xx === 0 || result.ok2xx * 2 >= result.sent || result.durationSeconds <= 0) {
+    return "";
+  }
+  const rate = result.ok2xx / result.durationSeconds;
+  return (
+    `. It answered ${result.ok2xx} of ${result.sent} in ${Math.round(result.durationSeconds)}s ` +
+    `(about ${rate.toFixed(1)} req/s): if the route is that slow on its own, lower --requests ` +
+    `as well, until a cycle fits its pace`
+  );
+}
+
+/**
  * What the failures look like, and which knob addresses them.
  *
  * A failed load phase says the run did not happen; it does not say whose fault
@@ -199,7 +236,7 @@ function diagnoseFailure(result: LoadPhaseResult, connections: number): string {
       ` — the failures are timeouts rather than error responses, so the load may ` +
       `simply be more than the app or something it calls can serve; lower ` +
       `--connections (currently ${connections}) and re-run before concluding ` +
-      `anything about memory`
+      `anything about memory${slowRouteNote(result)}`
     );
   }
   if (result.non2xx > 0) {
