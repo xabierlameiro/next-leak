@@ -538,7 +538,7 @@ change between releases:
   `confidence.level`, `confidence.warnings[].code` and `.detail`,
   `confidence.supersededVerdict`
 
-The package exports the same thing as a zod schema, and the verdict a route
+The package exports a function that checks those fields, and the verdict a route
 ends with (the audit can withdraw the measured one; a process that died of
 memory counts as a leak):
 

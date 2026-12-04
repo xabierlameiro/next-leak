@@ -1,27 +1,39 @@
-import { z } from "zod";
+import * as z from "zod/mini";
+import "./zod-messages.js";
+import type { Parser } from "./parser.js";
 
 /** `.next/server/app-paths-manifest.json`: app path → server bundle. */
-export const appPathsManifestSchema = z.record(z.string(), z.string());
-export type AppPathsManifest = z.infer<typeof appPathsManifestSchema>;
+export type AppPathsManifest = Record<string, string>;
+export const appPathsManifestSchema: Parser<AppPathsManifest> = z.record(z.string(), z.string());
 
 /** `.next/server/pages-manifest.json`: page path → server bundle. */
-export const pagesManifestSchema = z.record(z.string(), z.string());
-export type PagesManifest = z.infer<typeof pagesManifestSchema>;
+export type PagesManifest = Record<string, string>;
+export const pagesManifestSchema: Parser<PagesManifest> = z.record(z.string(), z.string());
 
 const routeEntrySchema = z.looseObject({
   page: z.string(),
   regex: z.string(),
 });
 
+type RouteEntry = { [key: string]: unknown; page: string; regex: string };
+
 /** `.next/routes-manifest.json` — only the fields the tool relies on. */
-export const routesManifestSchema = z.looseObject({
+export type RoutesManifest = {
+  [key: string]: unknown;
+  version: number;
+  basePath: string;
+  staticRoutes: RouteEntry[];
+  dynamicRoutes: RouteEntry[];
+  i18n?: { [key: string]: unknown; locales: string[] } | undefined;
+};
+
+export const routesManifestSchema: Parser<RoutesManifest> = z.looseObject({
   version: z.number(),
   basePath: z.string(),
   staticRoutes: z.array(routeEntrySchema),
   dynamicRoutes: z.array(routeEntrySchema),
-  i18n: z.looseObject({ locales: z.array(z.string()) }).optional(),
+  i18n: z.optional(z.looseObject({ locales: z.array(z.string()) })),
 });
-export type RoutesManifest = z.infer<typeof routesManifestSchema>;
 
 /**
  * `.next/prerender-manifest.json` — only the fields ISR handling relies on.
@@ -33,26 +45,39 @@ export type RoutesManifest = z.infer<typeof routesManifestSchema>;
  * `/posts/post-N` entries each carry `initialRevalidateSeconds: 3600` with
  * `srcRoute: "/posts/[slug]"`.
  */
-export const prerenderManifestSchema = z.looseObject({
-  routes: z
-    .record(
+export type PrerenderManifest = {
+  [key: string]: unknown;
+  routes?:
+    | Record<
+        string,
+        {
+          [key: string]: unknown;
+          initialRevalidateSeconds?: number | false | undefined;
+          srcRoute?: string | null | undefined;
+        }
+      >
+    | undefined;
+  dynamicRoutes?: Record<string, { [key: string]: unknown; fallback?: unknown }> | undefined;
+  preview?: { [key: string]: unknown; previewModeId: string } | undefined;
+};
+
+export const prerenderManifestSchema: Parser<PrerenderManifest> = z.looseObject({
+  routes: z.optional(
+    z.record(
       z.string(),
       z.looseObject({
         // `false` on a route that is prerendered but never revalidates.
-        initialRevalidateSeconds: z.union([z.number(), z.literal(false)]).optional(),
-        srcRoute: z.string().nullable().optional(),
+        initialRevalidateSeconds: z.optional(z.union([z.number(), z.literal(false)])),
+        srcRoute: z.optional(z.nullable(z.string())),
       })
     )
-    .optional(),
+  ),
   // Read only for `fallback`, and left untyped: its shape has changed across
   // Next versions (`null`, `false`, an HTML path, a PPR shell), and a template
   // the tool cannot classify must not fail the whole manifest.
-  dynamicRoutes: z
-    .record(z.string(), z.looseObject({ fallback: z.unknown().optional() }))
-    .optional(),
-  preview: z.looseObject({ previewModeId: z.string() }).optional(),
+  dynamicRoutes: z.optional(z.record(z.string(), z.looseObject({ fallback: z.optional(z.unknown()) }))),
+  preview: z.optional(z.looseObject({ previewModeId: z.string() })),
 });
-export type PrerenderManifest = z.infer<typeof prerenderManifestSchema>;
 
 export type RouteKind = "page" | "route-handler";
 

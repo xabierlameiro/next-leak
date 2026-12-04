@@ -95,6 +95,51 @@ if (totalMb > MAX_BUNDLE_MB) {
   );
 }
 
+// 4. No code built at runtime. zod's full build compiles its object validators
+//    with the Function constructor; the schemas use zod/mini, which does not,
+//    so the compiler is shaken out of the bundle. An import of "zod" instead
+//    of "zod/mini" brings it back.
+for (const { file, code } of sources) {
+  // `const F = Function` is how zod's compiler (core/doc.js) takes it.
+  if (/\bnew Function\s*\(|\bF = Function\b/.test(code)) {
+    fail(`dist/${file} reaches the Function constructor — a schema imports "zod" rather than "zod/mini"?`);
+  }
+}
+
+// 5. The published types name only packages an install brings. zod is inside
+//    dist/, not a dependency, so a declaration importing it is unresolvable
+//    for whoever imports this package.
+const installed = new Set(
+  Object.keys(JSON.parse(readFileSync(path.join(rootDir, "package.json"), "utf8")).dependencies ?? {})
+);
+const importsOf = (code) => [...code.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)].map((match) => match[1]);
+const seen = new Set();
+const queue = ["index.d.ts"];
+while (queue.length > 0) {
+  const file = queue.pop();
+  if (seen.has(file)) {
+    continue;
+  }
+  seen.add(file);
+  let code;
+  try {
+    code = readFileSync(path.join(distDir, file), "utf8");
+  } catch {
+    // An installed dist without declarations has nothing to check.
+    continue;
+  }
+  for (const specifier of importsOf(code)) {
+    if (specifier.startsWith(".")) {
+      queue.push(path.join(path.dirname(file), specifier.replace(/\.js$/, ".d.ts")));
+    } else if (!specifier.startsWith("node:")) {
+      const name = specifier.startsWith("@") ? specifier.split("/").slice(0, 2).join("/") : specifier.split("/")[0];
+      if (!installed.has(name)) {
+        fail(`dist/${file} imports types from "${specifier}", which is not a dependency`);
+      }
+    }
+  }
+}
+
 if (failures.length > 0) {
   console.error("✖ bundle check FAILED:");
   for (const failure of failures) {

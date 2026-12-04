@@ -63,30 +63,29 @@ variable or names an external host that this section does not.
 | **Debug access**: `--expose-gc`, `v8.writeHeapSnapshot`, heap statistics | forcing a collection before every sample and capturing the snapshots a diff names the retainer from | `src/control-server.ts`, `src/control-client.ts`, `src/guards.ts`, `src/launcher.ts`, `src/issue-report.ts` |
 | **Code injection**: `--import` into the measured process | loading the control channel into your app's process, appended to the `NODE_OPTIONS` you already have | `src/bootstrap.ts`, `src/launcher.ts`, `src/ritual.ts`, `src/node-binaries.ts` |
 | **Child processes** | starting your server, `next dev` or `next build`; `node --version` on a `--node` binary; re-running the CLI with heap headroom; in a bisect, the app's package manager, `next build` and `tar` to unpack a Node release; reading the process tree to sample a build | `src/launcher.ts`, `src/build-run.ts`, `src/cli.ts`, `src/node-binaries.ts`, `src/process-tree.ts`, `src/bisect-workspace.ts`, `src/node-dist.ts` |
-| **Environment variables** | read by name: `NODE_OPTIONS` (kept, with the `--import` added), `NEXT_LEAK_DIR` and `NEXT_LEAK_TOKEN` (handed to the measured process for the control channel), `NEXT_LEAK_WITH_HEADROOM` (marks the re-run with heap headroom), `PORT` and `HOSTNAME` (the self-check's own server), `GITHUB_TOKEN` (bisect, api.github.com only), `XDG_CACHE_HOME` (where downloaded Node releases are kept). Your app, its build and its package manager get your environment, as they would when you run them yourself | `src/bootstrap.ts`, `src/launcher.ts`, `src/cli.ts`, `src/self-check.ts`, `src/candidate-prs.ts`, `src/node-dist.ts`, `src/build-run.ts`, `src/bisect-workspace.ts` |
+| **Environment variables** | read by name: `NODE_OPTIONS` (kept, with the `--import` added), `NEXT_LEAK_DIR` and `NEXT_LEAK_TOKEN` (handed to the measured process for the control channel), `NEXT_LEAK_WITH_HEADROOM` (marks the re-run with heap headroom), `PORT` and `HOSTNAME` (the self-check's own server), `GITHUB_TOKEN` (bisect, api.github.com only), `XDG_CACHE_HOME` (where downloaded Node releases are kept), `NODE_DEBUG` (the bundled `semver`'s debug logger). Your app, its build and its package manager get your environment, as they would when you run them yourself | `src/bootstrap.ts`, `src/launcher.ts`, `src/cli.ts`, `src/self-check.ts`, `src/candidate-prs.ts`, `src/node-dist.ts`, `src/build-run.ts`, `src/bisect-workspace.ts` |
 | **Network** | the load against `127.0.0.1`; `registry.npmjs.org`, `api.github.com` and `nodejs.org` from `bisect` only (table above) | `src/load.ts`, `src/launcher.ts`, `src/next-versions.ts`, `src/candidate-prs.ts`, `src/node-dist.ts` |
 | **URL strings** | `127.0.0.1` for the load and the control channel; the three hosts above; `github.com` links to issues, pull requests and compare views printed in reports and issue drafts, never requested; `raw.githubusercontent.com` for the logo in the Markdown summary, loaded by whoever renders it, never by next-leak | throughout `src/` |
 | **Files written** | the run directory (`.next-leak/` by default) with snapshots and reports; bisect workspaces under it; downloaded Node releases under `~/.cache/next-leak/node`; it deletes only the ISR cache entries its own load wrote | `src/runner.ts`, `src/bisect-workspace.ts`, `src/node-dist.ts`, `src/isr-cleanup.ts` |
 
-Socket's *dependency* alerts are about the two runtime dependencies, not
-next-leak's own code:
+There are no *dependency* alerts because nothing else is installed. Up to
+0.25.0 there were two runtime dependencies:
 
-- **`zod`, "AI-detected code anomaly" (×3, `v4/core/doc.js`)**: zod compiles a
-  fast validator for each object schema with `new Function`. The generated
-  source comes from the schema's keys, which are fixed in next-leak's code,
-  never from the data validated. next-leak sets `z.config({ jitless: true })`
-  before any schema exists (`src/zod-jitless.ts`, imported first by each entry
-  point), so that path never runs; `src/zod-jitless.test.ts` fails if defining
-  or parsing a schema reaches the `Function` constructor.
-- **`semver`, URL strings and environment variable access**: the `semver.org`
-  link in its sources and `NODE_DEBUG`, read by its debug logger.
+- **`zod`** carried three "AI-detected code anomaly" alerts
+  (`v4/core/doc.js`): its full build compiles object validators with
+  `new Function`. The schemas now use `zod/mini`, which validates without
+  compiling, and it is bundled, so that file is no longer installed or
+  shipped. `scripts/check-bundle.mjs` fails the build if the `Function`
+  constructor comes back into `dist/`.
+- **`semver`** is bundled as it is. Its `semver.org` link and its debug
+  logger's read of `NODE_DEBUG` now show up under next-leak's own name.
 
 ## Supply chain
 
 What an installed copy of next-leak can and cannot do is deliberately
 narrow, and most of it is verifiable from the outside:
 
-- **Two runtime dependencies** (`semver`, `zod`). Everything else ships
+- **No runtime dependencies.** Everything ships
   pre-bundled in `dist/` — see below for why.
 - **The bundle exists to keep Chrome off your machine.** next-leak uses
   memlab's heap-snapshot parser. Installing the memlab family normally

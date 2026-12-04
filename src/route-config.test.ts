@@ -34,6 +34,14 @@ describe("loadRouteConfig", () => {
     await writeFile(path.join(dir, ROUTE_CONFIG_FILE), JSON.stringify({ typo: {} }));
     await expect(loadRouteConfig(dir)).rejects.toBeInstanceOf(RouteConfigError);
   });
+
+  it("names the key and what was expected of it", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "next-leak-config-"));
+    await writeFile(path.join(dir, ROUTE_CONFIG_FILE), JSON.stringify({ typo: {} }));
+    await expect(loadRouteConfig(dir)).rejects.toThrow(/Unrecognized key: .{2}typo/);
+    await writeFile(path.join(dir, ROUTE_CONFIG_FILE), JSON.stringify({ abandonAfterMs: "soon" }));
+    await expect(loadRouteConfig(dir)).rejects.toThrow(/expected number, received string/);
+  });
 });
 
 describe("resolveRoutePath", () => {

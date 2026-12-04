@@ -1,6 +1,7 @@
 import { access, readFile } from "node:fs/promises";
 import path from "node:path";
-import { z } from "zod";
+import * as z from "zod/mini";
+import "./zod-messages.js";
 
 /**
  * The app's `proxy.ts` (`middleware.ts` before Next 16): code that runs before
@@ -13,11 +14,11 @@ export type ProxyInfo = {
   matchers: string[];
 };
 
-const matchersSchema = z.array(z.looseObject({ originalSource: z.string().optional() })).optional();
+const matchersSchema = z.optional(z.array(z.looseObject({ originalSource: z.optional(z.string()) })));
 
 /** `.next/server/functions-config-manifest.json`: a proxy on the Node.js runtime. */
 const functionsConfigSchema = z.looseObject({
-  functions: z.record(z.string(), z.looseObject({ runtime: z.string().optional(), matchers: matchersSchema })),
+  functions: z.record(z.string(), z.looseObject({ runtime: z.optional(z.string()), matchers: matchersSchema })),
 });
 
 /** `.next/server/middleware-manifest.json`: a middleware on the edge runtime. */

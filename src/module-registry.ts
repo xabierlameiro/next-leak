@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { z } from "zod";
+import * as z from "zod/mini";
+import "./zod-messages.js";
 import { decodeMappings, type LineMapping } from "./vlq.js";
 
 /** Bundler module id → source path (e.g. `[project]/src/app/leaky/page.tsx`). */

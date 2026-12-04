@@ -1,4 +1,6 @@
-import { z } from "zod";
+import * as z from "zod/mini";
+import "./zod-messages.js";
+import type { Parser } from "./parser.js";
 import type { TrendVerdict } from "./trend.js";
 
 /**
@@ -18,14 +20,14 @@ const verdict = z.enum(["leak", "stable", "inconclusive", "saturating", "pressur
  * written by a later version still parses. `schemaVersion` is absent from
  * files written before 0.25.0, which have the same fields.
  */
-export const runSchema = z.looseObject({
-  schemaVersion: z.number().int().optional(),
+const runSchema: Parser<Run> = z.looseObject({
+  schemaVersion: z.optional(z.int()),
   appDir: z.string(),
   startedAt: z.string(),
   harness: z.looseObject({ verified: z.boolean() }),
   environment: z.looseObject({
     nodeVersion: z.string(),
-    nextVersion: z.string().nullable(),
+    nextVersion: z.nullable(z.string()),
     nextLeakVersion: z.string(),
   }),
   parameters: z.looseObject({
@@ -42,26 +44,61 @@ export const runSchema = z.looseObject({
       route: z.string(),
       status: z.enum(["measured", "skipped", "failed", "not-exercised", "died-of-heap", "died-of-memory"]),
       /** Why a route was skipped, failed or died. */
-      reason: z.string().optional(),
+      reason: z.optional(z.string()),
       /** Bytes of retained growth per 1000 requests, on a measured route. */
-      growthPer1000Requests: z.number().optional(),
-      requestsPerCycle: z.number().optional(),
-      trend: z
-        .looseObject({ verdict, growthPerCycle: z.number(), deltas: z.array(z.number()) })
-        .optional(),
-      confidence: z
-        .looseObject({
+      growthPer1000Requests: z.optional(z.number()),
+      requestsPerCycle: z.optional(z.number()),
+      trend: z.optional(
+        z.looseObject({ verdict, growthPerCycle: z.number(), deltas: z.array(z.number()) })
+      ),
+      confidence: z.optional(
+        z.looseObject({
           level: z.enum(["high", "low"]),
           warnings: z.array(z.looseObject({ code: z.string(), detail: z.string() })),
-          supersededVerdict: verdict.optional(),
+          supersededVerdict: z.optional(verdict),
         })
-        .optional(),
+      ),
     })
   ),
 });
 
-export type Run = z.infer<typeof runSchema>;
-export type RunRoute = Run["routes"][number];
+export type RunRoute = {
+  [key: string]: unknown;
+  route: string;
+  status: "measured" | "skipped" | "failed" | "not-exercised" | "died-of-heap" | "died-of-memory";
+  reason?: string | undefined;
+  growthPer1000Requests?: number | undefined;
+  requestsPerCycle?: number | undefined;
+  trend?: { [key: string]: unknown; verdict: TrendVerdict; growthPerCycle: number; deltas: number[] } | undefined;
+  confidence?:
+    | {
+        [key: string]: unknown;
+        level: "high" | "low";
+        warnings: { [key: string]: unknown; code: string; detail: string }[];
+        supersededVerdict?: TrendVerdict | undefined;
+      }
+    | undefined;
+};
+
+export type Run = {
+  [key: string]: unknown;
+  schemaVersion?: number | undefined;
+  appDir: string;
+  startedAt: string;
+  harness: { [key: string]: unknown; verified: boolean };
+  environment: { [key: string]: unknown; nodeVersion: string; nextVersion: string | null; nextLeakVersion: string };
+  parameters: {
+    [key: string]: unknown;
+    warmupRequests: number;
+    loadRequests: number;
+    connections: number;
+    cycles: number;
+    idleMs: number;
+    maxOldSpaceMb: number;
+    minGrowthPerCycle: number;
+  };
+  routes: RunRoute[];
+};
 
 /** Reads a parsed `run.json`, throwing with zod's message when a contract field is missing. */
 export function parseRun(value: unknown): Run {

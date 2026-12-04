@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { z } from "zod";
+import * as z from "zod/mini";
+import "./zod-messages.js";
 import { judgeMeasurement, type JudgeInput } from "./judge.js";
 import type { TrendVerdict } from "./trend.js";
 
@@ -16,22 +17,22 @@ const sampleSchema = z.object({
 
 /** A real measurement whose right answer is known, as `scripts/corpus-add.mjs` writes it. */
 export const corpusCaseSchema = z.strictObject({
-  id: z.string().regex(/^[a-z0-9.-]+$/),
+  id: z.string().check(z.regex(/^[a-z0-9.-]+$/)),
   /** Repeated measurements of the same build, versions and route share an arm. */
   arm: z.string(),
   issue: z.string(),
-  next: z.string().nullable(),
+  next: z.nullable(z.string()),
   node: z.string(),
   mode: z.enum(["server", "dev"]),
   route: z.string(),
   measuredOn: z.string(),
   truth: z.enum(["leak", "bounded", "healthy"]),
-  accept: z.array(z.enum(VERDICTS)).min(1),
-  note: z.string().optional(),
+  accept: z.array(z.enum(VERDICTS)).check(z.minLength(1)),
+  note: z.optional(z.string()),
   /** What the tool reported when the case was measured, for history only. */
   reported: z.enum(VERDICTS),
   input: z.strictObject({
-    memorySamples: z.array(sampleSchema).min(2),
+    memorySamples: z.array(sampleSchema).check(z.minLength(2)),
     peaks: z.array(
       z.object({
         phase: z.string(),
@@ -42,20 +43,20 @@ export const corpusCaseSchema = z.strictObject({
         polls: z.number(),
       })
     ),
-    requestsPerCycle: z.number().positive(),
-    maxOldSpaceMb: z.number().positive(),
-    warmupRequests: z.number().nonnegative(),
+    requestsPerCycle: z.number().check(z.positive()),
+    maxOldSpaceMb: z.number().check(z.positive()),
+    warmupRequests: z.number().check(z.nonnegative()),
     loadOutcomes: z.array(
       z.object({
         phase: z.string(),
         sent: z.number(),
-        ok2xx: z.number().optional(),
-        non2xx: z.number().optional(),
-        errors: z.number().optional(),
-        timeouts: z.number().optional(),
-        abandoned: z.number().optional(),
-        abandonedMidStream: z.number().optional(),
-        abandonedBeforeResponse: z.number().optional(),
+        ok2xx: z.optional(z.number()),
+        non2xx: z.optional(z.number()),
+        errors: z.optional(z.number()),
+        timeouts: z.optional(z.number()),
+        abandoned: z.optional(z.number()),
+        abandonedMidStream: z.optional(z.number()),
+        abandonedBeforeResponse: z.optional(z.number()),
       })
     ),
     settleOutcomes: z.array(
@@ -65,8 +66,8 @@ export const corpusCaseSchema = z.strictObject({
         polls: z.number(),
       })
     ),
-    cacheDriven: z.literal(true).optional(),
-    revalidatesFromCache: z.literal(true).optional(),
+    cacheDriven: z.optional(z.literal(true)),
+    revalidatesFromCache: z.optional(z.literal(true)),
   }),
 });
 

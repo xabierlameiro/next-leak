@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// First: zod has to be jitless before any module defines a schema.
-import "./zod-jitless.js";
 import { runNodeBisect } from "./bisect-node.js";
 import { snapshotNotice, snapshotsLeft } from "./snapshot-retention.js";
 import { formatBisect, runBisect, type BisectReport } from "./bisect-run.js";

@@ -1,33 +1,48 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import semver from "semver";
-import { z } from "zod";
+import * as z from "zod/mini";
+import "./zod-messages.js";
 import type { HeapDiff } from "./heap-diff.js";
+import type { Parser } from "./parser.js";
 
-const signatureSchema = z
-  .object({
-    id: z.string().min(1),
-    title: z.string().min(1),
-    nextRange: z.string().refine((range) => semver.validRange(range) !== null, {
-      message: "invalid semver range",
-    }),
-    cause: z.string().min(1),
-    issue: z.url(),
-    /** True when the leak is already fixed upstream — still valuable for old deployments. */
-    historical: z.boolean(),
-    match: z
-      .object({
-        /** One substring, or several when the same cycle is reached from either end: any of them matches. */
-        chainIncludes: z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]).optional(),
-        typeDeltaAbove: z.object({ type: z.string(), bytes: z.number() }).optional(),
-      })
-      .refine((match) => match.chainIncludes !== undefined || match.typeDeltaAbove !== undefined, {
+const nonEmpty = z.string().check(z.minLength(1));
+
+export type Signature = {
+  id: string;
+  title: string;
+  nextRange: string;
+  cause: string;
+  issue: string;
+  historical: boolean;
+  match: {
+    chainIncludes?: string | string[] | undefined;
+    typeDeltaAbove?: { type: string; bytes: number } | undefined;
+  };
+};
+
+const signatureSchema: Parser<Signature> = z.strictObject({
+  id: nonEmpty,
+  title: nonEmpty,
+  nextRange: z.string().check(
+    z.refine((range) => semver.validRange(range) !== null, { message: "invalid semver range" })
+  ),
+  cause: nonEmpty,
+  issue: z.url(),
+  /** True when the leak is already fixed upstream — still valuable for old deployments. */
+  historical: z.boolean(),
+  match: z
+    .object({
+      /** One substring, or several when the same cycle is reached from either end: any of them matches. */
+      chainIncludes: z.optional(z.union([nonEmpty, z.array(nonEmpty).check(z.minLength(1))])),
+      typeDeltaAbove: z.optional(z.object({ type: z.string(), bytes: z.number() })),
+    })
+    .check(
+      z.refine((match) => match.chainIncludes !== undefined || match.typeDeltaAbove !== undefined, {
         message: "a signature needs at least one match rule",
-      }),
-  })
-  .strict();
-
-export type Signature = z.infer<typeof signatureSchema>;
+      })
+    ),
+});
 
 /**
  * Known-cause catalog. Data only, validated at load time, and deliberately
