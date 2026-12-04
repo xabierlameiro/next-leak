@@ -52,6 +52,45 @@ describe("validateTarget", () => {
     );
   });
 
+  it("reads the status the build prerendered each dynamic path with", async () => {
+    // vercel/examples solutions/blog: all three posts are prerendered 404 pages.
+    const appDir = await makeAppDir();
+    await makeValidBuild(appDir);
+    await mkdir(path.join(appDir, ".next", "server", "app", "blog"), { recursive: true });
+    await writeFile(
+      path.join(appDir, ".next", "prerender-manifest.json"),
+      JSON.stringify({
+        routes: {
+          "/blog/vim": { initialRevalidateSeconds: false, srcRoute: "/blog/[slug]" },
+          "/blog/ok": { initialRevalidateSeconds: false, srcRoute: "/blog/[slug]" },
+          "/blog": { initialRevalidateSeconds: false, srcRoute: null },
+        },
+      })
+    );
+    await writeFile(
+      path.join(appDir, ".next", "server", "app", "blog", "vim.meta"),
+      JSON.stringify({ status: 404, headers: {} })
+    );
+    await writeFile(path.join(appDir, ".next", "server", "app", "blog", "ok.meta"), JSON.stringify({ headers: {} }));
+
+    const target = await validateTarget(appDir);
+
+    expect(target.prerender?.routes?.["/blog/vim"]?.buildStatus).toBe(404);
+    expect(target.prerender?.routes?.["/blog/ok"]?.buildStatus).toBeUndefined();
+    expect(target.prerender?.routes?.["/blog"]?.buildStatus).toBeUndefined();
+  });
+
+  it("notes a build configured with trailingSlash", async () => {
+    const appDir = await makeAppDir();
+    await makeValidBuild(appDir);
+    expect((await validateTarget(appDir)).trailingSlash).toBeUndefined();
+    await writeFile(
+      path.join(appDir, ".next", "required-server-files.json"),
+      JSON.stringify({ config: { trailingSlash: true } })
+    );
+    expect((await validateTarget(appDir)).trailingSlash).toBe(true);
+  });
+
   it("still prefers the root server when the build has one", async () => {
     const appDir = await makeAppDir();
     await makeValidBuild(appDir);

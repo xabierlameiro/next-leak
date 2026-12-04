@@ -98,7 +98,7 @@ export function prerenderedPathsFor(
     return [];
   }
   return Object.entries(manifest?.routes ?? {})
-    .filter(([, entry]) => entry.srcRoute === routeTemplate)
+    .filter(([, entry]) => entry.srcRoute === routeTemplate && !renderedAnError(entry))
     .map(([concrete]) => encodeURI(concrete))
     .sort((a, b) => a.localeCompare(b))
     .slice(0, limit);
@@ -158,4 +158,45 @@ export function writtenConfigNote(skeleton: string): string {
     "revisit a fixed set of keys, and drop the marker only if the app 404s on " +
     "params it never prerendered."
   );
+}
+
+function renderedAnError(entry: { buildStatus?: number | undefined }): boolean {
+  return entry.buildStatus !== undefined && entry.buildStatus >= 400;
+}
+
+/**
+ * The status every prerendered path of a dynamic route was built with, when
+ * all of them are error pages; null when any rendered or none exists.
+ */
+export function prerenderedErrorStatus(
+  manifest: PrerenderManifest | undefined,
+  routeTemplate: string
+): number | null {
+  const entries = Object.values(manifest?.routes ?? {}).filter(
+    (entry) => entry.srcRoute === routeTemplate
+  );
+  const first = entries[0];
+  return first !== undefined && entries.every(renderedAnError) ? (first.buildStatus ?? null) : null;
+}
+
+/**
+ * A request path as an app with `trailingSlash: true` serves it.
+ *
+ * Next answers the slashless form of every page with a 308 to the slashed one,
+ * and a run that requested routes as they are named measured none of them: on
+ * timlrx/tailwind-nextjs-starter-blog, 8 of 12 routes came back as redirects.
+ * Paths whose last segment has a dot (`/robots.txt`, `/feed.xml`) go the other
+ * way in Next's own rule and are left alone.
+ */
+export function withTrailingSlash(requestPath: string, trailingSlash: boolean | undefined): string {
+  if (trailingSlash !== true) {
+    return requestPath;
+  }
+  const queryAt = requestPath.indexOf("?");
+  const pathname = queryAt === -1 ? requestPath : requestPath.slice(0, queryAt);
+  const lastSegment = pathname.slice(pathname.lastIndexOf("/") + 1);
+  if (pathname.endsWith("/") || lastSegment.includes(".")) {
+    return requestPath;
+  }
+  return `${pathname}/${queryAt === -1 ? "" : requestPath.slice(queryAt)}`;
 }

@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   hasPlaceholders,
+  prerenderedErrorStatus,
   prerenderedPathsFor,
   renderConfigSkeleton,
   sampleValuesFromManifest,
   varyingValueFrom,
+  withTrailingSlash,
   writtenConfigNote,
 } from "./route-guidance.js";
 import { prerenderManifestSchema } from "./manifests.js";
@@ -41,6 +43,49 @@ describe("prerenderedPathsFor", () => {
     expect(prerenderedPathsFor(MANIFEST, "/posts/post-0")).toEqual([]);
     expect(prerenderedPathsFor(MANIFEST, "/other/[id]")).toEqual([]);
     expect(prerenderedPathsFor(undefined, "/posts/[slug]")).toEqual([]);
+  });
+});
+
+describe("paths the build prerendered as error pages", () => {
+  const manifest = prerenderManifestSchema.parse({
+    routes: {
+      "/blog/a": { srcRoute: "/blog/[slug]", buildStatus: 404 },
+      "/blog/b": { srcRoute: "/blog/[slug]", buildStatus: 404 },
+      "/docs/a": { srcRoute: "/docs/[slug]", buildStatus: 404 },
+      "/docs/b": { srcRoute: "/docs/[slug]" },
+    },
+  });
+
+  it("are left out of the paths to request", () => {
+    expect(prerenderedPathsFor(manifest, "/blog/[slug]")).toEqual([]);
+    expect(prerenderedPathsFor(manifest, "/docs/[slug]")).toEqual(["/docs/b"]);
+  });
+
+  it("give their status only when the route has nothing else", () => {
+    expect(prerenderedErrorStatus(manifest, "/blog/[slug]")).toBe(404);
+    expect(prerenderedErrorStatus(manifest, "/docs/[slug]")).toBeNull();
+    expect(prerenderedErrorStatus(manifest, "/none/[slug]")).toBeNull();
+  });
+});
+
+describe("withTrailingSlash", () => {
+  it("leaves paths alone unless the app sets trailingSlash", () => {
+    expect(withTrailingSlash("/about", undefined)).toBe("/about");
+    expect(withTrailingSlash("/about", false)).toBe("/about");
+  });
+
+  it("adds the slash Next would redirect to", () => {
+    expect(withTrailingSlash("/about", true)).toBe("/about/");
+    expect(withTrailingSlash("/tags/book/page/1", true)).toBe("/tags/book/page/1/");
+    expect(withTrailingSlash("/posts/post-{n}", true)).toBe("/posts/post-{n}/");
+    expect(withTrailingSlash("/search?q=a.b", true)).toBe("/search/?q=a.b");
+  });
+
+  it("leaves the root, slashed paths and file-like paths as they are", () => {
+    expect(withTrailingSlash("/", true)).toBe("/");
+    expect(withTrailingSlash("/about/", true)).toBe("/about/");
+    expect(withTrailingSlash("/robots.txt", true)).toBe("/robots.txt");
+    expect(withTrailingSlash("/feeds/atom.xml", true)).toBe("/feeds/atom.xml");
   });
 });
 

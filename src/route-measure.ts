@@ -10,7 +10,7 @@ import { auditMeasurement } from "./judge.js";
 import { DEFAULT_MAX_OLD_SPACE_MB, PORT_TAKEN } from "./launcher.js";
 import type { DiscoveredRoute } from "./manifests.js";
 import { boundedMarkerOf, resolveRoutePath } from "./route-config.js";
-import { prerenderedPathsFor } from "./route-guidance.js";
+import { prerenderedPathsFor, withTrailingSlash } from "./route-guidance.js";
 import { RITUAL_DEFAULTS } from "./ritual.js";
 import { matchSignatures } from "./signatures.js";
 import { planRevalidation, revalidateSecondsFor, revalidates } from "./isr.js";
@@ -79,7 +79,9 @@ type Pass = { cycles?: number; dirSuffix: string; nodePath?: string; connections
 /** The prerendered paths a route with no sample params is requested at; empty when it has params. */
 function listedPaths(context: MeasurementContext, route: DiscoveredRoute): string[] {
   return resolveRoutePath(route.path, context.routeConfig) === null
-    ? prerenderedPathsFor(context.target.prerender, route.path)
+    ? prerenderedPathsFor(context.target.prerender, route.path).map((listed) =>
+        withTrailingSlash(listed, context.target.trailingSlash)
+      )
     : [];
 }
 
