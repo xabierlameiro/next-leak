@@ -523,21 +523,15 @@ export async function runMeasurement(
     return diskFull;
   };
   /** Measures one route, frees what its verdict will not use and saves the run so far. */
-  const measure = async (route: (typeof routes)[number], index: number): Promise<RouteReport> => {
-    const report = await routeReportFor(context, route, index, routes.length);
-    reports.push(report);
-    await dropUnusedSnapshots(reports, index, workDir, options, progress);
-    await persist(buildReport());
-    return report;
-  };
-  for (const [index, route] of routes.entries()) {
+  const step = async (route: (typeof routes)[number], index: number): Promise<void> => {
     const reason = blocked(index);
     if (reason !== null) {
       reports.push({ route: route.path, status: "skipped", reason });
-      continue;
+      return;
     }
     const started = clock();
-    const report = await measure(route, index);
+    const report = await routeReportFor(context, route, index, routes.length);
+    reports.push(report);
     if (report.status !== "skipped") {
       measuredSeconds += (clock() - started) / 1000;
       measuredCount += 1;
@@ -546,7 +540,15 @@ export async function runMeasurement(
         progress(remainingNote(left, measuredSeconds / measuredCount, report));
       }
     }
-  }
+    await dropUnusedSnapshots(reports, index, workDir, options, progress);
+    await persist(buildReport());
+  };
+  // One route at a time: each gets its own server, and the next one's
+  // baseline must not share a machine with this one's load.
+  await routes.reduce<Promise<void>>(
+    (previous, route, index) => previous.then(() => step(route, index)),
+    Promise.resolve()
+  );
 
   const report = buildReport();
   await writeEvidenceBundle(report, workDir);
