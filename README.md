@@ -550,6 +550,31 @@ const run = parseRun(JSON.parse(await readFile("run.json", "utf8")));
 const leaking = run.routes.filter((route) => routeVerdict(route) === "leak");
 ```
 
+### From a script or a coding agent
+
+Everything a program needs is in three places, and none of them is the text
+report:
+
+- **stdout** with `--json` is `run.json` and nothing else. Progress and notices
+  go to stderr.
+- **The exit code**: `0` the run measured, `2` a route's verdict is in
+  `--fail-on`, `1` nothing was measured or the arguments were wrong, `130`
+  interrupted.
+- **`ISSUE-<route>.md`** next to `run.json`, for a route called `leak`: the
+  numbers, the retained object and the command that reproduces it, written to
+  be pasted into an issue after a person has read it.
+
+```bash
+npx next-leak . --ci --fail-on leak --json > run.json
+```
+
+A verdict is about the routes in `routes`, under the load in `parameters`.
+`saturating`, `pressure` and `inconclusive` are not leaks and should not be
+reported as one; a `known cause` is in each route's `signatures`. If Next
+stops a build because the installed version has a security advisory, the run
+says so: that stop is Next's, and the answer is to upgrade or to run the
+command again by hand, not to retry in a loop.
+
 `report.html` is the one you send to someone else. It is a real run below —
 three routes measured with `--self-check`, on the reproduction this repo tests
 against:
