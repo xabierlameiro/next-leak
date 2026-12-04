@@ -131,6 +131,9 @@ v0.23.0, it held 33 measurements of 8 routes:
 The two misses came from judging a 16-cycle series by the slope of its last
 six points, which that route's noise swamps. The rule was changed after seeing
 them and all four runs now read `leak`, so those four no longer count as unseen.
+Five more runs of the same route, measured after the change with v0.24.0, are
+in the set as their own arm: all five read `leak`, between 1.10 and 1.74 MB per
+1000 requests, each after about half an hour and a 16-cycle pass.
 
 Your self-hosted Next.js server's memory climbs until Node gives up:
 
