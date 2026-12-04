@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.25.0](https://github.com/xabierlameiro/next-leak/compare/v0.24.0...v0.25.0) (2026-12-04)
+
+
+### Features
+
+* --ci preset and a versioned run.json contract ([#166](https://github.com/xabierlameiro/next-leak/issues/166)) ([ec85085](https://github.com/xabierlameiro/next-leak/commit/ec8508572311a78373868c4129fd8d1d9875d160))
+* **signatures:** name the middleware timeout ids of [#95094](https://github.com/xabierlameiro/next-leak/issues/95094) ([#170](https://github.com/xabierlameiro/next-leak/issues/170)) ([86ea6fe](https://github.com/xabierlameiro/next-leak/commit/86ea6fe3b229ab86bfab70419f8d9c7ad270edac))
+
+
+### Bug Fixes
+
+* **compare:** a stable/saturating flip on the same growth is not a change ([#168](https://github.com/xabierlameiro/next-leak/issues/168)) ([3715ae5](https://github.com/xabierlameiro/next-leak/commit/3715ae54d2c8d59f8fab50449a7b627dc0ed211c))
+* say why a heap snapshot could not be written ([#169](https://github.com/xabierlameiro/next-leak/issues/169)) ([91821bc](https://github.com/xabierlameiro/next-leak/commit/91821bc1aaf3975b41d97579c23f785f97746ec6))
+
 ## [0.24.0](https://github.com/xabierlameiro/next-leak/compare/v0.23.0...v0.24.0) (2026-12-03)
 
 
