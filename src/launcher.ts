@@ -3,7 +3,8 @@ import { randomBytes } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { z } from "zod";
+import * as z from "zod/mini";
+import "./zod-messages.js";
 import { CONTROL_TOKEN_HEADER } from "./control-server.js";
 import { watchOomKills } from "./oom-kill.js";
 

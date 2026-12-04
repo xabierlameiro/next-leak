@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { z } from "zod";
+import * as z from "zod/mini";
+import "./zod-messages.js";
+import type { Parser } from "./parser.js";
 
 /**
  * `next-leak.config.json` in the target app dir: sample values for dynamic
@@ -13,24 +15,25 @@ import { z } from "zod";
  * the run measure a cardinality nobody asked for, and cardinality is precisely
  * what these leaks turn on.
  */
-const sampleValueSchema = z.string().refine(
-  (value) => !(value.includes("{n}") && /\{n%\d+\}/.test(value)),
-  { message: 'a sample value cannot carry both "{n}" and "{n%N}" — pick one' }
+const sampleValueSchema = z.string().check(
+  z.refine((value) => !(value.includes("{n}") && /\{n%\d+\}/.test(value)), {
+    message: 'a sample value cannot carry both "{n}" and "{n%N}" — pick one',
+  })
 );
 
-const routeConfigSchema = z
-  .object({
-    params: z.record(z.string(), sampleValueSchema).optional(),
-    routes: z.record(z.string(), z.record(z.string(), sampleValueSchema)).optional(),
+const routeConfigSchema: Parser<RouteConfig> = z
+  .strictObject({
+    params: z.optional(z.record(z.string(), sampleValueSchema)),
+    routes: z.optional(z.record(z.string(), z.record(z.string(), sampleValueSchema))),
     /**
      * Headers sent with every request. Real traffic is not header-less:
      * compression (`Accept-Encoding`), sessions and auth change which code
      * paths run, and some leaks only exist on those paths (zlib, per-session
      * caches). Measuring without them measures a different app.
      */
-    headers: z.record(z.string(), z.string()).optional(),
+    headers: z.optional(z.record(z.string(), z.string())),
     /** Query string appended per route template, e.g. `"weightKb=2048"`. */
-    query: z.record(z.string(), z.string()).optional(),
+    query: z.optional(z.record(z.string(), z.string())),
     /**
      * Simulates clients that give up before the response arrives (closed
      * tabs, load-balancer timeouts, bots). Several real leaks only exist on
@@ -43,7 +46,7 @@ const routeConfigSchema = z
      * window, so a request-relative clock cuts before the stream starts and
      * tests the wrong path entirely.
      */
-    abandonAfterMs: z.number().int().positive().optional(),
+    abandonAfterMs: z.optional(z.int().check(z.positive())),
     /**
      * Where the abandon deadline starts. `first-byte` is the default and the
      * semantics everything else assumes.
@@ -60,15 +63,23 @@ const routeConfigSchema = z
      * the race to the first byte on fast routes, which is how the earlier
      * version of this measured 2 mid-stream cuts out of ~1500 on #94919.
      */
-    abandonFrom: z.enum(["first-byte", "request"]).optional(),
+    abandonFrom: z.optional(z.enum(["first-byte", "request"])),
   })
-  .strict()
-  .refine((config) => config.abandonFrom === undefined || config.abandonAfterMs !== undefined, {
-    message: '"abandonFrom" configures nothing without "abandonAfterMs"',
-    path: ["abandonFrom"],
-  });
+  .check(
+    z.refine((config) => config.abandonFrom === undefined || config.abandonAfterMs !== undefined, {
+      message: '"abandonFrom" configures nothing without "abandonAfterMs"',
+      path: ["abandonFrom"],
+    })
+  );
 
-export type RouteConfig = z.infer<typeof routeConfigSchema>;
+export type RouteConfig = {
+  params?: Record<string, string> | undefined;
+  routes?: Record<string, Record<string, string>> | undefined;
+  headers?: Record<string, string> | undefined;
+  query?: Record<string, string> | undefined;
+  abandonAfterMs?: number | undefined;
+  abandonFrom?: "first-byte" | "request" | undefined;
+};
 
 export class RouteConfigError extends Error {
   constructor(message: string) {

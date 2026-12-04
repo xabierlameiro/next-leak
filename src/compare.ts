@@ -1,7 +1,9 @@
 import { readFile } from "node:fs/promises";
-import { z } from "zod";
+import * as z from "zod/mini";
+import "./zod-messages.js";
 import { effectiveVerdict } from "./confidence.js";
 import type { RouteReport, RunReport } from "./run-types.js";
+import type { Parser } from "./parser.js";
 import type { TrendVerdict } from "./trend.js";
 
 const VERDICTS = ["leak", "stable", "inconclusive", "saturating", "pressure"] as const;
@@ -10,21 +12,35 @@ const VERDICTS = ["leak", "stable", "inconclusive", "saturating", "pressure"] as
  * What a comparison needs from an earlier `run.json`. Read loosely on purpose:
  * the base was written by whatever next-leak version ran on the base branch.
  */
-const baseRunSchema = z.looseObject({
+const baseRunSchema: Parser<BaseRun> = z.looseObject({
   parameters: z.looseObject({ cycles: z.number(), loadRequests: z.number() }),
-  environment: z.looseObject({ nodeVersion: z.string().optional(), nextLeakVersion: z.string().optional() }).optional(),
+  environment: z.optional(z.looseObject({ nodeVersion: z.optional(z.string()), nextLeakVersion: z.optional(z.string()) })),
   routes: z.array(
     z.looseObject({
       route: z.string(),
       status: z.string(),
-      growthPer1000Requests: z.number().optional(),
-      trend: z.looseObject({ verdict: z.enum(VERDICTS) }).optional(),
-      confidence: z.looseObject({ supersededVerdict: z.enum(VERDICTS).optional() }).optional(),
+      growthPer1000Requests: z.optional(z.number()),
+      trend: z.optional(z.looseObject({ verdict: z.enum(VERDICTS) })),
+      confidence: z.optional(z.looseObject({ supersededVerdict: z.optional(z.enum(VERDICTS)) })),
     })
   ),
 });
 
-type BaseRun = z.infer<typeof baseRunSchema>;
+type BaseRun = {
+  [key: string]: unknown;
+  parameters: { [key: string]: unknown; cycles: number; loadRequests: number };
+  environment?:
+    | { [key: string]: unknown; nodeVersion?: string | undefined; nextLeakVersion?: string | undefined }
+    | undefined;
+  routes: {
+    [key: string]: unknown;
+    route: string;
+    status: string;
+    growthPer1000Requests?: number | undefined;
+    trend?: { [key: string]: unknown; verdict: TrendVerdict } | undefined;
+    confidence?: { [key: string]: unknown; supersededVerdict?: TrendVerdict | undefined } | undefined;
+  }[];
+};
 type BaseRoute = BaseRun["routes"][number];
 
 export type RouteChange = {

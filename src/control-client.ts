@@ -1,7 +1,8 @@
 import { stat } from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
-import { z } from "zod";
+import * as z from "zod/mini";
+import "./zod-messages.js";
 import { CONTROL_TOKEN_HEADER, type HeapSample } from "./control-server.js";
 
 /** Where a measured process listens for control requests, and the secret it expects. */
@@ -17,7 +18,7 @@ const sampleSchema = z.object({
   ppid: z.number(),
   argv: z.array(z.string()),
   cwd: z.string(),
-  servedRequests: z.number().optional(),
+  servedRequests: z.optional(z.number()),
 });
 
 const snapshotResponseSchema = z.object({ file: z.string(), sample: sampleSchema });
