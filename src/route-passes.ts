@@ -602,21 +602,32 @@ async function measureWithResolution(
       return first;
     }
   } catch (cause) {
-    if (cause instanceof HeapExhaustedError) {
-      // Not a failure: the route was measured right up to the point where it
-      // stopped fitting, which is the strongest evidence a run can produce.
-      progress(`leak ${label}: ${cause.message}`);
-      return diedOfHeap(route, requestPath, cause);
-    }
-    if (cause instanceof LoadError && cause.redirect !== undefined) {
-      // The app sends this path elsewhere (a `redirects()` entry over a page
-      // that still exists, an i18n or auth redirect): there is no route here
-      // to measure, and nothing went wrong.
-      progress(`skipping ${label}: ${cause.redirect}`);
-      return { route: route.path, status: "skipped", reason: cause.redirect };
-    }
-    const failure = cause instanceof Error ? cause.message : String(cause);
-    progress(`failed ${label}: ${failure}`);
-    return { route: route.path, status: "failed", reason: failure };
+    return unmeasuredReport(route, requestPath, label, cause, progress);
   }
+}
+
+/** The report for a route whose first pass threw. */
+function unmeasuredReport(
+  route: DiscoveredRoute,
+  requestPath: string,
+  label: string,
+  cause: unknown,
+  progress: (message: string) => void
+): RouteReport {
+  if (cause instanceof HeapExhaustedError) {
+    // Not a failure: the route was measured right up to the point where it
+    // stopped fitting, which is the strongest evidence a run can produce.
+    progress(`leak ${label}: ${cause.message}`);
+    return diedOfHeap(route, requestPath, cause);
+  }
+  if (cause instanceof LoadError && cause.redirect !== undefined) {
+    // The app sends this path elsewhere (a `redirects()` entry over a page
+    // that still exists, an i18n or auth redirect): there is no route here
+    // to measure, and nothing went wrong.
+    progress(`skipping ${label}: ${cause.redirect}`);
+    return { route: route.path, status: "skipped", reason: cause.redirect };
+  }
+  const failure = cause instanceof Error ? cause.message : String(cause);
+  progress(`failed ${label}: ${failure}`);
+  return { route: route.path, status: "failed", reason: failure };
 }

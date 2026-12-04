@@ -187,6 +187,30 @@ function diagnoseFailure(result: LoadPhaseResult, connections: number): string {
   return "";
 }
 
+/**
+ * What the app's own answers say about a failed phase: params it never
+ * prerendered, or a redirect. `redirect` is set only when nothing but
+ * redirects came back, since a route that also errors is a failure.
+ */
+async function explainNon2xx(
+  url: string,
+  result: LoadPhaseResult,
+  failures: number
+): Promise<{ explained: string | null; redirect: string | undefined }> {
+  if (result.non2xx === 0) {
+    return { explained: null, redirect: undefined };
+  }
+  const unprerendered = await describeUnprerenderedParams(url);
+  if (unprerendered !== null) {
+    return { explained: unprerendered, redirect: undefined };
+  }
+  const redirect = await describeRedirect(url);
+  return {
+    explained: redirect,
+    redirect: redirect !== null && result.non2xx === failures ? redirect : undefined,
+  };
+}
+
 /** The per-request path sequence a phase needs, when one URL is not what it sends. */
 function requestSequenceFor(
   options: LoadPhaseOptions,
@@ -248,9 +272,7 @@ export async function runLoadPhase(options: LoadPhaseOptions): Promise<LoadPhase
     // Ordered by how specific the answer is. A varying value hitting a closed
     // param set is the one cause the run can prove rather than infer, so it is
     // asked first; blaming the route is the fallback, not the default.
-    const unprerendered = result.non2xx > 0 ? await describeUnprerenderedParams(options.url) : null;
-    const redirect = result.non2xx > 0 && unprerendered === null ? await describeRedirect(options.url) : null;
-    const explained = unprerendered ?? redirect;
+    const { explained, redirect } = await explainNon2xx(options.url, result, failures);
     throw new LoadError(
       `${failures} of ${options.amount} requests failed against ${options.url} ` +
         `(${result.non2xx} non-2xx, ${result.errors} errors, ${result.timeouts} timeouts` +
@@ -258,8 +280,7 @@ export async function runLoadPhase(options: LoadPhaseOptions): Promise<LoadPhase
         ")" +
         (explained === null ? diagnoseFailure(result, options.connections) : ` — ${explained}`),
       result,
-      // Only when nothing but redirects came back: a route that also errors is a failure.
-      redirect !== null && result.non2xx === failures ? redirect : undefined
+      redirect
     );
   }
   return result;
