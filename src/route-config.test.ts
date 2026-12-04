@@ -129,6 +129,28 @@ describe("query strings and client abandonment", () => {
     );
   });
 
+  it("applies a prefix/* query to every route under it, the longest prefix first", () => {
+    const config = {
+      params: { websiteId: "w1" },
+      query: {
+        "/api/websites/[websiteId]/*": "startAt=1&endAt=2",
+        "/api/websites/[websiteId]/events/*": "startAt=1&endAt=2&unit=day",
+        "/api/websites/[websiteId]/stats": "",
+      },
+    };
+    expect(resolveRoutePath("/api/websites/[websiteId]/metrics", config)).toBe(
+      "/api/websites/w1/metrics?startAt=1&endAt=2"
+    );
+    expect(resolveRoutePath("/api/websites/[websiteId]/events/series", config)).toBe(
+      "/api/websites/w1/events/series?startAt=1&endAt=2&unit=day"
+    );
+    expect(resolveRoutePath("/api/websites/[websiteId]/stats", config)).toBe(
+      "/api/websites/w1/stats"
+    );
+    expect(resolveRoutePath("/api/websites", config)).toBe("/api/websites");
+    expect(resolveRoutePath("/api/me", { query: { "*": "x=1" } })).toBe("/api/me?x=1");
+  });
+
   it("leaves the path untouched when no query is configured for it", () => {
     expect(resolveRoutePath("/a", { query: { "/b": "x=1" } })).toBe("/a");
     expect(resolveRoutePath("/a", { query: { "/a": "" } })).toBe("/a");
