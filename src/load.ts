@@ -184,6 +184,17 @@ function diagnoseFailure(result: LoadPhaseResult, connections: number): string {
   return "";
 }
 
+/** The per-request path sequence a phase needs, when one URL is not what it sends. */
+function requestSequenceFor(
+  options: LoadPhaseOptions,
+  bounded: ReturnType<typeof boundedMarkerOf>
+): ReturnType<typeof boundedRequestSequence> | undefined {
+  if (options.paths !== undefined && options.paths.length > 0) {
+    return listedRequestSequence(options.url, options.paths);
+  }
+  return bounded === null ? undefined : boundedRequestSequence(options.url, bounded);
+}
+
 /** Runs one bounded load phase and fails when the error budget is exceeded. */
 export async function runLoadPhase(options: LoadPhaseOptions): Promise<LoadPhaseResult> {
   // `{n}` in the path means "every request must be a distinct URL" — the only
@@ -197,13 +208,7 @@ export async function runLoadPhase(options: LoadPhaseOptions): Promise<LoadPhase
   // idReplacement is unbounded by construction, so the sequence is generated
   // here instead, one path per request.
   const bounded = boundedMarkerOf(options.url);
-  const listed = options.paths !== undefined && options.paths.length > 0 ? options.paths : undefined;
-  const boundedRequests =
-    listed !== undefined
-      ? listedRequestSequence(options.url, listed)
-      : bounded === null
-        ? undefined
-        : boundedRequestSequence(options.url, bounded);
+  const boundedRequests = requestSequenceFor(options, bounded);
 
   const raw = await autocannon({
     url: boundedRequests === undefined ? url : boundedRequests.origin,

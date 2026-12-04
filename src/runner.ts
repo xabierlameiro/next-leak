@@ -11,11 +11,11 @@ import {
   discoverPagesRoutes,
   discoverRoutes,
   type DiscoveredRoute,
+  type PrerenderManifest,
 } from "./manifests.js";
 import { extractModuleRegistry } from "./module-registry.js";
 import { loadRouteConfig, mixesMarkers, resolveRoutePath, ROUTE_CONFIG_FILE, type RouteConfig } from "./route-config.js";
 import { prerenderedPathsFor } from "./route-guidance.js";
-import type { PrerenderManifest } from "./manifests.js";
 import { RITUAL_DEFAULTS, runRitual } from "./ritual.js";
 import { readNextVersion } from "./signatures.js";
 import { validateTarget, type ValidatedTarget } from "./target.js";
