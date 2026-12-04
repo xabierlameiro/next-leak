@@ -15,7 +15,7 @@ import {
 } from "./manifests.js";
 import { extractModuleRegistry } from "./module-registry.js";
 import { loadRouteConfig, mixesMarkers, resolveRoutePath, ROUTE_CONFIG_FILE, type RouteConfig } from "./route-config.js";
-import { prerenderedPathsFor } from "./route-guidance.js";
+import { prerenderedErrorStatus, prerenderedPathsFor, withTrailingSlash } from "./route-guidance.js";
 import { RITUAL_DEFAULTS, runRitual } from "./ritual.js";
 import { readNextVersion } from "./signatures.js";
 import { validateTarget, type ValidatedTarget } from "./target.js";
@@ -195,9 +195,21 @@ export function requestPathFor(
 }
 
 /** Why a route cannot be measured, or null when it can. */
-export function skipReason(route: DiscoveredRoute, requestPath: string | null): string | null {
+export function skipReason(
+  route: DiscoveredRoute,
+  requestPath: string | null,
+  prerender?: PrerenderManifest
+): string | null {
   if (route.unaddressableReason !== undefined) {
     return route.unaddressableReason;
+  }
+  const builtAs = requestPath === null ? prerenderedErrorStatus(prerender, route.path) : null;
+  if (builtAs !== null) {
+    return (
+      `the build prerendered a ${builtAs} page for every path it generated for this route, so ` +
+      `the route does not render with its own params — fix that, or give it sample params ` +
+      `that render (next-leak.config.json)`
+    );
   }
   if (requestPath === null) {
     return "needs sample params for dynamic segments (next-leak.config.json)";
@@ -238,8 +250,9 @@ async function routeReportFor(
 ): Promise<RouteReport> {
   const { routeConfig, progress } = context;
   const label = `${route.path} (${index + 1}/${total})`;
-  const requestPath = requestPathFor(route, routeConfig, context.target.prerender);
-  const reason = skipReason(route, requestPath);
+  const named = requestPathFor(route, routeConfig, context.target.prerender);
+  const requestPath = named === null ? null : withTrailingSlash(named, context.target.trailingSlash);
+  const reason = skipReason(route, requestPath, context.target.prerender);
   if (reason !== null || requestPath === null) {
     progress(`skipping ${label}: ${reason ?? "needs sample params"}`);
     return { route: route.path, status: "skipped", reason: reason ?? "needs sample params" };

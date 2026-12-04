@@ -54,6 +54,12 @@ export type PrerenderManifest = {
           [key: string]: unknown;
           initialRevalidateSeconds?: number | false | undefined;
           srcRoute?: string | null | undefined;
+          /**
+           * The status the build recorded for this prerendered path, when it
+           * is not 200. Not in the manifest: read from the path's `.meta` file
+           * when the build is loaded.
+           */
+          buildStatus?: number | undefined;
         }
       >
     | undefined;
@@ -69,6 +75,7 @@ export const prerenderManifestSchema: Parser<PrerenderManifest> = z.looseObject(
         // `false` on a route that is prerendered but never revalidates.
         initialRevalidateSeconds: z.optional(z.union([z.number(), z.literal(false)])),
         srcRoute: z.optional(z.nullable(z.string())),
+        buildStatus: z.optional(z.number()),
       })
     )
   ),

@@ -46,7 +46,56 @@ export type ValidatedTarget = {
    * and the `previewModeId` needed to make them re-render under load.
    */
   prerender: PrerenderManifest | undefined;
+  /** The app sets `trailingSlash: true`: every page path is served with a slash at its end. */
+  trailingSlash?: true;
 };
+
+/**
+ * Notes, on each path prerendered for a dynamic route, the status the build
+ * rendered it with when that is on record.
+ *
+ * A prerendered path is not always a page: Next prerenders whatever the route
+ * returned, and writes the status beside the HTML. On vercel/examples'
+ * `solutions/blog` (Next 16.0.10) the page reads `params.slug` without awaiting
+ * it, finds no post and calls `notFound()`, so all three paths under
+ * `/blog/[slug]` are prerendered 404 pages with `"status": 404` in their
+ * `.meta`. Requesting those measures the not-found page.
+ */
+async function recordBuildStatuses(
+  nextDir: string,
+  prerender: PrerenderManifest | undefined
+): Promise<void> {
+  const dynamic = Object.entries(prerender?.routes ?? {}).filter(
+    ([, entry]) => typeof entry.srcRoute === "string"
+  );
+  await Promise.all(
+    dynamic.map(async ([concrete, entry]) => {
+      try {
+        const meta: unknown = JSON.parse(
+          await readFile(path.join(nextDir, "server", "app", `${concrete}.meta`), "utf8")
+        );
+        const status = (meta as { status?: unknown } | null)?.status;
+        if (typeof status === "number") {
+          entry.buildStatus = status;
+        }
+      } catch {
+        // No `.meta` (Pages Router, older builds): nothing on record.
+      }
+    })
+  );
+}
+
+/** Whether the build was configured with `trailingSlash: true`; false when it does not say. */
+async function usesTrailingSlash(nextDir: string): Promise<boolean> {
+  try {
+    const parsed: unknown = JSON.parse(
+      await readFile(path.join(nextDir, "required-server-files.json"), "utf8")
+    );
+    return (parsed as { config?: { trailingSlash?: unknown } } | null)?.config?.trailingSlash === true;
+  } catch {
+    return false;
+  }
+}
 
 async function exists(file: string): Promise<boolean> {
   try {
@@ -186,6 +235,8 @@ export async function validateTarget(appDir: string, customServer?: string): Pro
     ? await readManifest(prerenderFile, (raw) => prerenderManifestSchema.parse(raw))
     : undefined;
 
+  await recordBuildStatuses(nextDir, prerender);
+
   return {
     appDir: path.resolve(appDir),
     standaloneServer,
@@ -194,5 +245,6 @@ export async function validateTarget(appDir: string, customServer?: string): Pro
     pages,
     routes,
     prerender,
+    ...((await usesTrailingSlash(nextDir)) && { trailingSlash: true as const }),
   };
 }

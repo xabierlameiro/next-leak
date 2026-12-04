@@ -1625,6 +1625,32 @@ describe("cache-driven routes", () => {
     expect(erroring.routes[0]).toMatchObject({ status: "failed" });
   });
 
+  it("requests routes with a trailing slash on an app configured for it", async () => {
+    const appDir = await makeAppDir({ "/about/page": "app/about/page.js", "/robots.txt/route": "app/robots.txt/route.js" });
+    await writeFile(
+      path.join(appDir, ".next", "required-server-files.json"),
+      JSON.stringify({ config: { trailingSlash: true } })
+    );
+    const events: string[] = [];
+    await runMeasurement({ appDir, bootstrapPath: "/fake/bootstrap.js" }, makeDeps(events));
+    expect(events.filter((event) => event.startsWith("ritual:"))).toEqual(["ritual:/about/", "ritual:/robots.txt"]);
+  });
+
+  it("skips a dynamic route whose prerendered paths are all error pages, and says so", async () => {
+    const appDir = await makeAppDir({ "/blog/[slug]/page": "app/blog/[slug]/page.js" });
+    await mkdir(path.join(appDir, ".next", "server", "app", "blog"), { recursive: true });
+    await writeFile(
+      path.join(appDir, ".next", "prerender-manifest.json"),
+      JSON.stringify({ routes: { "/blog/vim": { srcRoute: "/blog/[slug]" } } })
+    );
+    await writeFile(path.join(appDir, ".next", "server", "app", "blog", "vim.meta"), JSON.stringify({ status: 404 }));
+    const report = await runMeasurement({ appDir, bootstrapPath: "/fake/bootstrap.js" }, makeDeps([]));
+    expect(report.routes[0]).toMatchObject({
+      status: "skipped",
+      reason: expect.stringContaining("the build prerendered a 404 page for every path"),
+    });
+  });
+
   it("still skips a dynamic route the build prerendered nothing for", async () => {
     const appDir = await makeAppDir({ "/docs/[slug]/page": "app/docs/[slug]/page.js" });
     const report = await runMeasurement({ appDir, bootstrapPath: "/fake/bootstrap.js" }, makeDeps([]));
