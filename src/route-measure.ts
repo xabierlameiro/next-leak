@@ -9,7 +9,8 @@ import { cacheRoots, cacheRootsIn, listCache, removeNewEntries, type CacheListin
 import { auditMeasurement } from "./judge.js";
 import { DEFAULT_MAX_OLD_SPACE_MB, PORT_TAKEN } from "./launcher.js";
 import type { DiscoveredRoute } from "./manifests.js";
-import { boundedMarkerOf } from "./route-config.js";
+import { boundedMarkerOf, resolveRoutePath } from "./route-config.js";
+import { prerenderedPathsFor } from "./route-guidance.js";
 import { RITUAL_DEFAULTS } from "./ritual.js";
 import { matchSignatures } from "./signatures.js";
 import { planRevalidation, revalidateSecondsFor, revalidates } from "./isr.js";
@@ -66,7 +67,7 @@ function nodePathOption(
   return nodePath === undefined ? {} : { nodePath };
 }
 
-type Pass = { cycles?: number; dirSuffix: string; nodePath?: string } | undefined;
+type Pass = { cycles?: number; dirSuffix: string; nodePath?: string; connections?: number } | undefined;
 
 /**
  * How the load reaches a route's cache. An ISR route whose keys repeat serves
@@ -75,6 +76,13 @@ type Pass = { cycles?: number; dirSuffix: string; nodePath?: string } | undefine
  * for a new key every time has no cache to bypass, and the header would only
  * move the measurement onto Next's revalidation path — see planRevalidation.
  */
+/** The prerendered paths a route with no sample params is requested at; empty when it has params. */
+function listedPaths(context: MeasurementContext, route: DiscoveredRoute): string[] {
+  return resolveRoutePath(route.path, context.routeConfig) === null
+    ? prerenderedPathsFor(context.target.prerender, route.path)
+    : [];
+}
+
 function cachePlan(context: MeasurementContext, route: DiscoveredRoute, requestPath: string) {
   const { target, routeConfig } = context;
   const plan = planRevalidation(target.prerender, route.path, routeConfig.headers, requestPath);
@@ -95,6 +103,11 @@ function cachePlan(context: MeasurementContext, route: DiscoveredRoute, requestP
   };
 }
 
+function connectionsOption(options: RunOptions, passConnections: number | undefined) {
+  const connections = passConnections ?? options.connections;
+  return connections === undefined ? {} : { connections };
+}
+
 /** The ritual's options for one pass: the run's settings, the pass's overrides, the route's load shape. */
 async function ritualOptionsFor(
   context: MeasurementContext,
@@ -106,6 +119,7 @@ async function ritualOptionsFor(
 ) {
   const { deps, options, target, workDir, routeConfig } = context;
   const cycles = pass?.cycles ?? options.cycles;
+  const paths = listedPaths(context, route);
   return {
     serverPath: target.standaloneServer,
     ...(options.dev === true && {
@@ -113,6 +127,7 @@ async function ritualOptionsFor(
     }),
     ...(target.serverCwd !== undefined && { serverCwd: target.serverCwd }),
     route: requestPath,
+    ...(paths.length > 0 && { paths }),
     workDir: path.join(
       workDir,
       `${String(index + 1).padStart(2, "0")}-${routeSlug(route.path)}${pass?.dirSuffix ?? ""}`
@@ -123,7 +138,7 @@ async function ritualOptionsFor(
     ...(cache.cacheDriven && { cacheDriven: true }),
     ...(options.warmupRequests !== undefined && { warmupRequests: options.warmupRequests }),
     ...(options.loadRequests !== undefined && { loadRequests: options.loadRequests }),
-    ...(options.connections !== undefined && { connections: options.connections }),
+    ...connectionsOption(options, pass?.connections),
     ...(cycles !== undefined && { cycles }),
     ...(options.idleMs !== undefined && { idleMs: options.idleMs }),
     ...(options.maxOldSpaceMb !== undefined && { maxOldSpaceMb: options.maxOldSpaceMb }),
@@ -309,6 +324,7 @@ export async function measureRoute(
     status: "measured",
     requestPath,
     ...(pass?.cycles !== undefined && { resolvedWithCycles: pass.cycles }),
+    ...(pass?.connections !== undefined && { connections: pass.connections }),
     samples: result.samples,
     memorySamples: result.memorySamples,
     peaks: result.peaks,

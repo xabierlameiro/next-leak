@@ -56,6 +56,17 @@ describe("formatReport", () => {
     expect(output).toContain("judged over 4 cycles (8 where resolved)");
   });
 
+  it("says when a route was loaded with fewer connections than the run", () => {
+    const report = makeRunReport();
+    const slow = report.routes[0];
+    if (slow?.status !== "measured") throw new Error("fixture broken");
+    expect(formatReport(report)).not.toContain("loaded with");
+    slow.connections = 10;
+    expect(formatReport(report)).toContain(
+      "loaded with 10 connections: the run's own setting timed out on this route"
+    );
+  });
+
   it("prints no hint when nothing is inconclusive", () => {
     expect(formatReport(makeRunReport())).not.toContain("hint:");
   });

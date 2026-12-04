@@ -23,6 +23,12 @@ export function renderErrorDigest(html: string): string | null {
 
 export type RenderFetch = (url: string, init: RequestInit) => Promise<Response>;
 
+const HTTP_FALLBACK_CALLS: Record<string, string> = {
+  "404": "notFound()",
+  "403": "forbidden()",
+  "401": "unauthorized()",
+};
+
 /**
  * Requests the route once and reports why its render failed, or null when it
  * rendered, is not HTML, or could not be read (the load itself will say).
@@ -45,6 +51,18 @@ export async function inspectRender(
   const digest = renderErrorDigest(body);
   if (digest === null) {
     return null;
+  }
+  // notFound(), forbidden() and unauthorized() travel as a digest too. Called
+  // after the response started streaming, the status is already 200.
+  const httpFallback = /^NEXT_HTTP_ERROR_FALLBACK;(\d{3})$/.exec(digest);
+  if (httpFallback !== null) {
+    const status = httpFallback[1] ?? "";
+    const call = HTTP_FALLBACK_CALLS[status] ?? "an HTTP fallback";
+    return (
+      `the route answers 200 but renders Next's ${status} page: the app reaches ${call} for this ` +
+      `path. Measuring it would describe that page, not the route — if the path should exist, ` +
+      `give the route sample params that do`
+    );
   }
   return (
     `the route answers 200 but its render failed: a server component threw and Next served ` +

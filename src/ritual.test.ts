@@ -199,6 +199,67 @@ async function baseOptions() {
 }
 
 describe("runRitual", () => {
+  it("loads only the listed paths that answer, and probes the render on the first of them", async () => {
+    harness = await makeHarness([29 * MB, 29 * MB, 29 * MB, 29 * MB, 29 * MB]);
+    const loaded: Array<readonly string[] | undefined> = [];
+    const inspected: string[] = [];
+    const deps: RitualDeps = {
+      ...harness.deps,
+      load: async (options) => {
+        loaded.push(options.paths);
+        return harness!.deps.load(options);
+      },
+      answeringPaths: async (_origin, paths) => paths.filter((entry) => entry !== "/guides/laravel"),
+      inspectRender: async (url) => {
+        inspected.push(new URL(url).pathname);
+        return null;
+      },
+    };
+
+    await runRitual(
+      {
+        ...(await baseOptions()),
+        route: "/guides/laravel",
+        paths: ["/guides/laravel", "/guides/astro", "/guides/vite"],
+      },
+      deps
+    );
+
+    expect(inspected).toEqual(["/guides/astro"]);
+    expect(loaded).toHaveLength(5);
+    expect(loaded.every((paths) => paths?.join() === "/guides/astro,/guides/vite")).toBe(true);
+  });
+
+  it("says a prerendered path that no longer renders points at the standalone output", async () => {
+    harness = await makeHarness([29 * MB, 29 * MB]);
+    const deps: RitualDeps = {
+      ...harness.deps,
+      inspectRender: async () => "the route answers 200 but renders Next's 404 page",
+    };
+
+    await expect(
+      runRitual({ ...(await baseOptions()), route: "/blog/a", paths: ["/blog/a", "/blog/b"] }, deps)
+    ).rejects.toThrow(/renders Next's 404 page\. The build prerendered this path.*outputFileTracingIncludes/);
+    await expect(runRitual(await baseOptions(), deps)).rejects.toThrow(/renders Next's 404 page$/);
+  });
+
+  it("adds what the server logged when a failing route misses a file in the standalone output", async () => {
+    harness = await makeHarness([29 * MB, 31 * MB], { failLoadCall: 1 });
+    const launch = harness.deps.launch;
+    const deps: RitualDeps = {
+      ...harness.deps,
+      launch: async (options) => ({
+        ...(await launch(options)),
+        stderr: () =>
+          "Error: ENOENT: no such file or directory, scandir '/work/tw/.next/standalone/src/blog'",
+      }),
+    };
+
+    await expect(runRitual(await baseOptions(), deps)).rejects.toThrow(
+      /load failed — the server could not find "src\/blog" in the standalone output/
+    );
+  });
+
   it("executes the validated phase order and wires the trend verdict", async () => {
     // Phase-0 leaky route shape: linear growth.
     harness = await makeHarness([29 * MB, 31 * MB, 33 * MB, 35 * MB, 37 * MB]);

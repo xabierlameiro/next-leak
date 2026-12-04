@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   hasPlaceholders,
+  prerenderedPathsFor,
   renderConfigSkeleton,
   sampleValuesFromManifest,
   varyingValueFrom,
@@ -17,6 +18,30 @@ const MANIFEST = prerenderManifestSchema.parse({
     "/docs/a/b": { initialRevalidateSeconds: 60, srcRoute: "/docs/[...path]" },
   },
   preview: { previewModeId: "x" },
+});
+
+describe("prerenderedPathsFor", () => {
+  it("lists the paths the build prerendered for a template, sorted", () => {
+    expect(prerenderedPathsFor(MANIFEST, "/posts/[slug]")).toEqual(["/posts/post-0", "/posts/post-1"]);
+    expect(prerenderedPathsFor(MANIFEST, "/docs/[...path]")).toEqual(["/docs/a/b"]);
+  });
+
+  it("stops at the limit", () => {
+    expect(prerenderedPathsFor(MANIFEST, "/posts/[slug]", 1)).toEqual(["/posts/post-0"]);
+  });
+
+  it("encodes what a request line cannot carry", () => {
+    const manifest = prerenderManifestSchema.parse({
+      routes: { "/blog/año nuevo": { srcRoute: "/blog/[slug]" } },
+    });
+    expect(prerenderedPathsFor(manifest, "/blog/[slug]")).toEqual(["/blog/a%C3%B1o%20nuevo"]);
+  });
+
+  it("has nothing for a static route, an unknown template or a missing manifest", () => {
+    expect(prerenderedPathsFor(MANIFEST, "/posts/post-0")).toEqual([]);
+    expect(prerenderedPathsFor(MANIFEST, "/other/[id]")).toEqual([]);
+    expect(prerenderedPathsFor(undefined, "/posts/[slug]")).toEqual([]);
+  });
 });
 
 describe("sampleValuesFromManifest", () => {

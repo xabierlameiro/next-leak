@@ -1,3 +1,4 @@
+import { LoadError } from "./load.js";
 import { effectiveVerdict, resolveCycles, settleCycles, type WarningCode } from "./confidence.js";
 import { paceNote, passSecondsAt } from "./eta.js";
 import type { DiscoveredRoute } from "./manifests.js";
@@ -601,14 +602,98 @@ async function measureWithResolution(
       return first;
     }
   } catch (cause) {
-    if (cause instanceof HeapExhaustedError) {
-      // Not a failure: the route was measured right up to the point where it
-      // stopped fitting, which is the strongest evidence a run can produce.
-      progress(`leak ${label}: ${cause.message}`);
-      return diedOfHeap(route, requestPath, cause);
+    const unmeasured = (why: unknown) => unmeasuredReport(route, requestPath, label, why, progress);
+    if (!timedOutUnderLoad(context, cause)) {
+      return unmeasured(cause);
     }
-    const failure = cause instanceof Error ? cause.message : String(cause);
-    progress(`failed ${label}: ${failure}`);
-    return { route: route.path, status: "failed", reason: failure };
+    progress(
+      `${label} timed out under ${RITUAL_DEFAULTS.connections} connections ` +
+        `(${cause.result.timeouts} of ${cause.result.sent} requests): measuring it again with ` +
+        `${SLOW_ROUTE_CONNECTIONS}`
+    );
+    return measureRoute(context, route, requestPath, index, {
+      dirSuffix: `${repetitionSuffix}-slow`,
+      connections: SLOW_ROUTE_CONNECTIONS,
+      ...(nodePath !== undefined && { nodePath }),
+    }).catch(unmeasured);
   }
+}
+
+/**
+ * Connections a route is loaded with after it timed out at the run's default.
+ *
+ * The default of 100 assumes a route that answers in milliseconds. A page that
+ * renders for tens of milliseconds of CPU queues behind itself instead: on
+ * tailwindcss.com, `/docs/installation/framework-guides/[...slug]` answers in
+ * 0.13–0.26 s alone and lost 80 of 2000 requests to autocannon's 10 s timeout at
+ * 100 connections, and `/docs/[slug]` served 22.4 req/s. Ten is what warm-up
+ * already uses, and every one of those routes passed warm-up.
+ */
+const SLOW_ROUTE_CONNECTIONS = 10;
+
+/**
+ * Whether a first pass failed only because requests timed out at a concurrency
+ * the user did not choose. Error responses are the route's fault and are not
+ * retried; a `--connections` the user set is theirs to lower.
+ */
+function timedOutUnderLoad(context: MeasurementContext, cause: unknown): cause is LoadError {
+  return (
+    cause instanceof LoadError &&
+    cause.result.timeouts > 0 &&
+    cause.result.non2xx === 0 &&
+    context.options.connections === undefined &&
+    context.routeConfig.abandonAfterMs === undefined &&
+    context.options.signal?.aborted !== true &&
+    slowPassSeconds(context, cause.result) <= SLOW_PASS_LIMIT_SECONDS
+  );
+}
+
+/**
+ * The longest a slower pass may be expected to load for before it is not worth
+ * starting. A route this slow needs a smaller `--requests`, which is the
+ * user's call: it changes what the verdict is judged over.
+ */
+const SLOW_PASS_LIMIT_SECONDS = 30 * 60;
+
+/**
+ * How long the load of a whole pass would take at the rate the failed phase
+ * answered. Fewer connections do not make a route faster, so the rate it
+ * managed while timing out is the best it will do: tailwindcss.com's `/api/og`
+ * draws an image in 0.6–1 s and answered 9 of 2000 requests before the rest
+ * timed out, which projects to hours.
+ */
+function slowPassSeconds(context: MeasurementContext, failed: LoadError["result"]): number {
+  if (failed.ok2xx === 0 || failed.durationSeconds <= 0) {
+    return Number.POSITIVE_INFINITY;
+  }
+  const { options } = context;
+  const requests =
+    (options.cycles ?? RITUAL_DEFAULTS.cycles) * (options.loadRequests ?? RITUAL_DEFAULTS.loadRequests);
+  return requests / (failed.ok2xx / failed.durationSeconds);
+}
+
+/** The report for a route whose first pass threw. */
+function unmeasuredReport(
+  route: DiscoveredRoute,
+  requestPath: string,
+  label: string,
+  cause: unknown,
+  progress: (message: string) => void
+): RouteReport {
+  if (cause instanceof HeapExhaustedError) {
+    // Not a failure: the route was measured right up to the point where it
+    // stopped fitting, which is the strongest evidence a run can produce.
+    progress(`leak ${label}: ${cause.message}`);
+    return diedOfHeap(route, requestPath, cause);
+  }
+  if (cause instanceof LoadError && cause.redirect !== undefined) {
+    // The app sends this path elsewhere (a `redirects()` entry over a page
+    // that still exists, an i18n or auth redirect): there is no route here
+    // to measure, and nothing went wrong.
+    progress(`skipping ${label}: ${cause.redirect}`);
+    return { route: route.path, status: "skipped", reason: cause.redirect };
+  }
+  const failure = cause instanceof Error ? cause.message : String(cause);
+  progress(`failed ${label}: ${failure}`);
+  return { route: route.path, status: "failed", reason: failure };
 }

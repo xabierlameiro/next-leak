@@ -11,9 +11,11 @@ import {
   discoverPagesRoutes,
   discoverRoutes,
   type DiscoveredRoute,
+  type PrerenderManifest,
 } from "./manifests.js";
 import { extractModuleRegistry } from "./module-registry.js";
-import { loadRouteConfig, mixesMarkers, resolveRoutePath, type RouteConfig } from "./route-config.js";
+import { loadRouteConfig, mixesMarkers, resolveRoutePath, ROUTE_CONFIG_FILE, type RouteConfig } from "./route-config.js";
+import { prerenderedPathsFor } from "./route-guidance.js";
 import { RITUAL_DEFAULTS, runRitual } from "./ritual.js";
 import { readNextVersion } from "./signatures.js";
 import { validateTarget, type ValidatedTarget } from "./target.js";
@@ -180,6 +182,18 @@ export function filterRoutes(
   return routes.filter((route) => selectors.some((selector) => matches(route.path, selector)));
 }
 
+/**
+ * The path a route is requested at: its sample params from the config, or the
+ * first of the paths the build prerendered for it.
+ */
+export function requestPathFor(
+  route: DiscoveredRoute,
+  routeConfig: RouteConfig,
+  prerender: PrerenderManifest | undefined
+): string | null {
+  return resolveRoutePath(route.path, routeConfig) ?? prerenderedPathsFor(prerender, route.path)[0] ?? null;
+}
+
 /** Why a route cannot be measured, or null when it can. */
 export function skipReason(route: DiscoveredRoute, requestPath: string | null): string | null {
   if (route.unaddressableReason !== undefined) {
@@ -224,11 +238,21 @@ async function routeReportFor(
 ): Promise<RouteReport> {
   const { routeConfig, progress } = context;
   const label = `${route.path} (${index + 1}/${total})`;
-  const requestPath = resolveRoutePath(route.path, routeConfig);
+  const requestPath = requestPathFor(route, routeConfig, context.target.prerender);
   const reason = skipReason(route, requestPath);
   if (reason !== null || requestPath === null) {
     progress(`skipping ${label}: ${reason ?? "needs sample params"}`);
     return { route: route.path, status: "skipped", reason: reason ?? "needs sample params" };
+  }
+  const prerendered =
+    resolveRoutePath(route.path, routeConfig) === null
+      ? prerenderedPathsFor(context.target.prerender, route.path).length
+      : 0;
+  if (prerendered > 0) {
+    progress(
+      `${route.path} has no sample params: requesting the ${prerendered} path(s) the build prerendered for it, in turn ` +
+        `(params with "{n}" in ${ROUTE_CONFIG_FILE} reach the ones it did not)`
+    );
   }
   const plan = planRevalidation(
     context.target.prerender,
@@ -294,7 +318,7 @@ async function planRun(
   // (dynamic without sample params, intercepting, static assets) were
   // inflating the one number whose whole job is to be believable.
   const measurable = routes.filter(
-    (route) => skipReason(route, resolveRoutePath(route.path, routeConfig)) === null
+    (route) => skipReason(route, requestPathFor(route, routeConfig, target.prerender)) === null
   ).length;
   const estimate = estimateRun(measurable, parameters);
   progress(
@@ -463,7 +487,7 @@ export async function runMeasurement(
   // Paced on the routes that ran, priced on the routes that will: a skipped
   // route costs nothing, and counting it either way skews the estimate.
   const willRun = routes.map(
-    (route) => skipReason(route, resolveRoutePath(route.path, routeConfig)) === null
+    (route) => skipReason(route, requestPathFor(route, routeConfig, target.prerender)) === null
   );
   let measuredSeconds = 0;
   let measuredCount = 0;

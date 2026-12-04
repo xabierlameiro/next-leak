@@ -1,3 +1,4 @@
+import { LoadError } from "./load.js";
 import { parseRun, RUN_SCHEMA_VERSION } from "./run-schema.js";
 import { cp, mkdir, mkdtemp, readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -1500,6 +1501,134 @@ describe("cache-driven routes", () => {
       { query: { "/": "page={n%5}" } }
     );
     expect(flag).toBeUndefined();
+  });
+
+  it("measures a dynamic route with no sample params on the paths the build prerendered", async () => {
+    const appDir = await makeAppDir({ "/docs/[slug]/page": "app/docs/[slug]/page.js" });
+    await writeFile(
+      path.join(appDir, ".next", "prerender-manifest.json"),
+      JSON.stringify({
+        routes: {
+          "/docs/b": { srcRoute: "/docs/[slug]" },
+          "/docs/a": { srcRoute: "/docs/[slug]" },
+        },
+        preview: { previewModeId: "preview-id" },
+      })
+    );
+    const seen: Array<{ route: string; paths: readonly string[] | undefined }> = [];
+    const progress: string[] = [];
+    const report = await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js", onProgress: (message) => progress.push(message) },
+      {
+        ...makeDeps([]),
+        ritual: async (options) => {
+          seen.push({ route: options.route, paths: options.paths });
+          return ritualResult(options.route, [30 * MB, 30 * MB, 30 * MB, 30 * MB]);
+        },
+      }
+    );
+    expect(seen[0]).toEqual({ route: "/docs/a", paths: ["/docs/a", "/docs/b"] });
+    expect(report.routes[0]).toMatchObject({ route: "/docs/[slug]", status: "measured", requestPath: "/docs/a" });
+    expect(progress.join("\n")).toContain("requesting the 2 path(s) the build prerendered");
+  });
+
+  it("skips, rather than fails, a route the app only redirects", async () => {
+    const appDir = await makeAppDir({ "/docs/page": "app/docs/page.js" });
+    const reason = 'the route redirects (307) to "/docs/start" — measure that route instead';
+    const report = await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js" },
+      {
+        ...makeDeps([]),
+        ritual: async () => {
+          throw new LoadError("200 of 200 requests failed", {
+            sent: 200, ok2xx: 0, non2xx: 200, errors: 0, timeouts: 0, durationSeconds: 1,
+          }, reason);
+        },
+      }
+    );
+    expect(report.routes[0]).toEqual({ route: "/docs", status: "skipped", reason });
+  });
+
+  it("measures a route again with fewer connections when only timeouts failed it", async () => {
+    const appDir = await makeAppDir({ "/docs/page": "app/docs/page.js" });
+    const connections: Array<number | undefined> = [];
+    const progress: string[] = [];
+    const report = await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js", resolveInconclusive: false, onProgress: (line) => progress.push(line) },
+      {
+        ...makeDeps([]),
+        ritual: async (options) => {
+          connections.push(options.connections);
+          if (options.connections === undefined) {
+            throw new LoadError("80 of 2000 requests failed", {
+              sent: 2000, ok2xx: 1920, non2xx: 0, errors: 80, timeouts: 80, durationSeconds: 90,
+            });
+          }
+          return ritualResult(options.route, [29 * MB, 29 * MB, 29 * MB, 29 * MB]);
+        },
+      }
+    );
+    expect(connections).toEqual([undefined, 10]);
+    expect(report.routes[0]).toMatchObject({ route: "/docs", status: "measured", connections: 10 });
+    expect(progress.join("\n")).toContain("timed out under 100 connections (80 of 2000 requests): measuring it again with 10");
+  });
+
+  it("does not start a slower pass that would load for hours", async () => {
+    const appDir = await makeAppDir({ "/og/page": "app/og/page.js" });
+    let calls = 0;
+    const report = await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js" },
+      {
+        ...makeDeps([]),
+        ritual: async () => {
+          calls += 1;
+          // 9 answers in 220 s: 20,000 requests at that rate is over five days.
+          throw new LoadError("1991 of 2000 requests failed", {
+            sent: 2000, ok2xx: 9, non2xx: 0, errors: 1991, timeouts: 1991, durationSeconds: 220,
+          });
+        },
+      }
+    );
+    expect(calls).toBe(1);
+    expect(report.routes[0]).toMatchObject({ status: "failed" });
+  });
+
+  it("does not lower a concurrency the user chose, nor retry a route that answers with errors", async () => {
+    const appDir = await makeAppDir({ "/docs/page": "app/docs/page.js" });
+    const timeouts = { sent: 2000, ok2xx: 1920, non2xx: 0, errors: 80, timeouts: 80, durationSeconds: 90 };
+    let calls = 0;
+    const chosen = await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js", connections: 50 },
+      {
+        ...makeDeps([]),
+        ritual: async () => {
+          calls += 1;
+          throw new LoadError("80 of 2000 requests failed", timeouts);
+        },
+      }
+    );
+    expect(calls).toBe(1);
+    expect(chosen.routes[0]).toMatchObject({ status: "failed" });
+
+    calls = 0;
+    const erroring = await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js" },
+      {
+        ...makeDeps([]),
+        ritual: async () => {
+          calls += 1;
+          throw new LoadError("200 of 200 requests failed", { ...timeouts, non2xx: 120 });
+        },
+      }
+    );
+    expect(calls).toBe(1);
+    expect(erroring.routes[0]).toMatchObject({ status: "failed" });
+  });
+
+  it("still skips a dynamic route the build prerendered nothing for", async () => {
+    const appDir = await makeAppDir({ "/docs/[slug]/page": "app/docs/[slug]/page.js" });
+    const report = await runMeasurement({ appDir, bootstrapPath: "/fake/bootstrap.js" }, makeDeps([]));
+    expect(report.routes[0]).toMatchObject({ status: "skipped", reason: expect.stringContaining("sample params") });
   });
 
   it("marks a template that caches each new key with nothing prerendered", async () => {

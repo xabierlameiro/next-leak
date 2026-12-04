@@ -8,6 +8,8 @@ export type LoadPhaseOptions = {
   connections: number;
   /** Sent with every request (compression, cookies, auth). */
   headers?: Record<string, string>;
+  /** Request these paths in turn instead of the one in `url`. */
+  paths?: readonly string[];
   /**
    * Maximum tolerated ratio of non-2xx responses plus socket errors before
    * the phase fails. A route that errors under load must fail the run, not
@@ -27,11 +29,14 @@ export type LoadPhaseResult = {
 
 export class LoadError extends Error {
   readonly result: LoadPhaseResult;
+  /** Set when every failure is the route answering with a redirect: where it sends the client. */
+  readonly redirect: string | undefined;
 
-  constructor(message: string, result: LoadPhaseResult) {
+  constructor(message: string, result: LoadPhaseResult, redirect?: string) {
     super(message);
     this.name = "LoadError";
     this.result = result;
+    this.redirect = redirect;
   }
 }
 
@@ -133,6 +138,26 @@ function boundedRequestSequence(
   };
 }
 
+/** Cycles through a fixed list of paths, one per request, shared across connections. */
+function listedRequestSequence(
+  fullUrl: string,
+  paths: readonly string[]
+): { origin: string; requests: Array<Record<string, unknown>> } {
+  let counter = 0;
+  return {
+    origin: new URL(fullUrl).origin,
+    requests: [
+      {
+        setupRequest: (request: Record<string, unknown>) => {
+          const path = paths[counter % paths.length];
+          counter += 1;
+          return { ...request, path };
+        },
+      },
+    ],
+  };
+}
+
 /**
  * What the failures look like, and which knob addresses them.
  *
@@ -162,6 +187,41 @@ function diagnoseFailure(result: LoadPhaseResult, connections: number): string {
   return "";
 }
 
+/**
+ * What the app's own answers say about a failed phase: params it never
+ * prerendered, or a redirect. `redirect` is set only when nothing but
+ * redirects came back, since a route that also errors is a failure.
+ */
+async function explainNon2xx(
+  url: string,
+  result: LoadPhaseResult,
+  failures: number
+): Promise<{ explained: string | null; redirect: string | undefined }> {
+  if (result.non2xx === 0) {
+    return { explained: null, redirect: undefined };
+  }
+  const unprerendered = await describeUnprerenderedParams(url);
+  if (unprerendered !== null) {
+    return { explained: unprerendered, redirect: undefined };
+  }
+  const redirect = await describeRedirect(url);
+  return {
+    explained: redirect,
+    redirect: redirect !== null && result.non2xx === failures ? redirect : undefined,
+  };
+}
+
+/** The per-request path sequence a phase needs, when one URL is not what it sends. */
+function requestSequenceFor(
+  options: LoadPhaseOptions,
+  bounded: ReturnType<typeof boundedMarkerOf>
+): ReturnType<typeof boundedRequestSequence> | undefined {
+  if (options.paths !== undefined && options.paths.length > 0) {
+    return listedRequestSequence(options.url, options.paths);
+  }
+  return bounded === null ? undefined : boundedRequestSequence(options.url, bounded);
+}
+
 /** Runs one bounded load phase and fails when the error budget is exceeded. */
 export async function runLoadPhase(options: LoadPhaseOptions): Promise<LoadPhaseResult> {
   // `{n}` in the path means "every request must be a distinct URL" — the only
@@ -175,8 +235,7 @@ export async function runLoadPhase(options: LoadPhaseOptions): Promise<LoadPhase
   // idReplacement is unbounded by construction, so the sequence is generated
   // here instead, one path per request.
   const bounded = boundedMarkerOf(options.url);
-  const boundedRequests =
-    bounded === null ? undefined : boundedRequestSequence(options.url, bounded);
+  const boundedRequests = requestSequenceFor(options, bounded);
 
   const raw = await autocannon({
     url: boundedRequests === undefined ? url : boundedRequests.origin,
@@ -213,18 +272,15 @@ export async function runLoadPhase(options: LoadPhaseOptions): Promise<LoadPhase
     // Ordered by how specific the answer is. A varying value hitting a closed
     // param set is the one cause the run can prove rather than infer, so it is
     // asked first; blaming the route is the fallback, not the default.
-    const explained =
-      result.non2xx > 0
-        ? ((await describeUnprerenderedParams(options.url)) ??
-          (await describeRedirect(options.url)))
-        : null;
+    const { explained, redirect } = await explainNon2xx(options.url, result, failures);
     throw new LoadError(
       `${failures} of ${options.amount} requests failed against ${options.url} ` +
         `(${result.non2xx} non-2xx, ${result.errors} errors, ${result.timeouts} timeouts` +
         (unanswered > 0 ? `, ${unanswered} with no recorded response` : "") +
         ")" +
         (explained === null ? diagnoseFailure(result, options.connections) : ` — ${explained}`),
-      result
+      result,
+      redirect
     );
   }
   return result;

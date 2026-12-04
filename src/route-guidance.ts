@@ -76,6 +76,34 @@ export function sampleValuesFromManifest(
   return Object.keys(values).length === 0 ? null : values;
 }
 
+/** How many prerendered paths one route's load cycles through. */
+export const PRERENDERED_SAMPLE_LIMIT = 50;
+
+/**
+ * The paths the build prerendered for a dynamic route, ready to request.
+ *
+ * A route with no sample params used to be skipped, and on a real site those
+ * are the routes that matter: every page of tailwindcss.com's docs and blog
+ * sits behind `/docs/[slug]` and `/blog/[slug]`, 230 prerendered paths the
+ * first run left unmeasured. Cycling through what the build generated is the
+ * traffic such a site gets. It is a closed set, so it will not show a leak
+ * keyed by params the build never saw; sample params with `{n}` do that.
+ */
+export function prerenderedPathsFor(
+  manifest: PrerenderManifest | undefined,
+  routeTemplate: string,
+  limit: number = PRERENDERED_SAMPLE_LIMIT
+): string[] {
+  if (dynamicSegmentsOf(routeTemplate).length === 0) {
+    return [];
+  }
+  return Object.entries(manifest?.routes ?? {})
+    .filter(([, entry]) => entry.srcRoute === routeTemplate)
+    .map(([concrete]) => encodeURI(concrete))
+    .sort((a, b) => a.localeCompare(b))
+    .slice(0, limit);
+}
+
 /**
  * The `next-leak.config.json` that would measure the routes a run had to skip.
  *

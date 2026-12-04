@@ -82,6 +82,17 @@ export function ownerLabel(attribution: FindingAttribution): string | null {
   }
 }
 
+/** Says when a route got less concurrency than the rest of the run, and what that costs. */
+function slowRouteLines(route: MeasuredRouteView): string[] {
+  return route.connections === undefined
+    ? []
+    : [
+        `      loaded with ${route.connections} connections: the run's own setting timed out on ` +
+          `this route. Retained growth reads the same; peaks under load are lower than they ` +
+          `would be at full concurrency`,
+      ];
+}
+
 /**
  * Which of Next's two paths served the requests behind the curve.
  *
@@ -437,6 +448,7 @@ function routeLines(route: RouteReport, parameters: RunParameters): string[] {
     )})  heap ${curve}${resolved}`,
     ...repetitionLines(route),
     ...nodeVersionLines(route),
+    ...slowRouteLines(route),
     ...revalidationLines(route),
     ...cacheLines(route),
     ...pressureLines(verdict, route.trend),
