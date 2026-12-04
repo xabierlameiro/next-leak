@@ -208,7 +208,7 @@ export async function startControlServer(options: ControlServerOptions): Promise
       // that had filled its disk with snapshots looking for a bug in the app.
       const error = failureDetail(url.pathname, cause, options.snapshotDir);
       console.error(`[next-leak] control channel ${url.pathname} failed: ${error}`);
-      respond(500, { error });
+      respond(500, { error: "internal control channel error" });
     }
   }
 
