@@ -35,6 +35,26 @@ async function freePort(): Promise<number> {
   });
 }
 
+/**
+ * Launches on a port that was free a moment ago, and tries another when a
+ * different test file took it in between: the suite runs its files in
+ * parallel, and "the port was taken by another process while starting" failed
+ * a run that had nothing to do with the launcher.
+ */
+async function launchOnFreePort(
+  options: Omit<Parameters<typeof launchInstrumented>[0], "appPort">,
+  attempts = 3
+): Promise<LaunchedApp> {
+  try {
+    return await launchInstrumented({ ...options, appPort: await freePort() });
+  } catch (cause) {
+    if (attempts > 1 && String(cause).includes("the port was taken")) {
+      return launchOnFreePort(options, attempts - 1);
+    }
+    throw cause;
+  }
+}
+
 let app: LaunchedApp | undefined;
 
 afterEach(async () => {
@@ -48,10 +68,9 @@ describe("launchInstrumented", () => {
   // spent the whole budget being called dead.
   it("waits on the route being measured, not on the root", async () => {
     const workDir = await mkdtemp(path.join(tmpdir(), "next-leak-ready-path-"));
-    app = await launchInstrumented({
+    app = await launchOnFreePort({
       serverPath: hostileRootServer,
       workDir,
-      appPort: await freePort(),
       bootstrapPath,
       readyPath: "/en/subscription",
       readyTimeoutMs: 5000,
@@ -65,10 +84,9 @@ describe("launchInstrumented", () => {
   // port, and treating it as one is what withdrew a healthy route.
   it("does not mistake a failing root for a port nobody opened", async () => {
     const workDir = await mkdtemp(path.join(tmpdir(), "next-leak-ready-root-"));
-    app = await launchInstrumented({
+    app = await launchOnFreePort({
       serverPath: hostileRootServer,
       workDir,
-      appPort: await freePort(),
       bootstrapPath,
       readyTimeoutMs: 5000,
     });
@@ -80,10 +98,9 @@ describe("launchInstrumented", () => {
   // port is open; whatever happens next is the load phase's to report.
   it("treats a dropped connection as an app that is up", async () => {
     const workDir = await mkdtemp(path.join(tmpdir(), "next-leak-ready-drop-"));
-    app = await launchInstrumented({
+    app = await launchOnFreePort({
       serverPath: dropsConnectionsServer,
       workDir,
-      appPort: await freePort(),
       bootstrapPath,
       readyTimeoutMs: 5000,
     });
@@ -110,10 +127,9 @@ describe("launchInstrumented", () => {
 
   it("boots the server with a working control channel, then tears it down", async () => {
     const workDir = await mkdtemp(path.join(tmpdir(), "next-leak-launch-"));
-    app = await launchInstrumented({
+    app = await launchOnFreePort({
       serverPath: fakeServer,
       workDir,
-      appPort: await freePort(),
       bootstrapPath,
     });
 
@@ -168,10 +184,9 @@ describe("launchInstrumented", () => {
 `
     );
 
-    const failure = await launchInstrumented({
+    const failure = await launchOnFreePort({
       serverPath: dumpServer,
       workDir,
-      appPort: await freePort(),
       bootstrapPath,
       readyTimeoutMs: 10_000,
     }).catch((cause: Error) => cause);
@@ -213,10 +228,9 @@ describe("launching a dev server", () => {
 
   it("measures the fork that renders, never the process it started", async () => {
     const workDir = await mkdtemp(path.join(tmpdir(), "next-leak-dev-launch-"));
-    app = await launchInstrumented({
+    app = await launchOnFreePort({
       serverPath: fakeNextDev,
       workDir,
-      appPort: await freePort(),
       bootstrapPath,
       readyTimeoutMs: 10_000,
       dev: { appDir: workDir },
@@ -232,10 +246,9 @@ describe("launching a dev server", () => {
 
   it("takes the fork down with the process it started", async () => {
     const workDir = await mkdtemp(path.join(tmpdir(), "next-leak-dev-close-"));
-    const launched = await launchInstrumented({
+    const launched = await launchOnFreePort({
       serverPath: fakeNextDev,
       workDir,
-      appPort: await freePort(),
       bootstrapPath,
       readyTimeoutMs: 10_000,
       dev: { appDir: workDir },
