@@ -522,9 +522,13 @@ export async function runMeasurement(
     }
     return diskFull;
   };
-  const settle = async (index: number): Promise<void> => {
+  /** Measures one route, frees what its verdict will not use and saves the run so far. */
+  const measure = async (route: (typeof routes)[number], index: number): Promise<RouteReport> => {
+    const report = await routeReportFor(context, route, index, routes.length);
+    reports.push(report);
     await dropUnusedSnapshots(reports, index, workDir, options, progress);
     await persist(buildReport());
+    return report;
   };
   for (const [index, route] of routes.entries()) {
     const reason = blocked(index);
@@ -533,8 +537,7 @@ export async function runMeasurement(
       continue;
     }
     const started = clock();
-    const report = await routeReportFor(context, route, index, routes.length);
-    reports.push(report);
+    const report = await measure(route, index);
     if (report.status !== "skipped") {
       measuredSeconds += (clock() - started) / 1000;
       measuredCount += 1;
@@ -543,7 +546,6 @@ export async function runMeasurement(
         progress(remainingNote(left, measuredSeconds / measuredCount, report));
       }
     }
-    await settle(index);
   }
 
   const report = buildReport();
