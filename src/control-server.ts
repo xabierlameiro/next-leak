@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { statfsSync } from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { writeHeapSnapshot } from "node:v8";
@@ -69,6 +70,38 @@ function sampleMemory(gcExposed: boolean): HeapSample {
       ? {}
       : { servedRequests: requestProbe.__nextLeakServedRequests }),
   };
+}
+
+const MB = 1024 * 1024;
+
+/** Under this much free space a failed snapshot is put down to the disk. */
+const LOW_DISK_BYTES = 512 * MB;
+
+type FreeSpace = (directory: string) => { bavail: number; bsize: number };
+
+function freeSpaceNote(directory: string, statfs: FreeSpace): string {
+  try {
+    const { bavail, bsize } = statfs(directory);
+    const free = bavail * bsize;
+    return free < LOW_DISK_BYTES
+      ? ` — the disk has ${Math.round(free / MB)} MB free, and a snapshot takes about as much as the heap it describes`
+      : "";
+  } catch {
+    return "";
+  }
+}
+
+/** What a failed request tells the launcher: the cause, and for a snapshot whether the disk is why. */
+export function failureDetail(
+  pathname: string,
+  cause: unknown,
+  snapshotDir: string,
+  statfs: FreeSpace = statfsSync
+): string {
+  const message = cause instanceof Error ? cause.message : String(cause);
+  return pathname === "/snapshot"
+    ? `could not write the heap snapshot in ${snapshotDir}: ${message}${freeSpaceNote(snapshotDir, statfs)}`
+    : message;
 }
 
 /** Header that carries the shared secret on every control request. */
@@ -171,10 +204,11 @@ export async function startControlServer(options: ControlServerOptions): Promise
       }
       respond(404, { error: `unknown path ${url.pathname}` });
     } catch (cause) {
-      // The client only reads the status, so the cause goes to this process's
-      // stderr — which the runner captures — instead of over the wire.
-      console.error(`[next-leak] control channel ${url.pathname} failed: ${String(cause)}`);
-      respond(500, { error: "internal error" });
+      // The cause travels with the status: "responded 500" alone sent a run
+      // that had filled its disk with snapshots looking for a bug in the app.
+      const error = failureDetail(url.pathname, cause, options.snapshotDir);
+      console.error(`[next-leak] control channel ${url.pathname} failed: ${error}`);
+      respond(500, { error });
     }
   }
 

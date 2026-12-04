@@ -235,6 +235,16 @@ function get(
   });
 }
 
+/** The `error` a non-200 answer carried, when it carried one. */
+function reasonIn(body: string): string {
+  try {
+    const parsed = JSON.parse(body) as { error?: unknown };
+    return typeof parsed.error === "string" && parsed.error !== "" ? `: ${parsed.error}` : "";
+  } catch {
+    return "";
+  }
+}
+
 async function request(
   control: ControlChannel,
   pathname: string,
@@ -243,7 +253,7 @@ async function request(
 ): Promise<unknown> {
   const response = await get(control, pathname, deadlineMs, watch);
   if (response.status !== 200) {
-    throw new ControlError(`control channel ${pathname} responded ${response.status}`);
+    throw new ControlError(`control channel ${pathname} responded ${response.status}${reasonIn(response.body)}`);
   }
   try {
     return JSON.parse(response.body) as unknown;

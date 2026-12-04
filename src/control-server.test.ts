@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CONTROL_TOKEN_HEADER,
+  failureDetail,
   forceGc,
   startControlServer,
   type ControlServer,
@@ -102,6 +103,42 @@ describe("startControlServer", () => {
     const body = (await response.json()) as { file: string };
     expect(body.file).toBe("/snapshots/baseline.heapsnapshot");
     expect(written).toEqual(["/snapshots/baseline.heapsnapshot"]);
+  });
+
+  it("answers a snapshot it could not write with the cause", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    server = await startControlServer({
+      snapshotDir: "/snapshots",
+      token,
+      writeSnapshot: () => {
+        throw new Error("ENOSPC: no space left on device");
+      },
+    });
+    const response = await fetch(`http://127.0.0.1:${server.port}/snapshot?name=baseline`, authorized);
+    expect(response.status).toBe(500);
+    const body = (await response.json()) as { error: string };
+    expect(body.error).toContain("could not write the heap snapshot in /snapshots: ENOSPC: no space left on device");
+    logged.mockRestore();
+  });
+
+  it("puts a failed snapshot down to the disk only when the disk is nearly full", () => {
+    const cause = new Error("write failed");
+    const full = () => ({ bavail: 22, bsize: 1024 * 1024 });
+    const roomy = () => ({ bavail: 20_000, bsize: 1024 * 1024 });
+    expect(failureDetail("/snapshot", cause, "/snapshots", full)).toBe(
+      "could not write the heap snapshot in /snapshots: write failed — the disk has 22 MB free, " +
+        "and a snapshot takes about as much as the heap it describes"
+    );
+    expect(failureDetail("/snapshot", cause, "/snapshots", roomy)).toBe(
+      "could not write the heap snapshot in /snapshots: write failed"
+    );
+    expect(failureDetail("/gc", "boom", "/snapshots", full)).toBe("boom");
+    const unreadable = () => {
+      throw new Error("ENOENT");
+    };
+    expect(failureDetail("/snapshot", cause, "/gone", unreadable)).toBe(
+      "could not write the heap snapshot in /gone: write failed"
+    );
   });
 
   it("sanitizes snapshot labels to their basename", async () => {
