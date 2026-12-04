@@ -33,6 +33,7 @@ export default defineConfig({
     "string-width",
     "util.promisify",
     "zod",
+    "semver",
   ],
   esbuildOptions(options) {
     // memlab loads browser tooling eagerly at module init; alias it to a

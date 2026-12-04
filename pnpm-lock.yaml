@@ -23,10 +23,6 @@ overrides:
 importers:
 
   .:
-    dependencies:
-      semver:
-        specifier: ^7.8.5
-        version: 7.8.6
     devDependencies:
       '@commitlint/cli':
         specifier: ^21.2.1
@@ -64,6 +60,9 @@ importers:
       husky:
         specifier: ^9.1.7
         version: 9.1.7
+      semver:
+        specifier: ^7.8.5
+        version: 7.8.6
       tsup:
         specifier: ^9.0.0
         version: 9.0.0(jiti@2.7.0)(postcss@8.5.33)(typescript@7.0.2)
