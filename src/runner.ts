@@ -504,24 +504,33 @@ export async function runMeasurement(
   );
   let measuredSeconds = 0;
   let measuredCount = 0;
-  let diskFull: string | null | undefined;
-  let diskFullAnnounced = false;
-  for (const [index, route] of routes.entries()) {
+  let diskFull: string | null = null;
+  /** Why a route is not measured at all: the run was interrupted, or the disk has no room left. */
+  const blocked = (index: number): string | null => {
     if (options.signal?.aborted === true) {
-      reports.push({ route: route.path, status: "skipped", reason: "interrupted" });
-      continue;
+      return "interrupted";
     }
-    if (willRun[index] === true) {
-      diskFull ??= (deps.diskShortfall ?? diskShortfall)(workDir, lastHeapBytes(reports));
+    // A route that is skipped anyway keeps its own reason.
+    if (willRun[index] !== true) {
+      return null;
+    }
+    if (diskFull === null) {
+      diskFull = (deps.diskShortfall ?? diskShortfall)(workDir, lastHeapBytes(reports));
       if (diskFull !== null) {
-        if (!diskFullAnnounced) {
-          progress(`stopping: ${diskFull}`);
-          diskFullAnnounced = true;
-        }
-        reports.push({ route: route.path, status: "skipped", reason: diskFull });
-        continue;
+        progress(`stopping: ${diskFull}`);
       }
-      diskFull = undefined;
+    }
+    return diskFull;
+  };
+  const settle = async (index: number): Promise<void> => {
+    await dropUnusedSnapshots(reports, index, workDir, options, progress);
+    await persist(buildReport());
+  };
+  for (const [index, route] of routes.entries()) {
+    const reason = blocked(index);
+    if (reason !== null) {
+      reports.push({ route: route.path, status: "skipped", reason });
+      continue;
     }
     const started = clock();
     const report = await routeReportFor(context, route, index, routes.length);
@@ -534,8 +543,7 @@ export async function runMeasurement(
         progress(remainingNote(left, measuredSeconds / measuredCount, report));
       }
     }
-    await dropUnusedSnapshots(reports, index, workDir, options, progress);
-    await persist(buildReport());
+    await settle(index);
   }
 
   const report = buildReport();
