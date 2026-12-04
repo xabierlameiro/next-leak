@@ -210,6 +210,13 @@ export type RouteReport =
        */
       resolvedWithCycles?: number;
       /**
+       * Concurrent connections this route was loaded with, when the run's own
+       * setting timed out and it was measured again with fewer. Peaks under
+       * load depend on it, so a route measured this way is not comparable on
+       * `pressure` with the routes beside it.
+       */
+      connections?: number;
+      /**
        * Set on a route saved while further passes were still to run: the
        * process was stopped before they finished, so this is the best
        * result in hand, not the route's final one.

@@ -602,8 +602,52 @@ async function measureWithResolution(
       return first;
     }
   } catch (cause) {
-    return unmeasuredReport(route, requestPath, label, cause, progress);
+    if (!timedOutUnderLoad(context, cause)) {
+      return unmeasuredReport(route, requestPath, label, cause, progress);
+    }
+    progress(
+      `${label} timed out under ${RITUAL_DEFAULTS.connections} connections ` +
+        `(${cause.result.timeouts} of ${cause.result.sent} requests): measuring it again with ` +
+        `${SLOW_ROUTE_CONNECTIONS}`
+    );
+    try {
+      return await measureRoute(context, route, requestPath, index, {
+        dirSuffix: `${repetitionSuffix}-slow`,
+        connections: SLOW_ROUTE_CONNECTIONS,
+        ...(nodePath !== undefined && { nodePath }),
+      });
+    } catch (again) {
+      return unmeasuredReport(route, requestPath, label, again, progress);
+    }
   }
+}
+
+/**
+ * Connections a route is loaded with after it timed out at the run's default.
+ *
+ * The default of 100 assumes a route that answers in milliseconds. A page that
+ * renders for tens of milliseconds of CPU queues behind itself instead: on
+ * tailwindcss.com, `/docs/installation/framework-guides/[...slug]` answers in
+ * 0.13–0.26 s alone and lost 80 of 2000 requests to autocannon's 10 s timeout at
+ * 100 connections, and `/docs/[slug]` served 22.4 req/s. Ten is what warm-up
+ * already uses, and every one of those routes passed warm-up.
+ */
+const SLOW_ROUTE_CONNECTIONS = 10;
+
+/**
+ * Whether a first pass failed only because requests timed out at a concurrency
+ * the user did not choose. Error responses are the route's fault and are not
+ * retried; a `--connections` the user set is theirs to lower.
+ */
+function timedOutUnderLoad(context: MeasurementContext, cause: unknown): cause is LoadError {
+  return (
+    cause instanceof LoadError &&
+    cause.result.timeouts > 0 &&
+    cause.result.non2xx === 0 &&
+    context.options.connections === undefined &&
+    context.routeConfig.abandonAfterMs === undefined &&
+    context.options.signal?.aborted !== true
+  );
 }
 
 /** The report for a route whose first pass threw. */

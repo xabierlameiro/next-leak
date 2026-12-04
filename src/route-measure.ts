@@ -67,7 +67,7 @@ function nodePathOption(
   return nodePath === undefined ? {} : { nodePath };
 }
 
-type Pass = { cycles?: number; dirSuffix: string; nodePath?: string } | undefined;
+type Pass = { cycles?: number; dirSuffix: string; nodePath?: string; connections?: number } | undefined;
 
 /**
  * How the load reaches a route's cache. An ISR route whose keys repeat serves
@@ -103,6 +103,11 @@ function cachePlan(context: MeasurementContext, route: DiscoveredRoute, requestP
   };
 }
 
+function connectionsOption(options: RunOptions, passConnections: number | undefined) {
+  const connections = passConnections ?? options.connections;
+  return connections === undefined ? {} : { connections };
+}
+
 /** The ritual's options for one pass: the run's settings, the pass's overrides, the route's load shape. */
 async function ritualOptionsFor(
   context: MeasurementContext,
@@ -133,7 +138,7 @@ async function ritualOptionsFor(
     ...(cache.cacheDriven && { cacheDriven: true }),
     ...(options.warmupRequests !== undefined && { warmupRequests: options.warmupRequests }),
     ...(options.loadRequests !== undefined && { loadRequests: options.loadRequests }),
-    ...(options.connections !== undefined && { connections: options.connections }),
+    ...connectionsOption(options, pass?.connections),
     ...(cycles !== undefined && { cycles }),
     ...(options.idleMs !== undefined && { idleMs: options.idleMs }),
     ...(options.maxOldSpaceMb !== undefined && { maxOldSpaceMb: options.maxOldSpaceMb }),
@@ -319,6 +324,7 @@ export async function measureRoute(
     status: "measured",
     requestPath,
     ...(pass?.cycles !== undefined && { resolvedWithCycles: pass.cycles }),
+    ...(pass?.connections !== undefined && { connections: pass.connections }),
     samples: result.samples,
     memorySamples: result.memorySamples,
     peaks: result.peaks,
