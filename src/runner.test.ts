@@ -1636,6 +1636,16 @@ describe("cache-driven routes", () => {
     expect(events.filter((event) => event.startsWith("ritual:"))).toEqual(["ritual:/about/", "ritual:/robots.txt"]);
   });
 
+  it("requests routes under the app's basePath", async () => {
+    const appDir = await makeAppDir({ "/page": "app/page.js", "/about/page": "app/about/page.js" });
+    const manifestFile = path.join(appDir, ".next", "routes-manifest.json");
+    const manifest = JSON.parse(await readFile(manifestFile, "utf8")) as Record<string, unknown>;
+    await writeFile(manifestFile, JSON.stringify({ ...manifest, basePath: "/docs" }));
+    const events: string[] = [];
+    await runMeasurement({ appDir, bootstrapPath: "/fake/bootstrap.js" }, makeDeps(events));
+    expect(events.filter((event) => event.startsWith("ritual:"))).toEqual(["ritual:/docs", "ritual:/docs/about"]);
+  });
+
   it("skips a dynamic route whose prerendered paths are all error pages, and says so", async () => {
     const appDir = await makeAppDir({ "/blog/[slug]/page": "app/blog/[slug]/page.js" });
     await mkdir(path.join(appDir, ".next", "server", "app", "blog"), { recursive: true });

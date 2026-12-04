@@ -6,6 +6,8 @@ import {
   renderConfigSkeleton,
   sampleValuesFromManifest,
   varyingValueFrom,
+  servedPath,
+  withBasePath,
   withTrailingSlash,
   writtenConfigNote,
 } from "./route-guidance.js";
@@ -86,6 +88,28 @@ describe("withTrailingSlash", () => {
     expect(withTrailingSlash("/about/", true)).toBe("/about/");
     expect(withTrailingSlash("/robots.txt", true)).toBe("/robots.txt");
     expect(withTrailingSlash("/feeds/atom.xml", true)).toBe("/feeds/atom.xml");
+  });
+});
+
+describe("withBasePath", () => {
+  it("leaves paths alone when the app has no base path", () => {
+    expect(withBasePath("/about", "")).toBe("/about");
+    expect(withBasePath("/about", undefined)).toBe("/about");
+  });
+
+  it("puts routes under the base path, and the root at the base path itself", () => {
+    expect(withBasePath("/about", "/docs")).toBe("/docs/about");
+    expect(withBasePath("/api/items/{n}", "/docs")).toBe("/docs/api/items/{n}");
+    expect(withBasePath("/", "/docs")).toBe("/docs");
+    expect(withBasePath("/?page=2", "/docs")).toBe("/docs?page=2");
+  });
+
+  it("combines with trailingSlash the way Next serves it", () => {
+    const target = { routes: { basePath: "/docs" }, trailingSlash: true };
+    expect(servedPath("/", target)).toBe("/docs/");
+    expect(servedPath("/about", target)).toBe("/docs/about/");
+    expect(servedPath("/robots.txt", target)).toBe("/docs/robots.txt");
+    expect(servedPath("/about", {})).toBe("/about");
   });
 });
 

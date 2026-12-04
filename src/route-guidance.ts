@@ -200,3 +200,27 @@ export function withTrailingSlash(requestPath: string, trailingSlash: boolean | 
   }
   return `${pathname}/${queryAt === -1 ? "" : requestPath.slice(queryAt)}`;
 }
+
+/**
+ * A request path under the app's `basePath`.
+ *
+ * The build's manifests name routes without it, and the server answers 404 for
+ * every one of them at that name: an app deployed under `/docs` only serves
+ * `/docs/...`. The root route is the prefix itself.
+ */
+export function withBasePath(requestPath: string, basePath: string | undefined): string {
+  if (basePath === undefined || basePath === "" || basePath === "/") {
+    return requestPath;
+  }
+  return requestPath === "/" || requestPath.startsWith("/?")
+    ? `${basePath}${requestPath.slice(1)}`
+    : `${basePath}${requestPath}`;
+}
+
+/** A route's request path as this build serves it: under its base path, slashed if configured. */
+export function servedPath(
+  requestPath: string,
+  target: { routes?: { basePath: string } | undefined; trailingSlash?: boolean | undefined }
+): string {
+  return withTrailingSlash(withBasePath(requestPath, target.routes?.basePath), target.trailingSlash);
+}
