@@ -8,6 +8,7 @@ import { makeRunReport } from "./run-report.fixture.js";
 import {
   keepsSnapshots,
   pruneRuns,
+  diskShortfall,
   removeRouteSnapshots,
   snapshotNotice,
   snapshotsLeft,
@@ -112,5 +113,31 @@ describe("reports and snapshot content", () => {
     expect(issue).toContain("after.heapsnapshot");
     expect(issue).not.toContain(secret);
     expect(renderHtmlReport(run)).not.toContain(secret);
+  });
+});
+
+describe("diskShortfall", () => {
+  const MB = 1024 * 1024;
+  const free = (bytes: number) => () => ({ bavail: bytes / 4096, bsize: 4096 });
+
+  it("lets a route run when two snapshots of the heap and a margin fit", () => {
+    // cal.com: the server holds about 250 MB after a collection.
+    expect(diskShortfall("/run", 250 * MB, free(800 * MB))).toBeNull();
+    expect(diskShortfall("/run", 0, free(300 * MB))).toBeNull();
+  });
+
+  it("names the free space and what the next route needs when they do not", () => {
+    const reason = diskShortfall("/run", 250 * MB, free(700 * MB));
+    expect(reason).toContain("/run has 700 MB free");
+    expect(reason).toContain("about 756 MB");
+    expect(reason).toContain("--output");
+  });
+
+  it("does not stop a run over a volume it cannot read", () => {
+    expect(
+      diskShortfall("/run", 250 * MB, () => {
+        throw new Error("ENOSYS");
+      })
+    ).toBeNull();
   });
 });

@@ -380,6 +380,8 @@ export type RunnerDeps = {
   now?: () => number;
   /** The container's memory limit in bytes, null when none. Default: what Node reads. */
   memoryLimit?: () => number | null;
+  /** Why the disk cannot take another route's snapshots, null when it can. Default: statfs. */
+  diskShortfall?: (workDir: string, heapBytes: number) => string | null;
 };
 
 export type ProgressFn = (message: string) => void;
