@@ -188,7 +188,12 @@ function get(
       // is the normal way this call succeeds, not a failure to wait out.
       const startedAt = Date.now();
       let lastSize = -1;
-      let lastGrewAt = startedAt;
+      // Time without growth that this watcher actually watched. A poll that
+      // comes late adds at most two intervals: when this process was the one
+      // not running, the gap says nothing about the child, and a growing file
+      // was called wedged after the launcher's own event loop stalled.
+      let quietMs = 0;
+      let lastCheckedAt = startedAt;
       let checking = false;
       const check = async (): Promise<void> => {
         if (checking || settled) {
@@ -198,16 +203,18 @@ function get(
         try {
           const size = await bytesWritten(watch.file);
           const now = Date.now();
+          quietMs += Math.min(now - lastCheckedAt, 2 * watch.pollMs);
+          lastCheckedAt = now;
           if (size !== null && size > lastSize) {
             lastSize = size;
-            lastGrewAt = now;
+            quietMs = 0;
           }
           if (now - startedAt >= watch.hardCapMs) {
             giveUp(
               `was still writing after ${describeDuration(watch.hardCapMs)} ` +
                 `(${describeProgress(lastSize)}) — giving up so an unattended run can end`
             );
-          } else if (now - lastGrewAt >= watch.stallMs) {
+          } else if (quietMs >= watch.stallMs) {
             giveUp(
               `wrote nothing for ${describeDuration(watch.stallMs)} ` +
                 `(${describeProgress(lastSize)}) — the measured process is wedged`

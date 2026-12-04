@@ -46,7 +46,7 @@ the date of its own last check or re-measurement where it has one (most recently
 | [#98707](https://github.com/vercel/next.js/issues/98707) | `next dev`: a route handler compiled after N pages costs ~16 MB × N | reproduced independently (10 pages, 34 handlers, Node 24.18): 851 MB on `16.3.0-canary.100`, **2,354 MB on canary.101**, 1,704 MB on 16.3.5; 1,461 MB requesting the handlers first. `next-leak dev --compile` (Node 22.23), pages and handlers in turn: a handler's first request adds 28, 31, 45, 63, 77, 93, 110, 128, 142, 157 MB on 16.3.5, then ~162 MB each (+4,959 MB over 44 routes); 4–7 MB each on canary.100 (+335 MB) | **open** — the reporter's bisect to `16.3.0-canary.101` holds |
 | [#100367](https://github.com/vercel/next.js/issues/100367) | `next dev`: every server reload through `deleteCache` keeps the previous compilation alive | `next-leak dev --edits 30` on the reporter's repro (16.5.0-canary.17, Node 22.23): heap +600.8 MB with `--no-server-fast-refresh` (+26.9 MB per page edit, out of heap at edit 17 with 512 MB), +3.3 MB with server HMR on | **open** |
 | [#92287](https://github.com/vercel/next.js/issues/92287) | Cache Components: unbounded `arrayBuffers` under load | 37.5 MB of arrayBuffers held between collections, 37x what it retains (16.3.1) | **open** |
-| [#84884](https://github.com/vercel/next.js/issues/84884) | axios + `AbortSignal` in middleware: a reference cycle through undici's `Request` finalizer, closed when Turbopack's scope hoisting inlines axios's `composeSignals` | +17.02 MB/1000 req on 16.3.5 (Node 24.18), +4.62 (Node 24.21); flat with scope hoisting off | **open** — still leaks on 16.3.5 and 16.4.0-canary.29; fix proposed in undici ([nodejs/undici#5822](https://github.com/nodejs/undici/pull/5822)); workaround: `experimental: { turbopackScopeHoisting: false }` |
+| [#84884](https://github.com/vercel/next.js/issues/84884) | axios + `AbortSignal` in middleware: a reference cycle through undici's `Request` finalizer, closed when Turbopack's scope hoisting inlines axios's `composeSignals` | +17.02 MB/1000 req on 16.3.5 (Node 24.18), +4.62 (Node 24.21), +17.07 (Node 22.23, 2026-12-04); +0.97 and flattening with scope hoisting off | **open** — still leaks on 16.3.5 and 16.4.0-canary.29; the fix proposed in undici ([nodejs/undici#5822](https://github.com/nodejs/undici/pull/5822)) was closed unmerged; workaround: `experimental: { turbopackScopeHoisting: false }` |
 | [#89091](https://github.com/vercel/next.js/issues/89091) | zlib retention on mid-stream aborts | +42.5 MB/1000 aborted req on 16.1.5; **+0.03 on 16.3.1** | closed |
 | [#95094](https://github.com/vercel/next.js/issues/95094) | Middleware `setTimeout` ids retained by the sandbox | 112 MB retained; flat after the fix | fixed in 16.3.0 |
 | [#94890](https://github.com/vercel/next.js/issues/94890) | Router LRU cache doesn't count its keys | 26.7 → 71.9 MB | fixed in 16.3.0 |
@@ -131,6 +131,9 @@ v0.23.0, it held 33 measurements of 8 routes:
 The two misses came from judging a 16-cycle series by the slope of its last
 six points, which that route's noise swamps. The rule was changed after seeing
 them and all four runs now read `leak`, so those four no longer count as unseen.
+Five more runs of the same route, measured after the change with v0.24.0, are
+in the set as their own arm: all five read `leak`, between 1.10 and 1.74 MB per
+1000 requests, each after about half an hour and a 16-cycle pass.
 
 Your self-hosted Next.js server's memory climbs until Node gives up:
 
@@ -547,6 +550,31 @@ const run = parseRun(JSON.parse(await readFile("run.json", "utf8")));
 const leaking = run.routes.filter((route) => routeVerdict(route) === "leak");
 ```
 
+### From a script or a coding agent
+
+Everything a program needs is in three places, and none of them is the text
+report:
+
+- **stdout** with `--json` is `run.json` and nothing else. Progress and notices
+  go to stderr.
+- **The exit code**: `0` the run measured, `2` a route's verdict is in
+  `--fail-on`, `1` nothing was measured or the arguments were wrong, `130`
+  interrupted.
+- **`ISSUE-<route>.md`** next to `run.json`, for a route called `leak`: the
+  numbers, the retained object and the command that reproduces it, written to
+  be pasted into an issue after a person has read it.
+
+```bash
+npx next-leak . --ci --fail-on leak --json > run.json
+```
+
+A verdict is about the routes in `routes`, under the load in `parameters`.
+`saturating`, `pressure` and `inconclusive` are not leaks and should not be
+reported as one; a `known cause` is in each route's `signatures`. If Next
+stops a build because the installed version has a security advisory, the run
+says so: that stop is Next's, and the answer is to upgrade or to run the
+command again by hand, not to retry in a loop.
+
 `report.html` is the one you send to someone else. It is a real run below —
 three routes measured with `--self-check`, on the reproduction this repo tests
 against:
@@ -783,15 +811,22 @@ reproduction (16.4.6), a pair taken by hand around 4,000 requests named the
 same culprit as a full run, `next (default use cache handler)`, with the
 `LRUCache` first.
 
-Three measured causes are recognised by name, each only on the Next versions
-where it was measured: the `use cache` slab above
+Six measured causes are recognised by name, each only on the Next versions
+where it was measured or reported: the `use cache` slab above
 ([#100492](https://github.com/vercel/next.js/issues/100492), 16.4 and 16.5),
 the `AbortSignal.any` composites of
 [#97938](https://github.com/vercel/next.js/issues/97938) (16.3.0 to 16.3.4;
-Node's set of signals with listeners held 40 MB after 180 requests on 16.3.4)
-and the debug channels `next dev` keeps per page render
+Node's set of signals with listeners held 40 MB after 180 requests on 16.3.4),
+the debug channels `next dev` keeps per page render
 ([#99983](https://github.com/vercel/next.js/issues/99983), 16.4.0 to
-16.5.0-canary.17). The report prints them as `⚠ known cause` with the issue.
+16.5.0-canary.17), the timeout ids the edge sandbox kept for middleware
+([#95094](https://github.com/vercel/next.js/issues/95094), before 16.3.0), the
+abort listener undici keeps when a proxy calls axios with an `AbortSignal`
+([#84884](https://github.com/vercel/next.js/issues/84884); +17.07 MB per 1000
+requests on 16.3.5 with Node 22.23) and the cache control every ISR path leaves
+in a process-wide map
+([#99335](https://github.com/vercel/next.js/issues/99335), 16.4.0-canary.50).
+The report prints them as `⚠ known cause` with the issue.
 
 ### Taking the pair
 

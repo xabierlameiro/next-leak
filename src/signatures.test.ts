@@ -288,6 +288,29 @@ describe("signatures matched by chain alone", () => {
     expect(ids(SIGNALS, "16.2.4")).toEqual([]);
   });
 
+  it("names undici's abort listener on the releases that keep it", () => {
+    // The chain of a run on a proxy.ts calling axios with AbortSignal.timeout (16.3.5, Node 22.23).
+    const LISTENER =
+      "system / Context#object[.previous] <- abort#closure[.context] <- Listener#object[.callback] <- Object#object[.next] " +
+      "<- #array[.6] <- Map#object[.table] <- AbortSignal#object[.<symbol kEvents>]";
+    // The same build, measured again, reached it from the registry's side.
+    const HELD =
+      "system / Context#object[.previous] <- abort#closure[.context] <- Object#object[.abort] <- system / WeakCell#hidden[.1]";
+    expect(ids(HELD, "16.3.5")).toEqual(["proxy-fetch-abort-listener-cycle"]);
+    expect(ids(LISTENER, "16.3.5")).toEqual(["proxy-fetch-abort-listener-cycle"]);
+    expect(ids(LISTENER, "16.4.0-canary.29")).toEqual(["proxy-fetch-abort-listener-cycle"]);
+    expect(ids(LISTENER, "15.3.0")).toEqual([]);
+    expect(ids(SIGNALS, "16.3.5")).toEqual([]);
+  });
+
+  it("names the shared cache controls of ISR paths", () => {
+    // The chain of the vercel/next.js#99335 reproduction on 16.4.0-canary.50.
+    const CONTROLS =
+      "Map#object[.table] <- system / PropertyArray#hidden[.2] <- SharedCacheControls#closure[.properties] <- system / Context#object[.1]";
+    expect(ids(CONTROLS, "16.4.0-canary.50")).toEqual(["isr-shared-cache-controls"]);
+    expect(ids(CONTROLS, "16.2.4")).toEqual([]);
+  });
+
   it("marks the fixed one historical and the open one not", () => {
     const byId = new Map(loadSignatures().map((signature) => [signature.id, signature]));
     expect(byId.get("use-cache-abort-signal-composites")?.historical).toBe(true);
