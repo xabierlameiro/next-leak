@@ -303,6 +303,14 @@ describe("signatures matched by chain alone", () => {
     expect(ids(SIGNALS, "16.3.5")).toEqual([]);
   });
 
+  it("names the shared cache controls of ISR paths", () => {
+    // The chain of the vercel/next.js#99335 reproduction on 16.4.0-canary.50.
+    const CONTROLS =
+      "Map#object[.table] <- system / PropertyArray#hidden[.2] <- SharedCacheControls#closure[.properties] <- system / Context#object[.1]";
+    expect(ids(CONTROLS, "16.4.0-canary.50")).toEqual(["isr-shared-cache-controls"]);
+    expect(ids(CONTROLS, "16.2.4")).toEqual([]);
+  });
+
   it("marks the fixed one historical and the open one not", () => {
     const byId = new Map(loadSignatures().map((signature) => [signature.id, signature]));
     expect(byId.get("use-cache-abort-signal-composites")?.historical).toBe(true);

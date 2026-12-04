@@ -151,6 +151,22 @@ const RAW_SIGNATURES: unknown[] = [
       ],
     },
   },
+  {
+    id: "isr-shared-cache-controls",
+    title: "every ISR path leaves its cache control in a process-wide map",
+    // Measured on 16.4.0-canary.50; reported in production on 16.3.3 and 16.4.1.
+    // No release with a fix yet.
+    nextRange: ">=16.3.0 <16.6.0",
+    cause:
+      "SharedCacheControls keeps one entry per concrete path the incremental " +
+      "cache has written and never evicts it, so a route with an open set of " +
+      "paths grows for as long as new ones arrive (about 2.2 MB per 20,000 new " +
+      "paths on 16.4.0-canary.50). A fixed set of paths fills it once and stops.",
+    issue: "https://github.com/vercel/next.js/issues/99335",
+    historical: false,
+    // The store only shows up in a diff while it is growing.
+    match: { chainIncludes: "SharedCacheControls#closure[.properties]" },
+  },
 ];
 
 export function loadSignatures(raw: unknown[] = RAW_SIGNATURES): Signature[] {
