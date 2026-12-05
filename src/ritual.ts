@@ -16,7 +16,7 @@ import {
 import { runLoadPhase } from "./load.js";
 import { probeRequestPath } from "./route-config.js";
 import { answeringPaths } from "./path-probe.js";
-import { inspectRender } from "./render-check.js";
+import { inspectRender, RenderRedirect } from "./render-check.js";
 import { explainMissingStandaloneFile } from "./standalone-files.js";
 import { classifyMemoryTrend, minGrowthFor, type TrendResult } from "./trend.js";
 
@@ -214,7 +214,10 @@ export type RitualDeps = {
   /** GC-free read, polled while the app is under load. */
   readMemory: (control: ControlChannel) => Promise<HeapSample>;
   /** Why the route's render failed behind a 200, or null. */
-  inspectRender?: (url: string, headers: Record<string, string> | undefined) => Promise<string | null>;
+  inspectRender?: (
+    url: string,
+    headers: Record<string, string> | undefined
+  ) => Promise<string | RenderRedirect | null>;
   /** The listed paths worth requesting: those that answer 2xx. */
   answeringPaths?: typeof answeringPaths;
 };
@@ -514,6 +517,9 @@ export async function runRitual(
       `${origin}${probeRequestPath(route)}`,
       options.headers
     );
+    if (renderFailure instanceof RenderRedirect) {
+      throw renderFailure;
+    }
     if (renderFailure !== undefined && renderFailure !== null) {
       throw new Error(paths === undefined ? renderFailure : `${renderFailure}. ${BUILT_BUT_NOT_SERVED}`);
     }
@@ -656,7 +662,7 @@ export async function runRitual(
       throw new Error(death.reason);
     }
     const missing = explainMissingStandaloneFile(app.stderr?.() ?? "");
-    if (missing !== null && cause instanceof Error) {
+    if (missing !== null && cause instanceof Error && !(cause instanceof RenderRedirect)) {
       cause.message = `${cause.message} — ${missing}`;
     }
     throw cause;

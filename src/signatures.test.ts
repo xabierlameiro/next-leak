@@ -164,9 +164,10 @@ describe("signature matching precision", () => {
     });
   });
 
-  it("ships a catalog whose entries are all well-formed and issue-linked", () => {
+  it("ships a catalog whose entries are all well-formed and linked to their source", () => {
     for (const signature of loadSignatures()) {
-      expect(signature.issue).toMatch(/^https:\/\/github\.com\/vercel\/next\.js\//);
+      // A Next.js issue, or Node's own documentation for a cause that lives in Node.
+      expect(signature.issue).toMatch(/^https:\/\/(github\.com\/vercel\/next\.js|nodejs\.org\/api)\//);
       expect(signature.cause.length).toBeGreaterThan(20);
       expect(typeof signature.historical).toBe("boolean");
     }
@@ -309,6 +310,17 @@ describe("signatures matched by chain alone", () => {
       "Map#object[.table] <- system / PropertyArray#hidden[.2] <- SharedCacheControls#closure[.properties] <- system / Context#object[.1]";
     expect(ids(CONTROLS, "16.4.0-canary.50")).toEqual(["isr-shared-cache-controls"]);
     expect(ids(CONTROLS, "16.2.4")).toEqual([]);
+  });
+
+  it("names marks and measures left in Node's performance timeline", () => {
+    // The chain next-leak printed for cal.com's /api/version on Next 16.4.3.
+    const MEASURES =
+      "system / Context#object[.measureEntryBuffer] <- getEntriesByType#closure[.context] <- (object properties)#array[.34] <- PerformanceObserverEntryList#object[.properties]";
+    expect(ids(MEASURES, "16.4.3")).toEqual(["perf-hooks-entries-never-cleared"]);
+    expect(ids("system / Context#object[.markEntryBuffer] <- mark#closure[.context]", "15.5.0")).toEqual([
+      "perf-hooks-entries-never-cleared",
+    ]);
+    expect(ids("PerformanceObserverEntryList#object[.properties]", "16.4.3")).toEqual([]);
   });
 
   it("marks the fixed one historical and the open one not", () => {

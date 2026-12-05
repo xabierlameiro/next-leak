@@ -12,6 +12,8 @@
  */
 
 /** The digest of the first server render error the HTML reports, or null. */
+import { ROUTE_CONFIG_FILE } from "./route-config.js";
+
 export function renderErrorDigest(html: string): string | null {
   const boundary = /\$RX\("[^"]*","([^"]+)"/.exec(html);
   if (boundary?.[1] !== undefined) {
@@ -19,6 +21,30 @@ export function renderErrorDigest(html: string): string | null {
   }
   const flight = /:E\{\\?"digest\\?":\\?"([^"\\]+)\\?"/.exec(html);
   return flight?.[1] ?? null;
+}
+
+/**
+ * The render called `redirect()` after the response had started streaming, so
+ * the status stayed 200 and the redirect travels as a digest. Not a failure:
+ * the app sends this request elsewhere on purpose. On cal.com, measured
+ * without a session, 30 of 162 routes answered this way (to `/auth/login`)
+ * and were reported as renders that threw.
+ */
+export class RenderRedirect extends Error {
+  constructor(readonly location: string) {
+    super(
+      `the route answers 200 but redirects to "${location}" while it renders — measure that route ` +
+        `instead, or if it is a sign-in page, give the run the session it wants under "headers" ` +
+        `in ${ROUTE_CONFIG_FILE}`
+    );
+    this.name = "RenderRedirect";
+  }
+}
+
+/** Where a `NEXT_REDIRECT;<type>;<location>;<status>;` digest points, or null. */
+export function redirectTarget(digest: string): string | null {
+  const parts = digest.split(";");
+  return parts[0] === "NEXT_REDIRECT" && parts.length >= 4 ? parts.slice(2, -2).join(";") : null;
 }
 
 export type RenderFetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -37,7 +63,7 @@ export async function inspectRender(
   url: string,
   headers: Record<string, string> | undefined,
   fetchImpl: RenderFetch = fetch
-): Promise<string | null> {
+): Promise<string | RenderRedirect | null> {
   let body: string;
   try {
     const response = await fetchImpl(url, { redirect: "manual", ...(headers !== undefined && { headers }) });
@@ -51,6 +77,10 @@ export async function inspectRender(
   const digest = renderErrorDigest(body);
   if (digest === null) {
     return null;
+  }
+  const location = redirectTarget(digest);
+  if (location !== null) {
+    return new RenderRedirect(location);
   }
   // notFound(), forbidden() and unauthorized() travel as a digest too. Called
   // after the response started streaming, the status is already 200.

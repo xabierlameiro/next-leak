@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inspectRender, renderErrorDigest } from "./render-check.js";
+import { inspectRender, redirectTarget, RenderRedirect, renderErrorDigest } from "./render-check.js";
 
 // The tail of a real page: vercel/next.js#92287's reproduction on 16.4.6, run
 // without the environment variable its data fetch needs. Status 200.
@@ -40,6 +40,22 @@ describe("inspectRender", () => {
     expect(await at("NEXT_HTTP_ERROR_FALLBACK;401")).toContain("401 page: the app reaches unauthorized()");
     expect(await at("NEXT_HTTP_ERROR_FALLBACK;418")).toContain("418 page: the app reaches an HTTP fallback");
     expect(await at("NEXT_HTTP_ERROR_FALLBACK;404")).not.toContain("render failed");
+  });
+
+  it("reads a redirect() behind a 200 as a redirect, not as a render that threw", async () => {
+    // cal.com without a session: the digest its pages stream.
+    const digest = "NEXT_REDIRECT;replace;/auth/login;307;";
+    const answer = await inspectRender(
+      "http://127.0.0.1:1/x",
+      undefined,
+      html(ERRORED.split("3227098399").join(digest))
+    );
+    expect(answer).toBeInstanceOf(RenderRedirect);
+    expect((answer as RenderRedirect).location).toBe("/auth/login");
+    expect((answer as RenderRedirect).message).toContain('redirects to "/auth/login" while it renders');
+    expect((answer as RenderRedirect).message).toContain('"headers"');
+    expect(redirectTarget("NEXT_REDIRECT;push;/a;b?x=1;307;")).toBe("/a;b?x=1");
+    expect(redirectTarget("3227098399")).toBeNull();
   });
 
   it("passes the configured headers and stays quiet on a healthy page", async () => {

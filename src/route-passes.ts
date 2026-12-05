@@ -1,3 +1,4 @@
+import { RenderRedirect } from "./render-check.js";
 import { LoadError } from "./load.js";
 import { effectiveVerdict, resolveCycles, settleCycles, type WarningCode } from "./confidence.js";
 import { paceNote, passSecondsAt } from "./eta.js";
@@ -692,6 +693,10 @@ function unmeasuredReport(
     // nothing here to measure as requested, and nothing went wrong.
     progress(`skipping ${label}: ${cause.notAFault}`);
     return { route: route.path, status: "skipped", reason: cause.notAFault };
+  }
+  if (cause instanceof RenderRedirect) {
+    progress(`skipping ${label}: ${cause.message}`);
+    return { route: route.path, status: "skipped", reason: cause.message };
   }
   const failure = cause instanceof Error ? cause.message : String(cause);
   progress(`failed ${label}: ${failure}`);
