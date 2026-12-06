@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.29.0](https://github.com/xabierlameiro/next-leak/compare/v0.28.2...v0.29.0) (2026-12-06)
+
+
+### Features
+
+* measure a route again with a larger heap when its baseline left no room ([#187](https://github.com/xabierlameiro/next-leak/issues/187)) ([510f8e6](https://github.com/xabierlameiro/next-leak/commit/510f8e6e1e2008db163e5e8a9e739690f0e5bb88))
+
+
+### Bug Fixes
+
+* read peak pressure against the heap limit the route was measured under ([#189](https://github.com/xabierlameiro/next-leak/issues/189)) ([f5f8310](https://github.com/xabierlameiro/next-leak/commit/f5f8310cac99773bd018f13b529958f63ce8c4b9))
+
 ## [0.28.2](https://github.com/xabierlameiro/next-leak/compare/v0.28.1...v0.28.2) (2026-12-05)
 
 
