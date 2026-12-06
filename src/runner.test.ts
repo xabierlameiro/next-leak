@@ -2550,6 +2550,123 @@ describe("confirming a borderline leak from a fresh server", () => {
       expect(report.routes[0]).toMatchObject({ status: "died-of-memory", cyclesCompleted: 1 });
     });
 
+    /** cal.com's `/apps` at the default limit: 270.0 MB before any load, dead inside the first cycle. */
+    function diedWithALargeBaseline(route: string): HeapExhaustedError {
+      const base = ritualResult(route, [270 * MB]);
+      return new HeapExhaustedError("ran out of heap in cycle 1", {
+        memorySamples: base.memorySamples,
+        peaks: base.peaks,
+        unreclaimedSamples: [],
+        cyclesCompleted: 0,
+        cyclesRequested: 4,
+        requestsPerCycle: 2000,
+        baselineSnapshot: base.baselineSnapshot,
+      });
+    }
+
+    it("measures a route again with a larger heap when its baseline left no room", async () => {
+      const appDir = await makeAppDir({ "/apps/page": "app/apps/page.js" });
+      const limits: Array<number | undefined> = [];
+      const progress: string[] = [];
+      const report = await runMeasurement(
+        { appDir, bootstrapPath: "/fake/bootstrap.js", resolveInconclusive: false, onProgress: (line) => progress.push(line) },
+        {
+          ...makeDeps([]),
+          memoryLimit: () => null,
+          ritual: async (options) => {
+            limits.push(options.maxOldSpaceMb);
+            if (options.maxOldSpaceMb === undefined) {
+              throw diedWithALargeBaseline(options.route);
+            }
+            return ritualResult(options.route, [291 * MB, 291 * MB, 291 * MB, 291 * MB]);
+          },
+        }
+      );
+      expect(limits).toEqual([undefined, 2048]);
+      expect(report.routes[0]).toMatchObject({ route: "/apps", status: "measured", maxOldSpaceMb: 2048 });
+      expect(progress.join("\n")).toContain(
+        "ran out of heap at 512 MB with a baseline already over half of it: measuring it again with 2048 MB"
+      );
+    });
+
+    it("lowers the connections too when the larger heap then times out", async () => {
+      const appDir = await makeAppDir({ "/apps/page": "app/apps/page.js" });
+      const passes: Array<[number | undefined, number | undefined]> = [];
+      const report = await runMeasurement(
+        { appDir, bootstrapPath: "/fake/bootstrap.js", resolveInconclusive: false },
+        {
+          ...makeDeps([]),
+          memoryLimit: () => null,
+          ritual: async (options) => {
+            passes.push([options.maxOldSpaceMb, options.connections]);
+            if (options.maxOldSpaceMb === undefined) {
+              throw diedWithALargeBaseline(options.route);
+            }
+            if (options.connections === undefined) {
+              // cal.com's /apps at 2048 MB and 100 connections.
+              throw new LoadError("1054 of 5000 requests failed", {
+                sent: 5000, ok2xx: 3946, non2xx: 0, errors: 1052, timeouts: 1052, durationSeconds: 120,
+              });
+            }
+            return ritualResult(options.route, [291 * MB, 291 * MB, 291 * MB, 291 * MB]);
+          },
+        }
+      );
+      expect(passes).toEqual([[undefined, undefined], [2048, undefined], [2048, 10]]);
+      expect(report.routes[0]).toMatchObject({ status: "measured", maxOldSpaceMb: 2048, connections: 10 });
+    });
+
+    it("keeps the death when the larger heap runs out too, or the pass fails", async () => {
+      const appDir = await makeAppDir({ "/apps/page": "app/apps/page.js" });
+      const progress: string[] = [];
+      const run = (second: (route: string) => Error) => {
+        let call = 0;
+        return runMeasurement(
+          { appDir, bootstrapPath: "/fake/bootstrap.js", onProgress: (line) => progress.push(line) },
+          {
+            ...makeDeps([]),
+            memoryLimit: () => null,
+            ritual: async (options) => {
+              call += 1;
+              throw call === 1 ? diedWithALargeBaseline(options.route) : second(options.route);
+            },
+          }
+        );
+      };
+      const again = await run((route) => {
+        const death = diedWithALargeBaseline(route);
+        death.message = "ran out of heap in cycle 3";
+        return death;
+      });
+      expect(again.routes[0]).toMatchObject({ status: "died-of-heap", reason: "ran out of heap in cycle 3" });
+      const failed = await run(() => new Error("the server never became ready"));
+      expect(failed.routes[0]).toMatchObject({ status: "died-of-heap", reason: "ran out of heap in cycle 1" });
+      expect(progress.join("\n")).toContain(
+        "the 2048 MB pass of /apps (1/1) did not measure (the server never became ready) — keeping the first pass"
+      );
+    });
+
+    it("takes the death as the answer when the limit is the user's or the machine has no room", async () => {
+      const appDir = await makeAppDir({ "/apps/page": "app/apps/page.js" });
+      const run = async (options: { maxOldSpaceMb?: number }, memoryLimit: number | null) => {
+        let calls = 0;
+        const report = await runMeasurement(
+          { appDir, bootstrapPath: "/fake/bootstrap.js", ...options },
+          {
+            ...makeDeps([]),
+            memoryLimit: () => memoryLimit,
+            ritual: async (ritualOptions) => {
+              calls += 1;
+              throw diedWithALargeBaseline(ritualOptions.route);
+            },
+          }
+        );
+        return { calls, status: report.routes[0]?.status };
+      };
+      expect(await run({ maxOldSpaceMb: 512 }, null)).toEqual({ calls: 1, status: "died-of-heap" });
+      expect(await run({}, 2048 * MB)).toEqual({ calls: 1, status: "died-of-heap" });
+    });
+
     it("does not settle when only one stable grew over the threshold", async () => {
       const grew = { verdict: "stable" as const, growth: 2 * minGrowthFor(5000) };
       expect((await run([grew, FLAT])).calls).toBe(2);

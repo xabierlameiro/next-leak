@@ -1,3 +1,5 @@
+import os from "node:os";
+import { HEADROOM_PER_PROCESS_MB, memoryLimitBytes } from "./environment.js";
 import { RenderRedirect } from "./render-check.js";
 import { LoadError } from "./load.js";
 import { effectiveVerdict, resolveCycles, settleCycles, type WarningCode } from "./confidence.js";
@@ -604,6 +606,15 @@ async function measureWithResolution(
     }
   } catch (cause) {
     const unmeasured = (why: unknown) => unmeasuredReport(route, requestPath, label, why, progress);
+    const roomier = roomierRetry(context, cause);
+    if (roomier !== null) {
+      return measureWithRoomierHeap(context, route, requestPath, index, {
+        ...roomier,
+        label,
+        dirSuffix: `${repetitionSuffix}-roomier`,
+        nodePath,
+      });
+    }
     if (!timedOutUnderLoad(context, cause)) {
       return unmeasured(cause);
     }
@@ -619,6 +630,99 @@ async function measureWithResolution(
     }).catch(unmeasured);
   }
 }
+
+/**
+ * Measures a route that ran out of heap at the run's limit once more with a
+ * larger one, and with fewer connections after that if the load then times out.
+ *
+ * Both happened on cal.com's `/apps`: with 2048 MB it no longer died, and 1052
+ * of 5000 requests timed out at 100 connections. Whatever these passes end in,
+ * the death at the run's own limit stays the finding unless one of them
+ * measures, or runs out of heap again.
+ */
+async function measureWithRoomierHeap(
+  context: MeasurementContext,
+  route: DiscoveredRoute,
+  requestPath: string,
+  index: number,
+  retry: { label: string; roomierMb: number; death: HeapExhaustedError; dirSuffix: string; nodePath: string | undefined }
+): Promise<RouteReport> {
+  const { progress } = context;
+  const { label, roomierMb, death, dirSuffix, nodePath } = retry;
+  const limitMb = RITUAL_DEFAULTS.maxOldSpaceMb;
+  progress(
+    `${label} ran out of heap at ${limitMb} MB with a baseline already over half of it: ` +
+      `measuring it again with ${roomierMb} MB`
+  );
+  const pass = (suffix: string, connections?: number) =>
+    measureRoute(context, route, requestPath, index, {
+      dirSuffix: `${dirSuffix}${suffix}`,
+      maxOldSpaceMb: roomierMb,
+      ...(connections !== undefined && { connections }),
+      ...(nodePath !== undefined && { nodePath }),
+    });
+  try {
+    return await pass("").catch((cause: unknown) => {
+      if (!timedOutUnderLoad(context, cause)) {
+        throw cause;
+      }
+      progress(
+        `${label} timed out under ${RITUAL_DEFAULTS.connections} connections ` +
+          `(${cause.result.timeouts} of ${cause.result.sent} requests): measuring it again with ` +
+          `${SLOW_ROUTE_CONNECTIONS}`
+      );
+      return pass("-slow", SLOW_ROUTE_CONNECTIONS);
+    });
+  } catch (cause) {
+    if (cause instanceof HeapExhaustedError && cause.limit === "heap") {
+      return unmeasuredReport(route, requestPath, label, cause, progress);
+    }
+    progress(
+      `the ${roomierMb} MB pass of ${label} did not measure ` +
+        `(${cause instanceof Error ? cause.message : String(cause)}) — keeping the first pass`
+    );
+    return unmeasuredReport(route, requestPath, label, death, progress);
+  }
+}
+
+/** How many times the run's heap limit a route that could not fit in it is given. */
+const ROOMIER_HEAP_FACTOR = 4;
+
+/**
+ * The heap limit to measure a route under again after it ran out of heap, or
+ * null when the death is the answer.
+ *
+ * Running out of heap means a leak only when the app had room to begin with.
+ * cal.com's `/apps` settles at 270.0 MB before any load, more than half of the
+ * default 512 MB, and died in the first cycle with peaks of 393.4 and 422.8 MB;
+ * at 2048 MB it is stable (291.5 → 383.1 → 321.2 → 322.4 → 277.9 MB). A limit
+ * the user set is the deployment's and is not second-guessed, and the larger
+ * one has to fit in the machine with the usual headroom.
+ */
+function roomierRetry(
+  context: MeasurementContext,
+  cause: unknown
+): { roomierMb: number; death: HeapExhaustedError } | null {
+  const { options, deps } = context;
+  if (
+    !(cause instanceof HeapExhaustedError) ||
+    cause.limit !== "heap" ||
+    options.maxOldSpaceMb !== undefined ||
+    options.signal?.aborted === true
+  ) {
+    return null;
+  }
+  const limitMb = RITUAL_DEFAULTS.maxOldSpaceMb;
+  const baseline = cause.evidence.memorySamples[0]?.heapUsed;
+  if (baseline === undefined || baseline <= (limitMb * MB) / 2) {
+    return null;
+  }
+  const roomierMb = limitMb * ROOMIER_HEAP_FACTOR;
+  const machineBytes = (deps.memoryLimit ?? memoryLimitBytes)() ?? os.totalmem();
+  return (roomierMb + HEADROOM_PER_PROCESS_MB) * MB <= machineBytes ? { roomierMb, death: cause } : null;
+}
+
+const MB = 1024 * 1024;
 
 /**
  * Connections a route is loaded with after it timed out at the run's default.
