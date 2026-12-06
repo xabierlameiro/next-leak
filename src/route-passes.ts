@@ -606,12 +606,11 @@ async function measureWithResolution(
     }
   } catch (cause) {
     const unmeasured = (why: unknown) => unmeasuredReport(route, requestPath, label, why, progress);
-    const roomierMb = cause instanceof HeapExhaustedError ? roomierHeapMb(context, cause) : null;
-    if (roomierMb !== null && cause instanceof HeapExhaustedError) {
+    const roomier = roomierRetry(context, cause);
+    if (roomier !== null) {
       return measureWithRoomierHeap(context, route, requestPath, index, {
+        ...roomier,
         label,
-        roomierMb,
-        death: cause,
         dirSuffix: `${repetitionSuffix}-roomier`,
         nodePath,
       });
@@ -700,9 +699,13 @@ const ROOMIER_HEAP_FACTOR = 4;
  * the user set is the deployment's and is not second-guessed, and the larger
  * one has to fit in the machine with the usual headroom.
  */
-function roomierHeapMb(context: MeasurementContext, cause: HeapExhaustedError): number | null {
+function roomierRetry(
+  context: MeasurementContext,
+  cause: unknown
+): { roomierMb: number; death: HeapExhaustedError } | null {
   const { options, deps } = context;
   if (
+    !(cause instanceof HeapExhaustedError) ||
     cause.limit !== "heap" ||
     options.maxOldSpaceMb !== undefined ||
     options.signal?.aborted === true
@@ -716,7 +719,7 @@ function roomierHeapMb(context: MeasurementContext, cause: HeapExhaustedError): 
   }
   const roomierMb = limitMb * ROOMIER_HEAP_FACTOR;
   const machineBytes = (deps.memoryLimit ?? memoryLimitBytes)() ?? os.totalmem();
-  return (roomierMb + HEADROOM_PER_PROCESS_MB) * MB <= machineBytes ? roomierMb : null;
+  return (roomierMb + HEADROOM_PER_PROCESS_MB) * MB <= machineBytes ? { roomierMb, death: cause } : null;
 }
 
 const MB = 1024 * 1024;
