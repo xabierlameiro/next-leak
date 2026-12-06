@@ -84,7 +84,7 @@ function peakBlock(
   const pressure = assessPeakPressure({
     peaks: route.peaks,
     retainedHeapBytes: retained,
-    maxOldSpaceMb: parameters.maxOldSpaceMb,
+    maxOldSpaceMb: route.maxOldSpaceMb ?? parameters.maxOldSpaceMb,
   });
   const peakRows = route.peaks
     .filter((peak) => peak.polls > 0)

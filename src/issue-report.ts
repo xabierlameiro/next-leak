@@ -167,7 +167,7 @@ export function renderIssueMarkdown(route: MeasuredRoute, run: RunReport): strin
       : assessPeakPressure({
           peaks: route.peaks,
           retainedHeapBytes: retainedHeap,
-          maxOldSpaceMb: parameters.maxOldSpaceMb,
+          maxOldSpaceMb: route.maxOldSpaceMb ?? parameters.maxOldSpaceMb,
         });
   const peakSection =
     pressure === null
@@ -219,8 +219,8 @@ Next.js: ${environment.nextVersion ?? "unknown"}
 next-leak: ${environment.nextLeakVersion}
 Deployment: ${
     run.server === "dev"
-      ? `next dev, NODE_OPTIONS=--expose-gc --max-old-space-size=${parameters.maxOldSpaceMb}`
-      : `output "standalone", node --expose-gc --max-old-space-size=${parameters.maxOldSpaceMb}`
+      ? `next dev, NODE_OPTIONS=--expose-gc --max-old-space-size=${route.maxOldSpaceMb ?? parameters.maxOldSpaceMb}`
+      : `output "standalone", node --expose-gc --max-old-space-size=${route.maxOldSpaceMb ?? parameters.maxOldSpaceMb}`
   }
 \`\`\`
 
