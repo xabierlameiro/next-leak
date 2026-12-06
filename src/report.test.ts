@@ -67,6 +67,19 @@ describe("formatReport", () => {
     );
   });
 
+  it("reads peak pressure against the limit the route was measured under", () => {
+    // cal.com's /apps: stable at 2048 MB after dying at the run's 512 MB.
+    const report = makeRunReport();
+    const large = report.routes[0];
+    if (large?.status !== "measured") throw new Error("fixture broken");
+    const sample = { gcExposed: true, rss: 1200 * MB, external: 0, arrayBuffers: 0 };
+    large.memorySamples = [301.7, 550.9, 716.1, 553.1, 396.5].map((mb) => ({ ...sample, heapUsed: mb * MB }));
+    large.peaks = [{ phase: "cycle 1", heapUsed: 900.2 * MB, external: 0, arrayBuffers: 0, rss: 1200 * MB, polls: 40 }];
+    expect(formatReport(report)).toContain("against a 512.0 MB limit");
+    large.maxOldSpaceMb = 2048;
+    expect(formatReport(report)).not.toContain("against a 512.0 MB limit");
+  });
+
   it("says when a route was loaded with fewer connections than the run", () => {
     const report = makeRunReport();
     const slow = report.routes[0];

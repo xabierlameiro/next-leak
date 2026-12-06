@@ -378,7 +378,7 @@ function peakPressureLines(route: MeasuredRouteView, parameters: RunParameters):
   const pressure = assessPeakPressure({
     peaks: route.peaks,
     retainedHeapBytes: retained,
-    maxOldSpaceMb: parameters.maxOldSpaceMb,
+    maxOldSpaceMb: route.maxOldSpaceMb ?? parameters.maxOldSpaceMb,
   });
   return pressure === null ? [] : [`      ▲ peak pressure: ${describePeakPressure(pressure)}`];
 }
