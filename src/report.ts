@@ -82,6 +82,17 @@ export function ownerLabel(attribution: FindingAttribution): string | null {
   }
 }
 
+/** Says when a route was given a larger heap than the rest of the run, and why. */
+function roomierHeapLines(route: MeasuredRouteView, runLimitMb: number): string[] {
+  return route.maxOldSpaceMb === undefined
+    ? []
+    : [
+        `      measured with a ${route.maxOldSpaceMb} MB heap limit: at the run's ${runLimitMb} MB it ran ` +
+          `out of heap with a baseline already over half of that. Pass --max-old-space ` +
+          `${runLimitMb} to hold it to the smaller limit`,
+      ];
+}
+
 /** Says when a route got less concurrency than the rest of the run, and what that costs. */
 function slowRouteLines(route: MeasuredRouteView): string[] {
   return route.connections === undefined
@@ -449,6 +460,7 @@ function routeLines(route: RouteReport, parameters: RunParameters): string[] {
     ...repetitionLines(route),
     ...nodeVersionLines(route),
     ...slowRouteLines(route),
+    ...roomierHeapLines(route, parameters.maxOldSpaceMb),
     ...revalidationLines(route),
     ...cacheLines(route),
     ...pressureLines(verdict, route.trend),

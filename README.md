@@ -199,7 +199,7 @@ Every report prints the gate it used.
 | `--connections <n>` | 100 | Concurrent connections. Left unset, a route whose requests time out at 100 is measured again with 10, and the report says so |
 | `--idle <seconds>` | 30 | **Maximum** wait before each sample; the run continues as soon as the heap settles |
 | `--warmup <n>` | 200 | Requests before the baseline snapshot. Lower it on apps that cache per request: warm-up fills those caches and the baseline then measures the warm-up, not the app. The run says so when it happens |
-| `--max-old-space <mb>` | 512 | Heap cap of each measured process. Raise it for apps whose legitimate working set is larger, or they die under measurement. Memory outside the heap is not capped: a process the kernel's out-of-memory killer ends mid-run (its cgroup's `oom_kill` count rose, Linux) is reported `leak`, as `died-of-memory` |
+| `--max-old-space <mb>` | 512 | Heap cap of each measured process. Raise it for apps whose legitimate working set is larger, or they die under measurement. Left unset, a route that runs out of heap with a baseline already over half the cap is measured once more at 2048 MB, when the machine has room for it. Memory outside the heap is not capped: a process the kernel's out-of-memory killer ends mid-run (its cgroup's `oom_kill` count rose, Linux) is reported `leak`, as `died-of-memory` |
 | `--ready-timeout <seconds>` | 60 | How long each measured process gets to start listening. Raise it for apps that boot slowly. A process that never listens reports whatever it wrote to stderr while trying |
 | `--quick` | off | Fast preset (2000 requests × 4 cycles, 8s idle) — the exact profile the real-app validation ran with. Same cycle count as the default; what it trades away is traffic per cycle, so it sits on the noise floor and is less sensitive to slow leaks. Explicit flags override it |
 | `--ci` | off | Preset for a CI job: the `--quick` load, and a second pass only where it can change the exit code — on a verdict in `--fail-on` (`leak` when there is none) and on a route the first pass could not call. A `saturating` or low-confidence `stable` first pass is reported as it is, so a slow leak that only shows over 16 cycles is not looked for; run without it when that is the question. Explicit flags override it |
@@ -1024,7 +1024,8 @@ Node and OS limits come from one startup check shared by all three commands.
   reaches a ceiling in minutes instead of the hours a production container
   takes. An app whose legitimate working set is larger needs
   `--max-old-space`, or every route dies as an OOM that is not the app's
-  fault. When a run's heap gets close to the cap, the report says so.
+  fault; without the flag, a route that dies with a baseline over half the cap
+  gets one more pass at 2048 MB. When a run's heap gets close to the cap, the report says so.
 - Borderline routes can flip between `stable`/`leak` across runs — more cycles resolves this.
 - The [#94919](https://github.com/vercel/next.js/issues/94919) reproduction ships
   a **custom Express server and deliberately no standalone output**, which this

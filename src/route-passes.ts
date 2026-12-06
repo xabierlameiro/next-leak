@@ -1,3 +1,5 @@
+import os from "node:os";
+import { HEADROOM_PER_PROCESS_MB, memoryLimitBytes } from "./environment.js";
 import { RenderRedirect } from "./render-check.js";
 import { LoadError } from "./load.js";
 import { effectiveVerdict, resolveCycles, settleCycles, type WarningCode } from "./confidence.js";
@@ -604,6 +606,23 @@ async function measureWithResolution(
     }
   } catch (cause) {
     const unmeasured = (why: unknown) => unmeasuredReport(route, requestPath, label, why, progress);
+    const roomierMb = roomierHeapMb(context, cause);
+    if (roomierMb !== null) {
+      const limitMb = context.options.maxOldSpaceMb ?? RITUAL_DEFAULTS.maxOldSpaceMb;
+      progress(
+        `${label} ran out of heap at ${limitMb} MB with a baseline already over half of it: ` +
+          `measuring it again with ${roomierMb} MB`
+      );
+      // Whatever the roomier pass ends in, the death at the run's own limit
+      // stays the finding unless it produced a measurement.
+      return measureRoute(context, route, requestPath, index, {
+        dirSuffix: `${repetitionSuffix}-roomier`,
+        maxOldSpaceMb: roomierMb,
+        ...(nodePath !== undefined && { nodePath }),
+      }).catch((again: unknown) =>
+        unmeasured(again instanceof HeapExhaustedError && again.limit === "heap" ? again : cause)
+      );
+    }
     if (!timedOutUnderLoad(context, cause)) {
       return unmeasured(cause);
     }
@@ -619,6 +638,42 @@ async function measureWithResolution(
     }).catch(unmeasured);
   }
 }
+
+/** How many times the run's heap limit a route that could not fit in it is given. */
+const ROOMIER_HEAP_FACTOR = 4;
+
+/**
+ * The heap limit to measure a route under again after it ran out of heap, or
+ * null when the death is the answer.
+ *
+ * Running out of heap means a leak only when the app had room to begin with.
+ * cal.com's `/apps` settles at 270.0 MB before any load, more than half of the
+ * default 512 MB, and died in the first cycle with peaks of 393.4 and 422.8 MB;
+ * at 2048 MB it is stable (291.5 → 383.1 → 321.2 → 322.4 → 277.9 MB). A limit
+ * the user set is the deployment's and is not second-guessed, and the larger
+ * one has to fit in the machine with the usual headroom.
+ */
+function roomierHeapMb(context: MeasurementContext, cause: unknown): number | null {
+  const { options, deps } = context;
+  if (
+    !(cause instanceof HeapExhaustedError) ||
+    cause.limit !== "heap" ||
+    options.maxOldSpaceMb !== undefined ||
+    options.signal?.aborted === true
+  ) {
+    return null;
+  }
+  const limitMb = RITUAL_DEFAULTS.maxOldSpaceMb;
+  const baseline = cause.evidence.memorySamples[0]?.heapUsed;
+  if (baseline === undefined || baseline <= (limitMb * MB) / 2) {
+    return null;
+  }
+  const roomierMb = limitMb * ROOMIER_HEAP_FACTOR;
+  const machineBytes = (deps.memoryLimit ?? memoryLimitBytes)() ?? os.totalmem();
+  return (roomierMb + HEADROOM_PER_PROCESS_MB) * MB <= machineBytes ? roomierMb : null;
+}
+
+const MB = 1024 * 1024;
 
 /**
  * Connections a route is loaded with after it timed out at the run's default.

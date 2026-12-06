@@ -67,7 +67,9 @@ function nodePathOption(
   return nodePath === undefined ? {} : { nodePath };
 }
 
-type Pass = { cycles?: number; dirSuffix: string; nodePath?: string; connections?: number } | undefined;
+type Pass =
+  | { cycles?: number; dirSuffix: string; nodePath?: string; connections?: number; maxOldSpaceMb?: number }
+  | undefined;
 
 /**
  * How the load reaches a route's cache. An ISR route whose keys repeat serves
@@ -108,6 +110,11 @@ function connectionsOption(options: RunOptions, passConnections: number | undefi
   return connections === undefined ? {} : { connections };
 }
 
+function heapLimitOption(options: RunOptions, passLimitMb: number | undefined) {
+  const maxOldSpaceMb = passLimitMb ?? options.maxOldSpaceMb;
+  return maxOldSpaceMb === undefined ? {} : { maxOldSpaceMb };
+}
+
 /** The ritual's options for one pass: the run's settings, the pass's overrides, the route's load shape. */
 async function ritualOptionsFor(
   context: MeasurementContext,
@@ -141,7 +148,7 @@ async function ritualOptionsFor(
     ...connectionsOption(options, pass?.connections),
     ...(cycles !== undefined && { cycles }),
     ...(options.idleMs !== undefined && { idleMs: options.idleMs }),
-    ...(options.maxOldSpaceMb !== undefined && { maxOldSpaceMb: options.maxOldSpaceMb }),
+    ...heapLimitOption(options, pass?.maxOldSpaceMb),
     ...(options.readyTimeoutMs !== undefined && { readyTimeoutMs: options.readyTimeoutMs }),
     ...(cache.headers !== undefined && { headers: cache.headers }),
     ...abandonOptions(routeConfig),
@@ -308,7 +315,7 @@ export async function measureRoute(
     requestsPerCycle: result.requestsPerCycle,
     loadOutcomes: result.loadOutcomes,
     settleOutcomes: result.settleOutcomes,
-    maxOldSpaceMb: options.maxOldSpaceMb ?? DEFAULT_MAX_OLD_SPACE_MB,
+    maxOldSpaceMb: pass?.maxOldSpaceMb ?? options.maxOldSpaceMb ?? DEFAULT_MAX_OLD_SPACE_MB,
     warmupRequests: options.warmupRequests ?? RITUAL_DEFAULTS.warmupRequests,
     // Decides whether the cache-residency remedy exists on this route: bounding
     // the keys of an ISR route hands the requests back to the cache.
@@ -325,6 +332,7 @@ export async function measureRoute(
     requestPath,
     ...(pass?.cycles !== undefined && { resolvedWithCycles: pass.cycles }),
     ...(pass?.connections !== undefined && { connections: pass.connections }),
+    ...(pass?.maxOldSpaceMb !== undefined && { maxOldSpaceMb: pass.maxOldSpaceMb }),
     samples: result.samples,
     memorySamples: result.memorySamples,
     peaks: result.peaks,

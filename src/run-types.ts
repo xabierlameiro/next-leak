@@ -217,6 +217,12 @@ export type RouteReport =
        */
       connections?: number;
       /**
+       * Heap limit this route was measured under, when it ran out of heap at
+       * the run's own and its baseline already filled more than half of that:
+       * an app that large needs more room before growth can be told from size.
+       */
+      maxOldSpaceMb?: number;
+      /**
        * Set on a route saved while further passes were still to run: the
        * process was stopped before they finished, so this is the best
        * result in hand, not the route's final one.

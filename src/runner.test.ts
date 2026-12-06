@@ -2550,6 +2550,92 @@ describe("confirming a borderline leak from a fresh server", () => {
       expect(report.routes[0]).toMatchObject({ status: "died-of-memory", cyclesCompleted: 1 });
     });
 
+    /** cal.com's `/apps` at the default limit: 270.0 MB before any load, dead inside the first cycle. */
+    function diedWithALargeBaseline(route: string): HeapExhaustedError {
+      const base = ritualResult(route, [270 * MB]);
+      return new HeapExhaustedError("ran out of heap in cycle 1", {
+        memorySamples: base.memorySamples,
+        peaks: base.peaks,
+        unreclaimedSamples: [],
+        cyclesCompleted: 0,
+        cyclesRequested: 4,
+        requestsPerCycle: 2000,
+        baselineSnapshot: base.baselineSnapshot,
+      });
+    }
+
+    it("measures a route again with a larger heap when its baseline left no room", async () => {
+      const appDir = await makeAppDir({ "/apps/page": "app/apps/page.js" });
+      const limits: Array<number | undefined> = [];
+      const progress: string[] = [];
+      const report = await runMeasurement(
+        { appDir, bootstrapPath: "/fake/bootstrap.js", resolveInconclusive: false, onProgress: (line) => progress.push(line) },
+        {
+          ...makeDeps([]),
+          memoryLimit: () => null,
+          ritual: async (options) => {
+            limits.push(options.maxOldSpaceMb);
+            if (options.maxOldSpaceMb === undefined) {
+              throw diedWithALargeBaseline(options.route);
+            }
+            return ritualResult(options.route, [291 * MB, 291 * MB, 291 * MB, 291 * MB]);
+          },
+        }
+      );
+      expect(limits).toEqual([undefined, 2048]);
+      expect(report.routes[0]).toMatchObject({ route: "/apps", status: "measured", maxOldSpaceMb: 2048 });
+      expect(progress.join("\n")).toContain(
+        "ran out of heap at 512 MB with a baseline already over half of it: measuring it again with 2048 MB"
+      );
+    });
+
+    it("keeps the death when the larger heap runs out too, or the pass fails", async () => {
+      const appDir = await makeAppDir({ "/apps/page": "app/apps/page.js" });
+      const run = (second: (route: string) => Error) => {
+        let call = 0;
+        return runMeasurement(
+          { appDir, bootstrapPath: "/fake/bootstrap.js" },
+          {
+            ...makeDeps([]),
+            memoryLimit: () => null,
+            ritual: async (options) => {
+              call += 1;
+              throw call === 1 ? diedWithALargeBaseline(options.route) : second(options.route);
+            },
+          }
+        );
+      };
+      const again = await run((route) => {
+        const death = diedWithALargeBaseline(route);
+        death.message = "ran out of heap in cycle 3";
+        return death;
+      });
+      expect(again.routes[0]).toMatchObject({ status: "died-of-heap", reason: "ran out of heap in cycle 3" });
+      const failed = await run(() => new Error("the server never became ready"));
+      expect(failed.routes[0]).toMatchObject({ status: "died-of-heap", reason: "ran out of heap in cycle 1" });
+    });
+
+    it("takes the death as the answer when the limit is the user's or the machine has no room", async () => {
+      const appDir = await makeAppDir({ "/apps/page": "app/apps/page.js" });
+      const run = async (options: { maxOldSpaceMb?: number }, memoryLimit: number | null) => {
+        let calls = 0;
+        const report = await runMeasurement(
+          { appDir, bootstrapPath: "/fake/bootstrap.js", ...options },
+          {
+            ...makeDeps([]),
+            memoryLimit: () => memoryLimit,
+            ritual: async (ritualOptions) => {
+              calls += 1;
+              throw diedWithALargeBaseline(ritualOptions.route);
+            },
+          }
+        );
+        return { calls, status: report.routes[0]?.status };
+      };
+      expect(await run({ maxOldSpaceMb: 512 }, null)).toEqual({ calls: 1, status: "died-of-heap" });
+      expect(await run({}, 2048 * MB)).toEqual({ calls: 1, status: "died-of-heap" });
+    });
+
     it("does not settle when only one stable grew over the threshold", async () => {
       const grew = { verdict: "stable" as const, growth: 2 * minGrowthFor(5000) };
       expect((await run([grew, FLAT])).calls).toBe(2);

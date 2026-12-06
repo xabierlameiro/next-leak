@@ -56,6 +56,17 @@ describe("formatReport", () => {
     expect(output).toContain("judged over 4 cycles (8 where resolved)");
   });
 
+  it("says when a route was measured with a larger heap than the run", () => {
+    const report = makeRunReport();
+    const large = report.routes[0];
+    if (large?.status !== "measured") throw new Error("fixture broken");
+    expect(formatReport(report)).not.toContain("heap limit:");
+    large.maxOldSpaceMb = 2048;
+    expect(formatReport(report)).toContain(
+      `measured with a 2048 MB heap limit: at the run's ${report.parameters.maxOldSpaceMb} MB it ran out of heap`
+    );
+  });
+
   it("says when a route was loaded with fewer connections than the run", () => {
     const report = makeRunReport();
     const slow = report.routes[0];
