@@ -47,6 +47,7 @@ the date of its own last check or re-measurement where it has one (most recently
 | [#100367](https://github.com/vercel/next.js/issues/100367) | `next dev`: every server reload through `deleteCache` keeps the previous compilation alive | `next-leak dev --edits 30` on the reporter's repro (16.5.0-canary.17, Node 22.23): heap +600.8 MB with `--no-server-fast-refresh` (+26.9 MB per page edit, out of heap at edit 17 with 512 MB), +3.3 MB with server HMR on | **open** |
 | [#92287](https://github.com/vercel/next.js/issues/92287) | Cache Components: unbounded `arrayBuffers` under load | 37.5 MB of arrayBuffers held between collections, 37x what it retains (16.3.1) | **open** |
 | [#84884](https://github.com/vercel/next.js/issues/84884) | axios + `AbortSignal` in middleware: a reference cycle through undici's `Request` finalizer, closed when Turbopack's scope hoisting inlines axios's `composeSignals` | +17.02 MB/1000 req on 16.3.5 (Node 24.18), +4.62 (Node 24.21), +17.07 (Node 22.23, 2026-12-04); +0.97 and flattening with scope hoisting off | **open** — still leaks on 16.3.5 and 16.4.0-canary.29; the fix proposed in undici ([nodejs/undici#5822](https://github.com/nodejs/undici/pull/5822)) was closed unmerged; workaround: `experimental: { turbopackScopeHoisting: false }` |
+| [#98561](https://github.com/vercel/next.js/issues/98561) | `after()` with a promise that never settles keeps the request's async context | Measured Dec 7: +1000 MB of external memory per 1000 requests on the reproduction (1 MiB per request), the same on 16.4.0-canary.26, 16.5.1 and 16.6.0-canary.6 (Node 22.23); `after(Promise.resolve())` and an unsettled promise not given to `after()` are flat | **open** |
 | [#89091](https://github.com/vercel/next.js/issues/89091) | zlib retention on mid-stream aborts | +42.5 MB/1000 aborted req on 16.1.5; **+0.03 on 16.3.1** | closed |
 | [#95094](https://github.com/vercel/next.js/issues/95094) | Middleware `setTimeout` ids retained by the sandbox | 112 MB retained; flat after the fix | fixed in 16.3.0 |
 | [#94890](https://github.com/vercel/next.js/issues/94890) | Router LRU cache doesn't count its keys | 26.7 → 71.9 MB | fixed in 16.3.0 |
@@ -831,7 +832,13 @@ abort listener undici keeps when a proxy calls axios with an `AbortSignal`
 requests on 16.3.5 with Node 22.23) and the cache control every ISR path leaves
 in a process-wide map
 ([#99335](https://github.com/vercel/next.js/issues/99335), 16.4.0-canary.50).
-The report prints them as `⚠ known cause` with the issue.
+So is the request a never-settling promise given to `after()` keeps
+([#98561](https://github.com/vercel/next.js/issues/98561); +1000 MB of external
+memory per 1000 requests on the reproduction, which puts 1 MiB in each
+request's context, on 16.4.0-canary.26, 16.5.1 and 16.6.0-canary.6).
+The report prints them as `⚠ known cause` with the issue. When two match and
+one holds ten times less than the other, only the larger is printed: the
+smaller is what the first keeps alive.
 
 ### Taking the pair
 
