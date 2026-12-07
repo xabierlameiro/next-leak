@@ -627,7 +627,22 @@ async function measureWithResolution(
       dirSuffix: `${repetitionSuffix}-slow`,
       connections: SLOW_ROUTE_CONNECTIONS,
       ...(nodePath !== undefined && { nodePath }),
-    }).catch(unmeasured);
+    }).catch((slowCause: unknown) => {
+      // The slower pass can be the first one to get far enough to run out of
+      // heap: cal.com's /event-types timed out at 100 connections (541 of 2000)
+      // and died at 512 MB with 10.
+      const slowRoomier = roomierRetry(context, slowCause);
+      if (slowRoomier === null) {
+        return unmeasured(slowCause);
+      }
+      return measureWithRoomierHeap(context, route, requestPath, index, {
+        ...slowRoomier,
+        label,
+        dirSuffix: `${repetitionSuffix}-slow-roomier`,
+        nodePath,
+        connections: SLOW_ROUTE_CONNECTIONS,
+      });
+    });
   }
 }
 
@@ -645,7 +660,15 @@ async function measureWithRoomierHeap(
   route: DiscoveredRoute,
   requestPath: string,
   index: number,
-  retry: { label: string; roomierMb: number; death: HeapExhaustedError; dirSuffix: string; nodePath: string | undefined }
+  retry: {
+    label: string;
+    roomierMb: number;
+    death: HeapExhaustedError;
+    dirSuffix: string;
+    nodePath: string | undefined;
+    /** Set when the route already timed out at the default: the pass starts there. */
+    connections?: number;
+  }
 ): Promise<RouteReport> {
   const { progress } = context;
   const { label, roomierMb, death, dirSuffix, nodePath } = retry;
@@ -662,8 +685,8 @@ async function measureWithRoomierHeap(
       ...(nodePath !== undefined && { nodePath }),
     });
   try {
-    return await pass("").catch((cause: unknown) => {
-      if (!timedOutUnderLoad(context, cause)) {
+    return await pass("", retry.connections).catch((cause: unknown) => {
+      if (retry.connections !== undefined || !timedOutUnderLoad(context, cause)) {
         throw cause;
       }
       progress(
