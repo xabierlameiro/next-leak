@@ -910,6 +910,16 @@ Node and OS limits come from one startup check shared by all three commands.
   measuring an error page. Found on the [#92287](https://github.com/vercel/next.js/issues/92287)
   reproduction run without the variable its data fetch needs. JSON routes are
   not checked.
+- **Rewrites to another origin.** A `rewrites()` entry whose destination is an
+  absolute URL is served by Next's own proxy, not by a page or a handler. It is
+  listed as a route and skipped: measuring it sends the whole run's load to that
+  origin, which may be somebody else's API. `--routes /proxy`, naming the
+  source exactly, measures it. On the
+  [#97757](https://github.com/vercel/next.js/issues/97757) reproduction (16.3.2,
+  Node 22, the destination pointed at a local server) `/proxy` reads `stable`,
+  +0.02 MB per 1000 requests over 40,000, while the server prints the
+  `MaxListenersExceededWarning` on every response. Entries with `has` or
+  `missing` conditions, or a pattern in the source, are not listed.
 - **Disk.** A standalone server writes every ISR render next to the build, and
   with `{n}` every request is a new page: on the [#97938](https://github.com/vercel/next.js/issues/97938)
   slug route about 1.3 MB each, 33 GB after five runs. After each measured

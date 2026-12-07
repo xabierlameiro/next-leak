@@ -338,7 +338,7 @@ export function summarizeCompile(result: Pick<DevCompileResult, "baseline" | "st
   };
 }
 
-const KIND_LABEL: Record<RouteKind, string> = { page: "pages", "route-handler": "route handlers" };
+const KIND_LABEL: Record<RouteKind, string> = { page: "pages", "route-handler": "route handlers", rewrite: "rewrites" };
 
 function kindLine(kind: KindSummary): string {
   const label = `${kind.routes} ${KIND_LABEL[kind.kind]}`;

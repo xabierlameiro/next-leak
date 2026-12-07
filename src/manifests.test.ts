@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   appPathsManifestSchema,
   discoverPagesRoutes,
+  discoverRewriteRoutes,
   discoverRoutes,
   routesManifestSchema,
 } from "./manifests.js";
@@ -193,5 +194,60 @@ describe("discoverPagesRoutes", () => {
 
   it("treats a bare /api page as a route handler", () => {
     expect(discoverPagesRoutes({ "/api": "pages/api.js" })[0]?.kind).toBe("route-handler");
+  });
+});
+
+describe("discoverRewriteRoutes", () => {
+  const manifest = (rewrites: unknown) => ({
+    version: 3,
+    basePath: "",
+    staticRoutes: [],
+    dynamicRoutes: [],
+    rewrites,
+  });
+  // The shape Next 16.3.2 wrote for the vercel/next.js#97757 reproduction,
+  // with its Sentry tunnel route.
+  const phases = {
+    beforeFiles: [],
+    afterFiles: [
+      {
+        source: "/monitoring(/?)",
+        has: [{ type: "query", key: "o", value: "(?<orgid>\\d*)" }],
+        destination: "https://o:orgid.ingest.sentry.io/api/:projectid/envelope/?hsts=0",
+        regex: "^/monitoring(/?)(?:/)?$",
+      },
+      { source: "/proxy", destination: "https://httpbin.org/get", regex: "^/proxy(?:/)?$" },
+      { source: "/docs/:path*", destination: "https://docs.example.com/:path*", regex: "^/docs(?:/(.*))?$" },
+      { source: "/old", destination: "/new", regex: "^/old(?:/)?$" },
+    ],
+    fallback: [{ source: "/proxy", destination: "https://other.example.com/", regex: "^/proxy(?:/)?$" }],
+  };
+
+  it("lists a rewrite to another origin and holds it back until it is named", () => {
+    expect(discoverRewriteRoutes(manifest(phases))).toEqual([
+      {
+        path: "/proxy",
+        kind: "rewrite",
+        dynamic: false,
+        unaddressableReason:
+          "rewrite to httpbin.org — measuring it sends the run's load to that origin; " +
+          "pass --routes /proxy to measure it",
+      },
+    ]);
+    expect(discoverRewriteRoutes(manifest(phases), ["/"])[0]?.unaddressableReason).toBeDefined();
+  });
+
+  it("measures it when --routes names its source", () => {
+    expect(discoverRewriteRoutes(manifest(phases), ["/proxy"])).toEqual([
+      { path: "/proxy", kind: "rewrite", dynamic: false },
+    ]);
+  });
+
+  it("reads the flat list of older builds and ignores anything else", () => {
+    const flat = [{ source: "/api", destination: "http://127.0.0.1:4599/get" }, "junk", { source: 1 }];
+    expect(discoverRewriteRoutes(manifest(flat), ["/api"]).map((route) => route.path)).toEqual(["/api"]);
+    expect(discoverRewriteRoutes(manifest("none"))).toEqual([]);
+    expect(discoverRewriteRoutes(manifest([{ source: "/x", destination: "https://" }]))).toEqual([]);
+    expect(discoverRewriteRoutes(undefined)).toEqual([]);
   });
 });

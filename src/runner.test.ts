@@ -739,6 +739,40 @@ describe("mutation-hardening: runner, second pass", () => {
     ).toBe(true);
   });
 
+  it("lists a rewrite to another origin, skipped until --routes names it, and behind a page on its path", async () => {
+    const appDir = await makeAppDir({ "/page": "app/page.js", "/docs/page": "app/docs/page.js" });
+    await writeFile(
+      path.join(appDir, ".next", "routes-manifest.json"),
+      JSON.stringify({
+        version: 3,
+        basePath: "",
+        staticRoutes: [],
+        dynamicRoutes: [],
+        rewrites: {
+          beforeFiles: [],
+          afterFiles: [
+            { source: "/proxy", destination: "https://httpbin.org/get" },
+            { source: "/docs", destination: "https://docs.example.com/" },
+          ],
+          fallback: [],
+        },
+      })
+    );
+    const statuses = async (routeFilter?: string[]) => {
+      const report = await runMeasurement(
+        { appDir, bootstrapPath: "/fake/bootstrap.js", ...(routeFilter !== undefined && { routeFilter }) },
+        makeDeps([])
+      );
+      return report.routes.map((route) => [route.route, route.status]);
+    };
+    expect(await statuses()).toEqual([
+      ["/", "measured"],
+      ["/docs", "measured"],
+      ["/proxy", "skipped"],
+    ]);
+    expect(await statuses(["/proxy"])).toEqual([["/proxy", "measured"]]);
+  });
+
   it("measures a static route with a bare label — no phantom 'as' suffix", async () => {
     const appDir = await makeAppDir({ "/page": "app/page.js" });
     const progressLines: string[] = [];

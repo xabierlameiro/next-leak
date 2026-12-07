@@ -86,7 +86,7 @@ export const prerenderManifestSchema: Parser<PrerenderManifest> = z.looseObject(
   preview: z.optional(z.looseObject({ previewModeId: z.string() })),
 });
 
-export type RouteKind = "page" | "route-handler";
+export type RouteKind = "page" | "route-handler" | "rewrite";
 
 export type DiscoveredRoute = {
   /** Request path, e.g. "/" or "/products/[id]". */
@@ -217,6 +217,65 @@ export function discoverRoutes(appPaths: AppPathsManifest): DiscoveredRoute[] {
       kind: parsed.kind,
       dynamic: parsed.path.includes("["),
       ...(reason !== undefined && { unaddressableReason: reason }),
+    });
+  }
+  return [...routes.values()].sort((a, b) => a.path.localeCompare(b.path));
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+
+/** `rewrites` is a flat list up to Next 9 and three named phases since. */
+function rewriteEntries(rewrites: unknown): unknown[] {
+  if (Array.isArray(rewrites)) {
+    return rewrites;
+  }
+  if (!isRecord(rewrites)) {
+    return [];
+  }
+  return [rewrites.beforeFiles, rewrites.afterFiles, rewrites.fallback].flatMap((phase) =>
+    Array.isArray(phase) ? phase : []
+  );
+}
+
+/** A source with no params, wildcards or groups: the path itself is requestable. */
+const PLAIN_SOURCE = /^\/[\w\-./]*$/;
+
+/**
+ * Rewrites to another origin, which Next serves through its own proxy
+ * (`next/dist/compiled/httpxy`) rather than through a page or a handler, so no
+ * other manifest lists them. vercel/next.js#97757 is on that path.
+ *
+ * Measuring one sends the whole run's load to that origin, which may be
+ * somebody else's API. It is listed, and measured only when `--routes` names
+ * its source exactly. Entries with `has`/`missing` conditions or a pattern in
+ * the source are left out: the path alone does not reach them.
+ */
+export function discoverRewriteRoutes(
+  manifest: RoutesManifest | undefined,
+  named: readonly string[] = []
+): DiscoveredRoute[] {
+  const routes = new Map<string, DiscoveredRoute>();
+  for (const entry of rewriteEntries(manifest?.rewrites)) {
+    if (!isRecord(entry) || entry.has !== undefined || entry.missing !== undefined) {
+      continue;
+    }
+    const { source, destination } = entry;
+    if (typeof source !== "string" || typeof destination !== "string" || !PLAIN_SOURCE.test(source)) {
+      continue;
+    }
+    if (!/^https?:\/\//.test(destination) || !URL.canParse(destination) || routes.has(source)) {
+      continue;
+    }
+    const { host } = new URL(destination);
+    routes.set(source, {
+      path: source,
+      kind: "rewrite",
+      dynamic: false,
+      ...(!named.includes(source) && {
+        unaddressableReason:
+          `rewrite to ${host} — measuring it sends the run's load to that origin; ` +
+          `pass --routes ${source} to measure it`,
+      }),
     });
   }
   return [...routes.values()].sort((a, b) => a.path.localeCompare(b.path));
