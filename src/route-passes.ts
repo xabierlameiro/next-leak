@@ -606,6 +606,22 @@ async function measureWithResolution(
     }
   } catch (cause) {
     const unmeasured = (why: unknown) => unmeasuredReport(route, requestPath, label, why, progress);
+    // The slower pass can be the first one to get far enough to run out of
+    // heap: cal.com's /event-types timed out at 100 connections (541 of 2000)
+    // and died at 512 MB with 10.
+    const roomierAfterSlowPass = (slowDeath: unknown) => {
+      const slowRoomier = roomierRetry(context, slowDeath);
+      if (slowRoomier === null) {
+        return unmeasured(slowDeath);
+      }
+      return measureWithRoomierHeap(context, route, requestPath, index, {
+        ...slowRoomier,
+        label,
+        dirSuffix: `${repetitionSuffix}-slow-roomier`,
+        nodePath,
+        connections: SLOW_ROUTE_CONNECTIONS,
+      });
+    };
     const roomier = roomierRetry(context, cause);
     if (roomier !== null) {
       return measureWithRoomierHeap(context, route, requestPath, index, {
@@ -627,21 +643,7 @@ async function measureWithResolution(
       dirSuffix: `${repetitionSuffix}-slow`,
       connections: SLOW_ROUTE_CONNECTIONS,
       ...(nodePath !== undefined && { nodePath }),
-    }).catch((slowCause: unknown) => {
-      // The slower pass can be the first one to get far enough to run out of
-      // heap: cal.com's /event-types timed out at 100 connections (541 of 2000)
-      // and died at 512 MB with 10.
-      const slowRoomier = roomierRetry(context, slowCause);
-      if (slowRoomier === null) {
-        return unmeasured(slowCause);
-      }
-      return measureWithRoomierHeap(context, route, requestPath, index, {
-        ...slowRoomier,
-        label,
-        dirSuffix: `${repetitionSuffix}-slow-roomier`,
-        nodePath,
-        connections: SLOW_ROUTE_CONNECTIONS,
-      });
+    }).catch(roomierAfterSlowPass);
     });
   }
 }
