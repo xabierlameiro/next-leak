@@ -8,7 +8,7 @@ few hundredths of a MB per 1000 requests: the server filling its own caches, the
 
 | App | Next | Routes measured | Result |
 | --- | --- | --- | --- |
-| [cal.com](#calcom) | 16.4.3 | 22 of 162 | 1 real leak, fix proposed upstream |
+| [cal.com](#calcom) | 16.4.3 | 22 of 162, plus 13 behind a login | 1 real leak, fix proposed upstream |
 | [umami](#umami) | 16.4.6 | 61 of 228, plus 28 API routes | no leak |
 | [tailwindcss.com](#tailwindcsscom) | 16.2.6 | 18 of 25 | no leak |
 | [tailwind-nextjs-starter-blog](#tailwind-nextjs-starter-blog) | 15.5.12 | 11 of 12 | no leak |
@@ -41,6 +41,24 @@ cycles (270.0 → 393.4 → 422.8 MB) and was reported as a leak. Its baseline a
 half the limit. Since 0.29.0 such a route is measured again with a 2048 MB heap, and with 10
 connections if that pass times out: `stable`, +0.00 MB per 1000 requests
 (301.7 → 550.9 → 716.1 → 553.1 → 396.5 MB).
+
+**Behind a login.** A second pass with the seed data and a session cookie in
+`next-leak.config.json`, over `/availability`, `/event-types`, `/settings/developer`,
+`/settings/my-account` and `/settings/security`. These pages answer 18 to 31 requests a
+second, so every one of them timed out at 100 connections and was measured with 10.
+
+13 routes measured: 9 saturating, 2 pressure, 2 leak.
+
+- The two leaks are the one above, reached through a page:
+  `/settings/my-account/conferencing` at +2.00 MB per 1000 requests
+  (299.0 → 280.9 → 286.2 → 289.9 → 292.9 MB) and `/settings/my-account/calendars` at +1.46
+  (317.9 → 296.3 → 300.4 → 303.0 → 305.1 MB). In both, what grew is Node's mark and measure
+  buffers.
+- 5 of the 13 ran out of the 512 MB heap first and were measured with 2048 MB.
+  `/event-types`: saturating, 315.2 → 384.7 → 387.8 → 389.2 → 389.4 MB.
+- Not measured: `/settings/my-account/general` and `/settings/developer/webhooks/new` ran
+  out of heap at 512 MB and timed out at 2048 MB; `/settings/my-account/profile` renders
+  its error fallback; 5 dynamic routes need params.
 
 ## umami
 
@@ -90,6 +108,8 @@ Commit `687afb4`, `solutions/blog`. Defaults.
 
 - A route whose baseline is already over half the heap limit is measured again with more
   heap instead of being reported as a leak (0.29.0).
+- The same holds when the route only gets far enough to run out of heap on its slower,
+  10-connection pass.
 - A build environment that sets `VERCEL=1` changes what Next emits: the vercel/examples blog
   went from 1 discovered route to 7 without it, tailwindcss.com from 4 to 25. Build the app
   the way it is deployed.
