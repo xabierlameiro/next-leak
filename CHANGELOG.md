@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.2](https://github.com/xabierlameiro/next-leak/compare/v0.29.1...v0.29.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* report a route as not measured when its larger-heap pass fails ([#192](https://github.com/xabierlameiro/next-leak/issues/192)) ([07e8261](https://github.com/xabierlameiro/next-leak/commit/07e82613857c5f98d219fa8b6bbf557f5f761545))
+
 ## [0.29.1](https://github.com/xabierlameiro/next-leak/compare/v0.29.0...v0.29.1) (2026-12-07)
 
 
