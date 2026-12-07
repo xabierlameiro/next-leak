@@ -105,3 +105,8 @@ export function enclosingNote(enclosing: number): string {
   const subject = enclosing === 1 ? "1 finding around it holds" : `${enclosing} findings around it hold`;
   return ` · ${subject} the same bytes`;
 }
+
+/** Says how many nodes a finding stands for, when it stands for several. */
+export function alikeNote(finding: NodeFinding): string {
+  return finding.alike === undefined ? "" : ` in ${finding.alike.count} objects`;
+}

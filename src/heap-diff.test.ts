@@ -528,6 +528,81 @@ describe("finding order", () => {
   });
 });
 
+// vercel/next.js#99077: the growth was hundreds of objects of a fraction of a
+// megabyte each, and the ten largest nodes were the ISR cache's.
+describe("new nodes of one kind", () => {
+  function scenario() {
+    const root = makeNode({ id: 1, type: "synthetic", name: "(GC roots)" });
+    const cache = makeNode({ id: 2, name: "Cache", retainedSize: 60 * KB });
+    const list = makeNode({ id: 3, type: "array", name: "", retainedSize: 60 * KB });
+    link(cache, list, "table");
+    const entries = [30, 50, 40].map((size, index) => {
+      const entry = makeNode({ id: 10 + index, name: "Entry", retainedSize: size * KB });
+      entry.dominatorNode = root;
+      link(list, entry, index, "element");
+      return entry;
+    });
+    const single = makeNode({ id: 20, name: "Single", retainedSize: 100 * KB });
+    single.dominatorNode = root;
+    const baseline = summarizeBaseline(makeHeap([root, cache, list]), OPTIONS);
+    return { root, cache, list, entries, single, baseline };
+  }
+
+  it("reports them once, with their count and their sum", () => {
+    const { root, cache, list, entries, single, baseline } = scenario();
+    const diff = diffAgainstBaseline(baseline, makeHeap([root, cache, list, ...entries, single]), OPTIONS);
+
+    expect(diff.newNodes.map((finding) => finding.name)).toEqual(["Entry", "Single"]);
+    expect(diff.newNodes[0]).toMatchObject({
+      retainedBytes: 120 * KB,
+      alike: { count: 3, largestBytes: 50 * KB },
+      nodeId: 11,
+    });
+    expect(diff.newNodes[1]?.alike).toBeUndefined();
+  });
+
+  it("keeps apart the ones held a different way", () => {
+    const { root, cache, list, entries, baseline } = scenario();
+    const other = makeNode({ id: 30, name: "Entry", retainedSize: 20 * KB });
+    other.dominatorNode = cache;
+    link(cache, other, "last");
+    const diff = diffAgainstBaseline(baseline, makeHeap([root, cache, list, ...entries, other]), OPTIONS);
+
+    expect(diff.newNodes.map((finding) => finding.retainedBytes)).toEqual([120 * KB, 20 * KB]);
+  });
+
+  it("does not sum a node into the new node that already holds it", () => {
+    const { root, cache, list, entries, baseline } = scenario();
+    const [outer, inner] = entries;
+    if (outer === undefined || inner === undefined) throw new Error("fixture broken");
+    inner.dominatorNode = outer;
+    const diff = diffAgainstBaseline(baseline, makeHeap([root, cache, list, ...entries]), OPTIONS);
+
+    expect(diff.newNodes.map((finding) => finding.retainedBytes)).toEqual([70 * KB, 50 * KB]);
+    expect(diff.newNodes[0]?.alike).toEqual({ count: 2, largestBytes: 40 * KB });
+  });
+
+  it("counts the nodes of a linked list as one kind, however far along they sit", () => {
+    const root = makeNode({ id: 1, type: "synthetic", name: "(GC roots)" });
+    const head = makeNode({ id: 2, name: "List", retainedSize: 60 * KB });
+    const nodes: HeapNodeLike[] = [];
+    let previous = head;
+    for (const [index, size] of [30, 20, 10].entries()) {
+      const node = makeNode({ id: 10 + index, name: "LRUNode", retainedSize: size * KB });
+      node.dominatorNode = head;
+      link(previous, node, index === 0 ? "head" : "next");
+      nodes.push(node);
+      previous = node;
+    }
+    const baseline = summarizeBaseline(makeHeap([root, head]), OPTIONS);
+    const diff = diffAgainstBaseline(baseline, makeHeap([root, head, ...nodes]), OPTIONS);
+
+    // The first hangs from the list itself; the other two from a node before them.
+    expect(diff.newNodes.map((finding) => finding.alike?.count)).toEqual([undefined, 2]);
+    expect(diff.newNodes.map((finding) => finding.retainedBytes)).toEqual([30 * KB, 30 * KB]);
+  });
+});
+
 describe("retainer chain depth", () => {
   it("stops at exactly the requested depth on a longer chain", () => {
     const nodes = Array.from({ length: 6 }, (_, index) =>

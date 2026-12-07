@@ -167,6 +167,18 @@ describe("renderHtmlReport axis placement", () => {
   });
 });
 
+describe("renderHtmlReport findings that stand for several objects", () => {
+  it("says how many", () => {
+    const report = makeRunReport();
+    const leaky = report.routes[1];
+    if (leaky?.status !== "measured" || leaky.diff === null) throw new Error("fixture broken");
+    const base = leaky.diff.grownNodes[0];
+    if (base === undefined) throw new Error("fixture broken");
+    leaky.diff.grownNodes = [{ ...base, alike: { count: 159, largestBytes: 1024 } }];
+    expect(renderHtmlReport(report)).toContain("<td>1.65 MB in 159 objects</td>");
+  });
+});
+
 describe("renderHtmlReport peaks", () => {
   it("tabulates the peak of every class per cycle", () => {
     const html = renderHtmlReport(makeRunReport());

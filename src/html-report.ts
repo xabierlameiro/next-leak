@@ -1,7 +1,7 @@
 import { sharedCulpritNotes } from "./shared-culprit.js";
 import { effectiveVerdict, withdrawnByDisagreement } from "./confidence.js";
 import { gapCause } from "./attribution-gap.js";
-import { enclosingNote, shownFindings } from "./finding-selection.js";
+import { alikeNote, enclosingNote, shownFindings } from "./finding-selection.js";
 import { nodeComparisonText } from "./node-comparison.js";
 import { assessPeakPressure, describePeakPressure, retainedAfterLoad } from "./peak-pressure.js";
 import type { RouteReport, RunParameters, RunReport } from "./runner.js";
@@ -162,7 +162,7 @@ function measuredSection(route: RouteReport, parameters: RunParameters): string 
       return (
         `<tr><td>${finding.kind}</td><td>${escapeHtml(finding.nodeType)}</td>` +
         `<td>${escapeHtml(finding.name)}${escapeHtml(enclosingNote(enclosing))}</td>` +
-        `<td>${(finding.retainedBytes / MB).toFixed(2)} MB</td>` +
+        `<td>${(finding.retainedBytes / MB).toFixed(2)} MB${alikeNote(finding)}</td>` +
         `<td>${owner}</td></tr>`
       );
     })

@@ -82,8 +82,16 @@ export type NodeFinding = {
   kind: "grown" | "new";
   nodeType: string;
   name: string;
-  /** Retained-size delta for grown nodes; absolute retained size for new ones. */
+  /**
+   * Retained-size delta for grown nodes; absolute retained size for new ones,
+   * summed over the nodes in `alike` when there are any.
+   */
   retainedBytes: number;
+  /**
+   * Set on a new node that stands for several of the same kind, held the same
+   * way: how many there are, and the retained size of the largest.
+   */
+  alike?: { count: number; largestBytes: number };
   retainerChain: string;
   /** Bundler module ids seen along the chain (needs `resolveNumeric`). */
   moduleIds: number[];
@@ -428,7 +436,7 @@ export function diffAgainstBaseline(
   const bySize = (a: Candidate, b: Candidate): number =>
     b.finding.retainedBytes - a.finding.retainedBytes;
   const keptGrown = grown.sort(bySize).slice(0, resolved.maxFindings);
-  const keptFresh = fresh.sort(bySize).slice(0, resolved.maxFindings);
+  const keptFresh = groupAlike(fresh, baseline.nodeIds).sort(bySize).slice(0, resolved.maxFindings);
   linkContainment([...keptGrown, ...keptFresh]);
 
   return {
@@ -439,6 +447,72 @@ export function diffAgainstBaseline(
 }
 
 type Candidate = { node: HeapNodeLike; finding: NodeFinding };
+
+/** How many of a chain's nearest retainers say how a node is held. */
+const HELD_BY_HOPS = 3;
+
+/**
+ * The nearest retainers of a chain, without the positions that tell one
+ * sibling from the next: array indices, object ids, and how far along a linked
+ * list the node sits.
+ */
+function heldBy(chain: string): string {
+  const hops: string[] = [];
+  for (const hop of chain.replaceAll(/\d+/g, "#").split(" <- ")) {
+    if (hops.at(-1) !== hop) {
+      hops.push(hop);
+    }
+  }
+  return hops.slice(0, HELD_BY_HOPS).join(" <- ");
+}
+
+/**
+ * Folds new nodes of one kind, held the same way, into the largest of them.
+ *
+ * A leak made of many small objects never had one big enough to be named. On
+ * vercel/next.js#99077 (16.5.1, 40 requests) the heap grew 116.4 MB in 491
+ * objects of up to 0.21 MB, 178 of up to 0.63 MB and so on, and the ten
+ * findings went to the 1.2 MB nodes of the ISR cache's LRU, 23.5 MB in all,
+ * which the report then named as the culprit.
+ *
+ * Only the top of each new subtree is counted (a node whose dominator was
+ * already there, or is V8's root), so no byte is summed twice.
+ */
+function groupAlike(fresh: Candidate[], before: ReadonlySet<number>): Candidate[] {
+  const groups = new Map<string, Candidate[]>();
+  const kept: Candidate[] = [];
+  for (const candidate of fresh) {
+    const dominator = candidate.node.dominatorNode;
+    const top =
+      dominator !== undefined &&
+      dominator !== null &&
+      (before.has(dominator.id) || dominator.type === "synthetic" || dominator.id === candidate.node.id);
+    if (!top) {
+      kept.push(candidate);
+      continue;
+    }
+    const { nodeType, name, retainerChain: chain } = candidate.finding;
+    const key = `${nodeType}\0${name}\0${heldBy(chain)}`;
+    const group = groups.get(key);
+    if (group === undefined) {
+      groups.set(key, [candidate]);
+    } else {
+      group.push(candidate);
+    }
+  }
+  for (const group of groups.values()) {
+    const [largest, ...rest] = group.toSorted((a, b) => b.finding.retainedBytes - a.finding.retainedBytes);
+    if (largest === undefined) {
+      continue;
+    }
+    if (rest.length > 0) {
+      largest.finding.alike = { count: group.length, largestBytes: largest.finding.retainedBytes };
+      largest.finding.retainedBytes = group.reduce((sum, member) => sum + member.finding.retainedBytes, 0);
+    }
+    kept.push(largest);
+  }
+  return kept;
+}
 
 /**
  * Bounds the dominator walk. The tree is shallow in practice (the

@@ -107,6 +107,14 @@ describe("renderIssueMarkdown fidelity", () => {
     );
   });
 
+  it("says how many objects a finding stands for", () => {
+    const route = leakyRoute();
+    const base = route.diff?.grownNodes[0];
+    if (route.diff === null || base === undefined) throw new Error("fixture broken");
+    route.diff.grownNodes = [{ ...base, alike: { count: 159, largestBytes: 1024 } }];
+    expect(renderIssueMarkdown(route, makeRunReport())).toContain("1.65 MB in 159 objects retained");
+  });
+
   it("lists findings with size, owner and retainer chain", () => {
     const markdown = renderIssueMarkdown(leakyRoute(), makeRunReport());
     expect(markdown).toContain("**grown** `[object] Array` 1.65 MB retained (app — `src/app/leaky/page.tsx`)");
