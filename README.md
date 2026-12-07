@@ -876,6 +876,12 @@ have sent actually landed, and a verdict from the curve's shape rather than
 absolute sizes. Then it maps the retaining objects back to *your* source files
 through the build's source maps.
 
+## On real apps
+
+[`docs/real-apps.md`](./docs/real-apps.md) lists runs against open-source Next.js apps
+(cal.com, umami, tailwindcss.com and two blogs): one real leak found and reported upstream with a fix,
+and the runs that found nothing.
+
 ## Scope and limits (read before filing issues)
 
 

@@ -2616,6 +2616,33 @@ describe("confirming a borderline leak from a fresh server", () => {
       expect(report.routes[0]).toMatchObject({ status: "measured", maxOldSpaceMb: 2048, connections: 10 });
     });
 
+    it("gives the larger heap to a route that ran out only on its slower pass", async () => {
+      const appDir = await makeAppDir({ "/event-types/page": "app/event-types/page.js" });
+      const passes: Array<[number | undefined, number | undefined]> = [];
+      const report = await runMeasurement(
+        { appDir, bootstrapPath: "/fake/bootstrap.js", resolveInconclusive: false },
+        {
+          ...makeDeps([]),
+          memoryLimit: () => null,
+          ritual: async (options) => {
+            passes.push([options.maxOldSpaceMb, options.connections]);
+            if (options.connections === undefined) {
+              // cal.com's /event-types with a session, at 100 connections.
+              throw new LoadError("541 of 2000 requests failed", {
+                sent: 2000, ok2xx: 1459, non2xx: 0, errors: 541, timeouts: 541, durationSeconds: 60,
+              });
+            }
+            if (options.maxOldSpaceMb === undefined) {
+              throw diedWithALargeBaseline(options.route);
+            }
+            return ritualResult(options.route, [291 * MB, 291 * MB, 291 * MB, 291 * MB]);
+          },
+        }
+      );
+      expect(passes).toEqual([[undefined, undefined], [undefined, 10], [2048, 10]]);
+      expect(report.routes[0]).toMatchObject({ status: "measured", maxOldSpaceMb: 2048, connections: 10 });
+    });
+
     it("keeps the death when the larger heap runs out too, or the pass fails", async () => {
       const appDir = await makeAppDir({ "/apps/page": "app/apps/page.js" });
       const progress: string[] = [];
