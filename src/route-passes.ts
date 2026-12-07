@@ -644,7 +644,6 @@ async function measureWithResolution(
       connections: SLOW_ROUTE_CONNECTIONS,
       ...(nodePath !== undefined && { nodePath }),
     }).catch(roomierAfterSlowPass);
-    });
   }
 }
 
