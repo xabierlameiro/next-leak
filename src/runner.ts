@@ -9,6 +9,7 @@ import { diffSnapshotFiles } from "./heap-diff.js";
 import { DEFAULT_MAX_OLD_SPACE_MB } from "./launcher.js";
 import {
   discoverPagesRoutes,
+  discoverRewriteRoutes,
   discoverRoutes,
   type DiscoveredRoute,
   type PrerenderManifest,
@@ -298,7 +299,9 @@ async function planRun(
   // Both routers can leak, and an app may ship both. Pages entries come
   // second so an App Router route wins any path collision.
   const discovered = [...discoverRoutes(target.appPaths), ...discoverPagesRoutes(target.pages, target.routes?.i18n?.locales)];
-  const byPath = new Map(discovered.map((route) => [route.path, route]));
+  // First, so a page or a handler on the same path replaces the rewrite.
+  const rewrites = discoverRewriteRoutes(target.routes, options.routeFilter);
+  const byPath = new Map([...rewrites, ...discovered].map((route) => [route.path, route]));
   let routes = [...byPath.values()].sort((a, b) => a.path.localeCompare(b.path));
   if (options.routeFilter !== undefined && options.routeFilter.length > 0) {
     routes = filterRoutes(routes, options.routeFilter, progress);
