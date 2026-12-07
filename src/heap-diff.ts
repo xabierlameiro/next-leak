@@ -501,7 +501,7 @@ function groupAlike(fresh: Candidate[], before: ReadonlySet<number>): Candidate[
     }
   }
   for (const group of groups.values()) {
-    const [largest, ...rest] = group.sort((a, b) => b.finding.retainedBytes - a.finding.retainedBytes);
+    const [largest, ...rest] = group.toSorted((a, b) => b.finding.retainedBytes - a.finding.retainedBytes);
     if (largest === undefined) {
       continue;
     }
