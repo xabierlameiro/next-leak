@@ -238,6 +238,18 @@ describe("formatReport numeric fidelity", () => {
     expect(formatReport(report)).toContain("(-1.50 MB/1000 req)");
   });
 
+  it("says how many nodes a finding stands for", () => {
+    const report = makeRunReport();
+    const leaky = report.routes[1];
+    if (leaky?.status !== "measured" || leaky.diff === null) throw new Error("fixture broken");
+    const base = leaky.diff.grownNodes[0];
+    if (base === undefined) throw new Error("fixture broken");
+    leaky.diff.newNodes = [
+      { ...base, kind: "new", name: "Entry", retainedBytes: 3 * MB, alike: { count: 159, largestBytes: MB / 4 } },
+    ];
+    expect(formatReport(report)).toContain("↳ new [object] Entry 3.0 MB in 159 objects");
+  });
+
   it("lists at most three findings per route", () => {
     const report = makeRunReport();
     const leaky = report.routes[1];

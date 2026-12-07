@@ -4,7 +4,7 @@ import { noiseSentence } from "./harness-noise.js";
 import { gapCauseOfMany } from "./attribution-gap.js";
 import type { HeapSample } from "./control-server.js";
 import { classifyTrend, type TrendResult, type TrendVerdict } from "./trend.js";
-import { enclosingNote, shownFindings } from "./finding-selection.js";
+import { alikeNote, enclosingNote, shownFindings } from "./finding-selection.js";
 import { nodeComparisonText } from "./node-comparison.js";
 import { stoppedForSecurityUpgrade } from "./security-stop.js";
 import {
@@ -341,7 +341,7 @@ function diffFindingLines(route: FindingView): string[] {
     return [];
   }
   return shownFindings(route.diff).slice(0, 3).map(({ finding, index, enclosing }) => {
-    const size = formatMb(finding.retainedBytes);
+    const size = `${formatMb(finding.retainedBytes)}${alikeNote(finding)}`;
     const attribution = route.attribution?.findings[index];
     const owner = attribution === undefined ? null : ownerLabel(attribution);
     const detail = owner ?? (finding.retainerChain === "" ? "" : finding.retainerChain);
