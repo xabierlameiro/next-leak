@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.1](https://github.com/xabierlameiro/next-leak/compare/v0.29.0...v0.29.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* give the larger heap to a route that ran out of it on its slower pass ([#190](https://github.com/xabierlameiro/next-leak/issues/190)) ([32d2aab](https://github.com/xabierlameiro/next-leak/commit/32d2aab712e0cd72d76e0b7c123ae0b28526a94a))
+
 ## [0.29.0](https://github.com/xabierlameiro/next-leak/compare/v0.28.2...v0.29.0) (2026-12-06)
 
 
