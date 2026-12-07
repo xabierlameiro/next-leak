@@ -2643,7 +2643,7 @@ describe("confirming a borderline leak from a fresh server", () => {
       expect(report.routes[0]).toMatchObject({ status: "measured", maxOldSpaceMb: 2048, connections: 10 });
     });
 
-    it("keeps the death when the larger heap runs out too, or the pass fails", async () => {
+    it("keeps the death when the larger heap runs out too, and no verdict when that pass fails", async () => {
       const appDir = await makeAppDir({ "/apps/page": "app/apps/page.js" });
       const progress: string[] = [];
       const run = (second: (route: string) => Error) => {
@@ -2667,10 +2667,16 @@ describe("confirming a borderline leak from a fresh server", () => {
       });
       expect(again.routes[0]).toMatchObject({ status: "died-of-heap", reason: "ran out of heap in cycle 3" });
       const failed = await run(() => new Error("the server never became ready"));
-      expect(failed.routes[0]).toMatchObject({ status: "died-of-heap", reason: "ran out of heap in cycle 1" });
-      expect(progress.join("\n")).toContain(
-        "the 2048 MB pass of /apps (1/1) did not measure (the server never became ready) — keeping the first pass"
-      );
+      expect(failed.routes[0]).toMatchObject({
+        status: "failed",
+        reason: expect.stringContaining("the 2048 MB pass did not measure (the server never became ready)"),
+      });
+      expect(progress.join("\n")).toContain("failed /apps (1/1): ran out of heap at 512 MB with a baseline of");
+      const thrown = await run(() => "port taken" as unknown as Error);
+      expect(thrown.routes[0]).toMatchObject({
+        status: "failed",
+        reason: expect.stringContaining("the 2048 MB pass did not measure (port taken)"),
+      });
     });
 
     it("takes the death as the answer when the limit is the user's or the machine has no room", async () => {

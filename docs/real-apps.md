@@ -110,6 +110,9 @@ Commit `687afb4`, `solutions/blog`. Defaults.
   heap instead of being reported as a leak (0.29.0).
 - The same holds when the route only gets far enough to run out of heap on its slower,
   10-connection pass.
+- When the larger-heap pass cannot measure either, the route is reported as not measured
+  rather than as a leak: cal.com's `/settings/my-account/general` and
+  `/settings/developer/webhooks/new` read `leak` before this.
 - A build environment that sets `VERCEL=1` changes what Next emits: the vercel/examples blog
   went from 1 discovered route to 7 without it, tailwindcss.com from 4 to 25. Build the app
   the way it is deployed.

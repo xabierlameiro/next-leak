@@ -652,9 +652,9 @@ async function measureWithResolution(
  * larger one, and with fewer connections after that if the load then times out.
  *
  * Both happened on cal.com's `/apps`: with 2048 MB it no longer died, and 1052
- * of 5000 requests timed out at 100 connections. Whatever these passes end in,
- * the death at the run's own limit stays the finding unless one of them
- * measures, or runs out of heap again.
+ * of 5000 requests timed out at 100 connections. A route that runs out of heap
+ * again is reported as that death; one whose passes fail any other way was not
+ * measured.
  */
 async function measureWithRoomierHeap(
   context: MeasurementContext,
@@ -664,7 +664,8 @@ async function measureWithRoomierHeap(
   retry: {
     label: string;
     roomierMb: number;
-    death: HeapExhaustedError;
+    /** The heap the route held before any load, in bytes. */
+    baseline: number;
     dirSuffix: string;
     nodePath: string | undefined;
     /** Set when the route already timed out at the default: the pass starts there. */
@@ -672,7 +673,7 @@ async function measureWithRoomierHeap(
   }
 ): Promise<RouteReport> {
   const { progress } = context;
-  const { label, roomierMb, death, dirSuffix, nodePath } = retry;
+  const { label, roomierMb, dirSuffix, nodePath } = retry;
   const limitMb = RITUAL_DEFAULTS.maxOldSpaceMb;
   progress(
     `${label} ran out of heap at ${limitMb} MB with a baseline already over half of it: ` +
@@ -701,11 +702,18 @@ async function measureWithRoomierHeap(
     if (cause instanceof HeapExhaustedError && cause.limit === "heap") {
       return unmeasuredReport(route, requestPath, label, cause, progress);
     }
-    progress(
-      `the ${roomierMb} MB pass of ${label} did not measure ` +
-        `(${cause instanceof Error ? cause.message : String(cause)}) — keeping the first pass`
-    );
-    return unmeasuredReport(route, requestPath, label, death, progress);
+    // The death at the run's limit is not kept as the finding: with a baseline
+    // already over half of that limit it says the app did not fit, not that it
+    // leaks. cal.com's /settings/my-account/general died at 512 MB from a
+    // 272.2 MB baseline and timed out at 2048 MB (1873 of 2000 requests).
+    const why = cause instanceof Error ? cause.message : String(cause);
+    const baselineMb = (retry.baseline / MB).toFixed(1);
+    const reason =
+      `ran out of heap at ${limitMb} MB with a baseline of ${baselineMb} MB, already over half of it, ` +
+      `and the ${roomierMb} MB pass did not measure (${why}). Neither is a verdict about the route: ` +
+      `pass --max-old-space <mb> to match your deployment`;
+    progress(`failed ${label}: ${reason}`);
+    return { route: route.path, status: "failed", reason };
   }
 }
 
@@ -726,7 +734,7 @@ const ROOMIER_HEAP_FACTOR = 4;
 function roomierRetry(
   context: MeasurementContext,
   cause: unknown
-): { roomierMb: number; death: HeapExhaustedError } | null {
+): { roomierMb: number; baseline: number } | null {
   const { options, deps } = context;
   if (
     !(cause instanceof HeapExhaustedError) ||
@@ -743,7 +751,7 @@ function roomierRetry(
   }
   const roomierMb = limitMb * ROOMIER_HEAP_FACTOR;
   const machineBytes = (deps.memoryLimit ?? memoryLimitBytes)() ?? os.totalmem();
-  return (roomierMb + HEADROOM_PER_PROCESS_MB) * MB <= machineBytes ? { roomierMb, death: cause } : null;
+  return (roomierMb + HEADROOM_PER_PROCESS_MB) * MB <= machineBytes ? { roomierMb, baseline } : null;
 }
 
 const MB = 1024 * 1024;
