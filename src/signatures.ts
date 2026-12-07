@@ -167,6 +167,21 @@ const RAW_SIGNATURES: unknown[] = [
     },
   },
   {
+    id: "after-unsettled-promise",
+    title: "a promise given to `after()` that never settles keeps its request",
+    // Measured on 16.4.0-canary.26, 16.5.1 and 16.6.0-canary.6. No release with a fix yet.
+    nextRange: ">=16.4.0 <16.7.0",
+    cause:
+      "The server's awaiter keeps every promise passed to after() until it settles, " +
+      "and the handler it attaches captures the async context of the call. One that " +
+      "never settles holds its request for the life of the process: exactly the 1 MiB " +
+      "each request put in its context on the reproduction.",
+    issue: "https://github.com/vercel/next.js/issues/98561",
+    historical: false,
+    // The awaiter's set is the only thing that holds these promises.
+    match: { chainIncludes: "AwaiterMulti#object[.promises]" },
+  },
+  {
     id: "isr-shared-cache-controls",
     title: "every ISR path leaves its cache control in a process-wide map",
     // Measured on 16.4.0-canary.50; reported in production on 16.3.3 and 16.4.1.
@@ -225,14 +240,15 @@ export function matchSignatures(
     return [];
   }
 
-  const chains = [...diff.grownNodes, ...diff.newNodes].map((finding) => finding.retainerChain);
-  const matched: MatchedSignature[] = [];
+  const findings = [...diff.grownNodes, ...diff.newNodes];
+  const matched: { signature: Signature; chainBytes: number | null }[] = [];
   for (const signature of signatures) {
     if (!semver.satisfies(version, signature.nextRange)) {
       continue;
     }
     const wanted = [signature.match.chainIncludes ?? []].flat();
-    const byChain = chains.some((chain) => wanted.some((part) => chain.includes(part)));
+    const onChain = findings.filter((finding) => wanted.some((part) => finding.retainerChain.includes(part)));
+    const byChain = onChain.length > 0;
     const rule = signature.match.typeDeltaAbove;
     const byTypeDelta =
       rule !== undefined &&
@@ -244,16 +260,31 @@ export function matchSignatures(
         : byChain || byTypeDelta;
     if (hit) {
       matched.push({
-        id: signature.id,
-        title: signature.title,
-        cause: signature.cause,
-        issue: signature.issue,
-        historical: signature.historical,
+        signature,
+        chainBytes: byChain ? Math.max(...onChain.map((finding) => finding.retainedBytes)) : null,
       });
     }
   }
-  return matched;
+  const largest = Math.max(0, ...matched.map((match) => match.chainBytes ?? 0));
+  return matched
+    .filter((match) => match.chainBytes === null || match.chainBytes * SIDE_EFFECT_RATIO >= largest)
+    .map(({ signature }) => ({
+      id: signature.id,
+      title: signature.title,
+      cause: signature.cause,
+      issue: signature.issue,
+      historical: signature.historical,
+    }));
 }
+
+/**
+ * A cause whose chain holds this many times less than another matched cause is
+ * that cause's side effect, not a second one. On the vercel/next.js#98561
+ * reproduction the awaiter's promises held 1224.7 MB, and the requests kept
+ * alive by them each carried undici's abort listener, 1.0 MB in all, which
+ * read as #84884.
+ */
+const SIDE_EFFECT_RATIO = 10;
 
 /** Reads the measured app's Next.js version from its standalone bundle. */
 export async function readNextVersion(appDir: string): Promise<string | null> {

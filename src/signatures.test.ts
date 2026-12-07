@@ -304,6 +304,34 @@ describe("signatures matched by chain alone", () => {
     expect(ids(SIGNALS, "16.3.5")).toEqual([]);
   });
 
+  it("names the awaiter of after(), and not the abort listeners of the requests it keeps", () => {
+    // The two chains of one run on the vercel/next.js#98561 reproduction (16.5.1, Node 22.23).
+    const AWAITER =
+      "AwaiterMulti#object[.promises] <- AwaiterOnce#object[.awaiter] <- system / Context#object[.this] <- #closure[.context] " +
+      "<- Object#object[.waitUntil]";
+    const LISTENER =
+      "system / Context#object[.previous] <- abort#closure[.context] <- Listener#object[.callback] <- Object#object[.next] " +
+      "<- #array[.6] <- Map#object[.table] <- AbortSignal#object[.<symbol kEvents>]";
+    const node = (retainerChain: string, megabytes: number) => ({
+      kind: "grown" as const,
+      nodeType: "object",
+      name: "",
+      retainedBytes: megabytes * 1024 * 1024,
+      retainerChain,
+      moduleIds: [],
+    });
+    const matched = (nodes: ReturnType<typeof node>[], version: string) =>
+      matchSignatures({ typeDeltas: [], grownNodes: nodes, newNodes: [] }, version).map((signature) => signature.id);
+    expect(matched([node(AWAITER, 1223.4), node(LISTENER, 1)], "16.5.1")).toEqual(["after-unsettled-promise"]);
+    expect(matched([node(AWAITER, 1223.4)], "16.6.0-canary.6")).toEqual(["after-unsettled-promise"]);
+    expect(matched([node(AWAITER, 1223.4)], "16.3.5")).toEqual([]);
+    // Two causes of comparable size are both named.
+    expect(matched([node(AWAITER, 12), node(LISTENER, 8)], "16.5.1")).toEqual([
+      "proxy-fetch-abort-listener-cycle",
+      "after-unsettled-promise",
+    ]);
+  });
+
   it("names the shared cache controls of ISR paths", () => {
     // The chain of the vercel/next.js#99335 reproduction on 16.4.0-canary.50.
     const CONTROLS =
