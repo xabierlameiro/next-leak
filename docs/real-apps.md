@@ -20,7 +20,7 @@ why.
 
 ## cal.com
 
-Commit `ae027bb`, `apps/web`, Postgres with the seed data, no session. `--ci` (4 cycles ×
+Commit `ae027bb`, `apps/web`, Postgres with the migrations applied and no users, so no session. `--ci` (4 cycles ×
 2000 requests).
 
 22 routes measured: 7 stable, 5 saturating, 8 pressure, 2 leak. 43 failed, 30 of them because
