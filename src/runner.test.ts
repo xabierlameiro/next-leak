@@ -2672,6 +2672,11 @@ describe("confirming a borderline leak from a fresh server", () => {
         reason: expect.stringContaining("the 2048 MB pass did not measure (the server never became ready)"),
       });
       expect(progress.join("\n")).toContain("failed /apps (1/1): ran out of heap at 512 MB with a baseline of");
+      const thrown = await run(() => "port taken" as unknown as Error);
+      expect(thrown.routes[0]).toMatchObject({
+        status: "failed",
+        reason: expect.stringContaining("the 2048 MB pass did not measure (port taken)"),
+      });
     });
 
     it("takes the death as the answer when the limit is the user's or the machine has no room", async () => {

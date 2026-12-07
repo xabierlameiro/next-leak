@@ -664,7 +664,8 @@ async function measureWithRoomierHeap(
   retry: {
     label: string;
     roomierMb: number;
-    death: HeapExhaustedError;
+    /** The heap the route held before any load, in bytes. */
+    baseline: number;
     dirSuffix: string;
     nodePath: string | undefined;
     /** Set when the route already timed out at the default: the pass starts there. */
@@ -672,7 +673,7 @@ async function measureWithRoomierHeap(
   }
 ): Promise<RouteReport> {
   const { progress } = context;
-  const { label, roomierMb, death, dirSuffix, nodePath } = retry;
+  const { label, roomierMb, dirSuffix, nodePath } = retry;
   const limitMb = RITUAL_DEFAULTS.maxOldSpaceMb;
   progress(
     `${label} ran out of heap at ${limitMb} MB with a baseline already over half of it: ` +
@@ -706,7 +707,7 @@ async function measureWithRoomierHeap(
     // leaks. cal.com's /settings/my-account/general died at 512 MB from a
     // 272.2 MB baseline and timed out at 2048 MB (1873 of 2000 requests).
     const why = cause instanceof Error ? cause.message : String(cause);
-    const baselineMb = ((death.evidence.memorySamples[0]?.heapUsed ?? 0) / MB).toFixed(1);
+    const baselineMb = (retry.baseline / MB).toFixed(1);
     const reason =
       `ran out of heap at ${limitMb} MB with a baseline of ${baselineMb} MB, already over half of it, ` +
       `and the ${roomierMb} MB pass did not measure (${why}). Neither is a verdict about the route: ` +
@@ -733,7 +734,7 @@ const ROOMIER_HEAP_FACTOR = 4;
 function roomierRetry(
   context: MeasurementContext,
   cause: unknown
-): { roomierMb: number; death: HeapExhaustedError } | null {
+): { roomierMb: number; baseline: number } | null {
   const { options, deps } = context;
   if (
     !(cause instanceof HeapExhaustedError) ||
@@ -750,7 +751,7 @@ function roomierRetry(
   }
   const roomierMb = limitMb * ROOMIER_HEAP_FACTOR;
   const machineBytes = (deps.memoryLimit ?? memoryLimitBytes)() ?? os.totalmem();
-  return (roomierMb + HEADROOM_PER_PROCESS_MB) * MB <= machineBytes ? { roomierMb, death: cause } : null;
+  return (roomierMb + HEADROOM_PER_PROCESS_MB) * MB <= machineBytes ? { roomierMb, baseline } : null;
 }
 
 const MB = 1024 * 1024;
