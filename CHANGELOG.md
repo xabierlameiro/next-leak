@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.30.0](https://github.com/xabierlameiro/next-leak/compare/v0.29.2...v0.30.0) (2026-12-07)
+
+
+### Features
+
+* list rewrites to another origin and measure them when named ([#194](https://github.com/xabierlameiro/next-leak/issues/194)) ([099aa84](https://github.com/xabierlameiro/next-leak/commit/099aa84564b8b76868b78a94f7c3ef47f04d1fa4))
+
+
+### Bug Fixes
+
+* name the after() awaiter as a known cause, not the listeners it keeps alive ([#196](https://github.com/xabierlameiro/next-leak/issues/196)) ([33e70e3](https://github.com/xabierlameiro/next-leak/commit/33e70e3a1ba6eb69d286ffd713c361a9fe0f830e))
+
 ## [0.29.2](https://github.com/xabierlameiro/next-leak/compare/v0.29.1...v0.29.2) (2026-12-07)
 
 
