@@ -69,6 +69,10 @@ npx next-leak .
 #    add --quick for a shorter first run: 2000 requests per cycle, less sensitive to slow leaks
 ```
 
+How long: on a five-route app (Next 16.4.6, 4 cores) the default run took 19 to
+20 minutes and `--quick` 10.5, each including the second pass on the routes that
+came out `saturating`. `--routes` narrows it to the ones you care about.
+
 Does it only happen in production? `next-leak analyze` diffs two heap snapshots
 you took there, with no local reproduction:
 [docs/production.md](./docs/production.md).
@@ -713,6 +717,12 @@ load and measures a route twice only when the second pass can change the job's
 result. On a production blog (Pages Router, three routes, 2026-12-03) that was
 4 min 32 s and 3 min 57 s against 9 min 53 s and 10 min 7 s for `--quick`, with
 the same three verdicts in all four runs.
+
+`leak` is the verdict to gate on. Over eight runs of a five-route app with one
+leaking route (three `--quick`, five default, 2026-12-08) that route was `leak`
+all eight times, at +9.93 to +10.12 MB per 1000 requests, and no other route
+ever was. The four healthy ones came out `stable` or `saturating`, so adding
+`saturating` to `fail-on` would have failed every one of those runs.
 
 ## Snapshots you already have: `next-leak analyze`
 
