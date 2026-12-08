@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.1](https://github.com/xabierlameiro/next-leak/compare/v0.31.0...v0.31.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* keep wide flags apart from their description in --help ([#203](https://github.com/xabierlameiro/next-leak/issues/203)) ([6a061e6](https://github.com/xabierlameiro/next-leak/commit/6a061e6681674422a6fffbb984c44a1eb2105c46))
+
 ## [0.31.0](https://github.com/xabierlameiro/next-leak/compare/v0.30.0...v0.31.0) (2026-12-08)
 
 
