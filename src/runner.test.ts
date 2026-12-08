@@ -1936,6 +1936,22 @@ describe("attribution gaps are distinguishable", () => {
     expect(route.attributionGap?.detail).toContain("--requests 2000");
   });
 
+  it("points at --warmup when the baseline is the snapshot that does not fit", async () => {
+    // The baseline is written before the first cycle, so no --requests would
+    // have made it smaller. Seen on the vercel/next.js#99077 reproduction.
+    const { constants } = await import("node:buffer");
+    const { SnapshotError } = await import("./heap-diff.js");
+    const report = await runWithDiff(async (baseline) => {
+      throw new SnapshotError("heap snapshot parses 1024 MB", constants.MAX_STRING_LENGTH * 2, baseline);
+    });
+
+    const route = report.routes[0];
+    if (route?.status !== "measured") throw new Error("route should be measured");
+    // 200 warm-up requests produced twice the ceiling: 200 × (1/2) × 0.8 = 80.
+    expect(route.attributionGap?.detail).toContain("--warmup 80");
+    expect(route.attributionGap?.detail).not.toContain("Around --requests");
+  });
+
   it("leaves no gap when the diff ran and simply found nothing", async () => {
     const report = await runWithDiff(async () => ({
       typeDeltas: [],
