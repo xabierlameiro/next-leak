@@ -3,7 +3,7 @@
 [![npm](https://img.shields.io/npm/v/next-leak.svg)](https://www.npmjs.com/package/next-leak)
 [![CI](https://github.com/xabierlameiro/next-leak/actions/workflows/ci.yml/badge.svg)](https://github.com/xabierlameiro/next-leak/actions/workflows/ci.yml)
 [![node](https://img.shields.io/node/v/next-leak.svg)](https://nodejs.org)
-[![license](https://img.shields.io/npm/l/next-leak.svg)](./LICENSE) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/xabierlameiro/next-leak/badge)](https://scorecard.dev/viewer/?uri=github.com/xabierlameiro/next-leak)
+[![license](https://img.shields.io/npm/l/next-leak.svg)](./LICENSE) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/xabierlameiro/next-leak/badge)](https://scorecard.dev/viewer/?uri=github.com/xabierlameiro/next-leak) [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17528/badge)](https://www.bestpractices.dev/projects/17528)
 
 > Find out whether your Next.js app actually leaks memory — how much, on which route, and whose fault it is.
 
