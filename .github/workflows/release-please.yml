@@ -11,17 +11,18 @@ on:
         description: Tag to publish (e.g. v0.1.1)
         required: true
 
-permissions:
-  contents: write
-  pull-requests: write
-  # OIDC for npm trusted publishing — no long-lived token anywhere.
-  id-token: write
+# Nothing at the workflow level: each job asks for what it needs.
+permissions: {}
 
 concurrency: release-${{ github.ref }}
 
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    permissions:
+      # Opens and updates the release pull request, tags and creates the release.
+      contents: write
+      pull-requests: write
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
@@ -38,7 +39,7 @@ jobs:
       # .release-please-manifest.json. The release type still says `node` —
       # it just lives in the config file now, where the rest of the settings
       # can be seen and honoured alongside it.
-      - uses: googleapis/release-please-action@v5
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5
         id: release
 
   publish:
@@ -47,13 +48,14 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      # OIDC for npm trusted publishing — no long-lived token anywhere.
       id-token: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ inputs.tag || needs.release-please.outputs.tag_name }}
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
