@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.0](https://github.com/xabierlameiro/next-leak/compare/v0.31.1...v0.32.0) (2026-12-08)
+
+
+### Features
+
+* show a first run and the common options first in --help ([#209](https://github.com/xabierlameiro/next-leak/issues/209)) ([31c14f8](https://github.com/xabierlameiro/next-leak/commit/31c14f8aeb49016d172516ee77954b565c937b10))
+
 ## [0.31.1](https://github.com/xabierlameiro/next-leak/compare/v0.31.0...v0.31.1) (2026-12-08)
 
 
