@@ -55,7 +55,7 @@ runs:
   using: composite
   steps:
     - if: inputs.baseline == 'true' && github.event_name == 'pull_request'
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ${{ runner.temp }}/next-leak-base
         key: next-leak-base-${{ inputs.app-dir }}-${{ github.event.pull_request.base.sha }}
@@ -80,7 +80,7 @@ runs:
         GH_TOKEN: ${{ inputs.github-token }}
 
     - if: always() && inputs.report-artifact != '' && steps.run.outputs.report != ''
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
         name: ${{ inputs.report-artifact }}
         path: ${{ steps.run.outputs.report }}
@@ -88,7 +88,7 @@ runs:
         overwrite: true
 
     - if: always() && steps.run.outputs.save-base == 'true'
-      uses: actions/cache/save@v6
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ${{ runner.temp }}/next-leak-base
         key: next-leak-base-${{ inputs.app-dir }}-${{ github.sha }}
