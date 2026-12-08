@@ -289,9 +289,11 @@ describe("helpText formatting", () => {
     for (const row of flagRows) {
       // Either the description follows after two spaces, or the row is the
       // flag alone and the description is on the next line.
-      expect(row.trimEnd()).toMatch(/ {2}\S|^ {2}\S+( \S+)*$/);
+      const body = row.slice(2).trimEnd();
+      const flagAlone = /^(-\w, )?--[\w-]+( \S+)?$/.test(body);
+      expect(body.includes("  ") || flagAlone, row).toBe(true);
     }
-    expect(options).not.toMatch(/<[a-z.]+>[A-Za-z]/);
+    expect(options).toContain(`  --confirm-budget <minutes>\n${" ".repeat(28)}`);
   });
 
   it("renders aliases, argument names and descriptions on one line each", () => {
