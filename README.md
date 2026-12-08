@@ -73,6 +73,16 @@ Does it only happen in production? `next-leak analyze` diffs two heap snapshots
 you took there, with no local reproduction:
 [docs/production.md](./docs/production.md).
 
+Routes behind a login? Without a session they answer 401 or 403, and the run
+reports that instead of measuring them. Put the header your app expects in
+`next-leak.config.json`, in the app dir; it is sent with every request:
+
+```json
+{ "headers": { "cookie": "session=<a valid session>" } }
+```
+
+An `authorization` header goes in the same place.
+
 Measuring a memory problem you see in development instead? `npx next-leak dev .`
 runs the same measurement on `next dev`, with no build.
 
