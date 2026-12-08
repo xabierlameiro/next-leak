@@ -54,6 +54,15 @@ const routeRequestSchema = z
         'a GET request carries no body — set "method" to the one the handler reads it from ' +
         '(POST, PUT, PATCH or DELETE), or drop "body"',
       path: ["body"],
+    }),
+    // The readiness probe sends the body with the marker as `0`, so a body
+    // that is only JSON with a number there passes every check before the load
+    // and then fails on every request of it, where the marker is a text id.
+    z.refine((request) => request.body === undefined || !unquotedUniqueMarker(request.body), {
+      message:
+        '"{n}" becomes a text id, not a number, so in a JSON body it has to sit inside a string — ' +
+        'write "{n}" in quotes, or use "{n%N}" for a number',
+      path: ["body"],
     })
   );
 
@@ -204,6 +213,14 @@ export function probeInit(request: RouteRequest | undefined): { method?: string;
     method: request.method,
     ...(request.body !== undefined && { body: probeRequestPath(request.body) }),
   };
+}
+
+/** A JSON body whose `{n}` stands where only a number would parse. */
+function unquotedUniqueMarker(body: string): boolean {
+  if (!body.includes(UNIQUE_MARKER)) {
+    return false;
+  }
+  return isJson(body.split(UNIQUE_MARKER).join("0")) && !isJson(body.split(UNIQUE_MARKER).join("x"));
 }
 
 function isJson(text: string): boolean {
