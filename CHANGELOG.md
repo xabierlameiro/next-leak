@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.33.0](https://github.com/xabierlameiro/next-leak/compare/v0.32.0...v0.33.0) (2026-12-08)
+
+
+### Features
+
+* measure a route with the method and body set in next-leak.config.json ([#218](https://github.com/xabierlameiro/next-leak/issues/218)) ([7832270](https://github.com/xabierlameiro/next-leak/commit/783227095a34aee7678dce5ccbd136680d25232c))
+
 ## [0.32.0](https://github.com/xabierlameiro/next-leak/compare/v0.31.1...v0.32.0) (2026-12-08)
 
 
