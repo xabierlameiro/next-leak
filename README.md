@@ -817,15 +817,14 @@ and the runs that found nothing.
 
 ### Support matrix
 
-What each command measures and where it is known to work. "untested" means
-the code does not reject it and no measurement here covers it; "no" means the
+What each command measures and where it is known to work. "no" means the
 tool refuses or cannot do it.
 
 | Measures | App Router | Pages Router | Route handlers | ISR / `use cache` | Turbopack | webpack | Owner attribution | Node | OS | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Server (`next-leak`) | yes | accepted (untested here) | yes | ISR routes are driven with the build's revalidate header; `use cache` measured (#97938, #100492) | yes | yes | file or package. Turbopack builds as they are; webpack builds need `experimental.serverSourceMaps` | >= 22 | Linux, macOS; Windows rejected | needs `output: "standalone"`, or `--server <file>` for a custom server |
-| `next-leak dev` | yes | accepted (untested here) | yes | not driven: no build manifest, so no revalidate header | yes (#99983) | yes, with `--dev-flags webpack` | file or package, from the dev server's sourcemaps (Turbopack) or module script names (webpack) | >= 22 | Linux, macOS; Windows rejected | no build needed; samples the process `next dev` forks; `--compile` measures compile growth (#98707), `--edits` what edits leave behind (#100367) |
-| `next-leak build` | n/a (samples static-generation workers) | n/a | n/a | n/a | yes (#100064, #97802) | untested | `--attribute` only, Turbopack builds only | >= 22 | Linux, macOS; Windows rejected | no standalone output needed; `experimental.workerThreads: true` rejected |
+| Server (`next-leak`) | yes | yes (16.4.6: a page, a `getServerSideProps` page and API routes; a leak in a module an API route imports is attributed to the route's file) | yes | ISR routes are driven with the build's revalidate header; `use cache` measured (#97938, #100492) | yes | yes | file or package. Turbopack builds as they are; webpack builds need `experimental.serverSourceMaps`, and then name the route's file rather than the module it imports (16.4.6); without it the finding is unattributed | >= 22 | Linux, macOS; Windows rejected | needs `output: "standalone"`, or `--server <file>` for a custom server |
+| `next-leak dev` | yes | yes (16.4.6; a leak in an imported module is attributed to that module) | yes | not driven: no build manifest, so no revalidate header | yes (#99983) | yes, with `--dev-flags webpack` | file or package, from the dev server's sourcemaps (Turbopack) or module script names (webpack) | >= 22 | Linux, macOS; Windows rejected | no build needed; samples the process `next dev` forks; `--compile` measures compile growth (#98707), `--edits` what edits leave behind (#100367) |
+| `next-leak build` | n/a (samples static-generation workers) | n/a | n/a | n/a | yes (#100064, #97802) | no on Next 16: the command runs `next build` without flags, which is Turbopack | `--attribute` only, Turbopack builds only | >= 22 | Linux, macOS; Windows rejected | no standalone output needed; `experimental.workerThreads: true` rejected |
 
 Node and OS limits come from one startup check shared by all three commands.
 
@@ -846,7 +845,11 @@ Node and OS limits come from one startup check shared by all three commands.
   [#97757](https://github.com/vercel/next.js/issues/97757) reproduction (16.3.2,
   Node 22, the destination pointed at a local server) `/proxy` reads `stable`,
   +0.02 MB per 1000 requests over 40,000, while the server prints the
-  `MaxListenersExceededWarning` on every response. Entries with `has` or
+  `MaxListenersExceededWarning` on every response. With Sentry taken out of
+  the reproduction and both rewrites pointed at a local server, `/proxy` and the
+  `/monitoring` tunnel route read `stable` on 16.3.2 and on 16.4.6, as a GET and
+  as a POST, +0.00 to +0.01 MB per 1000 requests over 40,000 each, and that
+  setup printed no warning. Entries with `has` or
   `missing` conditions, or a pattern in the source, are not listed.
 - **Disk.** A standalone server writes every ISR render next to the build, and
   with `{n}` every request is a new page: on the [#97938](https://github.com/vercel/next.js/issues/97938)
