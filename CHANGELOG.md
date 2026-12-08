@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.31.0](https://github.com/xabierlameiro/next-leak/compare/v0.30.0...v0.31.0) (2026-12-08)
+
+
+### Features
+
+* report many small new objects of one kind as a single finding ([#197](https://github.com/xabierlameiro/next-leak/issues/197)) ([50e71aa](https://github.com/xabierlameiro/next-leak/commit/50e71aa94e7bdd3f7ffcef8162e162efa14b0666))
+
+
+### Bug Fixes
+
+* advise a lower --warmup when the baseline snapshot is the one too large to diff ([#198](https://github.com/xabierlameiro/next-leak/issues/198)) ([d727cc9](https://github.com/xabierlameiro/next-leak/commit/d727cc908650dcc79a40629e438cbd29b3c05e81))
+* list findings by size across grown and new objects ([#199](https://github.com/xabierlameiro/next-leak/issues/199)) ([5b546ed](https://github.com/xabierlameiro/next-leak/commit/5b546ed8a6fb631b198d7dd0a956d1b038c1c274))
+
 ## [0.30.0](https://github.com/xabierlameiro/next-leak/compare/v0.29.2...v0.30.0) (2026-12-07)
 
 
