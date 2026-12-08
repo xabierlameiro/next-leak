@@ -296,6 +296,20 @@ describe("helpText formatting", () => {
     expect(options).toContain(`  --confirm-budget <minutes>\n${" ".repeat(28)}`);
   });
 
+  it("puts a first run before the full usage, and the common flags before the rest", () => {
+    expect(help.indexOf("Start here:")).toBeLessThan(help.indexOf("Usage:"));
+    expect(help).toContain("  next-leak . --quick ");
+    const common = help.slice(help.indexOf("Options:"), help.indexOf("More options:"));
+    const rest = help.slice(help.indexOf("More options:"), help.indexOf("Exit codes:"));
+    for (const flag of ["--routes", "--quick", "--ci", "--requests", "--cycles", "--warmup", "--fail-on", "--output"]) {
+      expect(common, flag).toContain(`  ${flag} `);
+      expect(rest.split("\n").some((line) => line.startsWith(`  ${flag} `)), flag).toBe(false);
+    }
+    expect(common).not.toContain("--connections");
+    expect(rest).toContain("  --connections");
+    expect(rest).toContain("  -h, --help");
+  });
+
   it("renders aliases, argument names and descriptions on one line each", () => {
     expect(help).toContain("  --routes <list>           Only measure these routes");
     expect(help).toContain("  -h, --help                Show this help");
