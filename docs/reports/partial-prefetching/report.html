@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>next-leak — /tmp/w/c</title>
+<style>
+body{font:14px/1.5 system-ui,sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem;color:#222;background:#fff}
+h1{font-size:1.3rem} h2{font-size:1rem;margin:1.5rem 0 .3rem}
+.badge{color:#fff;border-radius:4px;padding:1px 8px;font-size:.8rem}
+table{border-collapse:collapse;font-size:.85rem;margin:.5rem 0}
+td,th{border:1px solid #ddd;padding:2px 8px;text-align:left}
+.curve,.meta{color:#555;font-size:.85rem} .axis{font-size:9px;fill:#888}
+.warn{color:#8a5a00;background:#fff8e6;border-left:3px solid #e67e22;padding:.4rem .7rem;font-size:.85rem}
+code{background:#f4f4f4;padding:0 4px;border-radius:3px}
+</style></head><body>
+<h1>next-leak report</h1>
+<p class="meta">/tmp/w/c · 2026-12-08T22:25:04.897Z · node v22.23.5 · linux/x64 · next 16.5.1 · next-leak 0.33.1</p>
+<p class="meta">3 cycles × 20 requests · heap cap 4096 MB · growth gate 256 KiB/cycle</p>
+<section><h2><span class="badge" style="background:#c0392b">leak</span> <code>/timer/[slug]</code></h2><svg viewBox="0 0 320 96" width="320" height="96" role="img"><text x="8" y="10" class="axis">276.4 MB</text><text x="8" y="95" class="axis">114.6 MB</text><polyline points="8.0,88.0 109.3,56.6 210.7,33.3 312.0,8.0" fill="none" stroke="#c0392b" stroke-width="2"/><circle cx="8.0" cy="88.0" r="2.5" fill="#c0392b"/><circle cx="109.3" cy="56.6" r="2.5" fill="#c0392b"/><circle cx="210.7" cy="33.3" r="2.5" fill="#c0392b"/><circle cx="312.0" cy="8.0" r="2.5" fill="#c0392b"/></svg><p class="curve">heap 114.6 → 178.1 → 225.2 → 276.4 MB · 2458.53 MB/1000 req</p><ul class="warn"><li>every request asked this ISR route for a key it had never cached, so storing them is part of the 49.17 MB/cycle — and here the usual remedy does not apply: bounding the keys ({n%N}) hands the requests back to the ISR cache, so the run would drive revalidation and measure Next's other path rather than a cleaner version of this one. Run it both ways and compare before attributing this to anyone</li></ul><table><tr><th>peak during</th><th>heap</th><th>external</th><th>arrayBuffers</th><th>rss</th></tr><tr><td>cycle 1</td><td>216.2 MB</td><td>115.3 MB</td><td>110.4 MB</td><td>1107.7 MB</td></tr><tr><td>cycle 2</td><td>318.1 MB</td><td>177.0 MB</td><td>171.2 MB</td><td>1201.7 MB</td></tr><tr><td>cycle 3</td><td>351.1 MB</td><td>216.8 MB</td><td>213.1 MB</td><td>1231.6 MB</td></tr></table><table><tr><th>kind</th><th>type</th><th>node</th><th>retained</th><th>owner</th></tr><tr><td>new</td><td>object</td><td>Object</td><td>49.58 MB in 240 objects</td><td>—</td></tr><tr><td>new</td><td>object</td><td>Error</td><td>24.65 MB in 54 objects</td><td>—</td></tr><tr><td>new</td><td>object</td><td>LRUNode</td><td>14.61 MB in 12 objects</td><td>framework (next)</td></tr><tr><td>new</td><td>object</td><td>eP</td><td>10.63 MB in 77 objects</td><td>—</td></tr><tr><td>new</td><td>object</td><td>ArrayBuffer</td><td>9.70 MB in 30 objects</td><td>framework (next)</td></tr><tr><td>new</td><td>object</td><td>Promise</td><td>9.61 MB in 60 objects</td><td>—</td></tr></table></section>
+
+
+
+
+<p class="meta">Raw snapshots and run.json live next to this file — verify in Chrome DevTools → Memory → Load.</p>
+</body></html>
