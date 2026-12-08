@@ -3,6 +3,7 @@ import path from "node:path";
 import * as z from "zod/mini";
 import "./zod-messages.js";
 import type { Parser } from "./parser.js";
+import { REQUEST_METHODS, type RequestMethod, type RequestShape } from "./request-shape.js";
 
 /**
  * `next-leak.config.json` in the target app dir: sample values for dynamic
@@ -21,6 +22,35 @@ const sampleValueSchema = z.string().check(
   })
 );
 
+const bodySchema = z.string().check(
+  z.refine((value) => !(value.includes("{n}") && /\{n%\d+\}/.test(value)), {
+    message: 'a request body cannot carry both "{n}" and "{n%N}" — pick one',
+  })
+);
+
+/**
+ * What a route is measured with when GET is not what it answers. A body needs
+ * a method that carries one, and its markers follow the rules sample values
+ * do: `{n}` and `{n%N}` never together (silently preferring one would measure a
+ * cardinality nobody asked for), and a bound of at least 1.
+ */
+const requestSchema = z
+  .strictObject({
+    method: z.optional(z.enum(REQUEST_METHODS)),
+    body: z.optional(bodySchema),
+  })
+  .check(
+    z.refine((request) => request.body === undefined || (request.method !== undefined && request.method !== "GET"), {
+      message:
+        'a request body cannot be sent with GET — set "method" to POST, PUT, PATCH or DELETE (a body without a method is read as GET)',
+      path: ["body"],
+    }),
+    z.refine((request) => request.body === undefined || !/\{n%0+\}/.test(request.body), {
+      message: '"{n%0}" has no values to cycle through — use "{n%N}" with N of at least 1',
+      path: ["body"],
+    })
+  );
+
 const routeConfigSchema: Parser<RouteConfig> = z
   .strictObject({
     params: z.optional(z.record(z.string(), sampleValueSchema)),
@@ -34,6 +64,18 @@ const routeConfigSchema: Parser<RouteConfig> = z
     headers: z.optional(z.record(z.string(), z.string())),
     /** Query string appended per route template, e.g. `"weightKb=2048"`. */
     query: z.optional(z.record(z.string(), z.string())),
+    /**
+     * Method and body per route template, keyed like `query` (a template, a
+     * `prefix/*` pattern or `"*"`), e.g.
+     * `{ "/api/items": { "method": "POST", "body": "{\"name\":\"item-{n}\"}" } }`.
+     *
+     * Every request is a GET unless a route says otherwise, and a handler that
+     * only exports `POST` answers 405 to one. `{n}` and `{n%N}` in the body
+     * mean what they mean in a sample value, expanded per request. The
+     * `Content-Type` defaults to `application/json` when the body is JSON and
+     * `text/plain` when not; a `Content-Type` under `headers` wins.
+     */
+    requests: z.optional(z.record(z.string(), requestSchema)),
     /**
      * Simulates clients that give up before the response arrives (closed
      * tabs, load-balancer timeouts, bots). Several real leaks only exist on
@@ -77,6 +119,7 @@ export type RouteConfig = {
   routes?: Record<string, Record<string, string>> | undefined;
   headers?: Record<string, string> | undefined;
   query?: Record<string, string> | undefined;
+  requests?: Record<string, { method?: RequestMethod | undefined; body?: string | undefined }> | undefined;
   abandonAfterMs?: number | undefined;
   abandonFrom?: "first-byte" | "request" | undefined;
 };
@@ -109,24 +152,39 @@ export async function loadRouteConfig(appDir: string): Promise<RouteConfig> {
 }
 
 /**
- * The query string configured for a route: its own entry, or else the longest
- * `prefix/*` entry it falls under (`"*"` covers every route).
+ * The entry configured for a route (`query`, `requests`): its own, or else the
+ * longest `prefix/*` entry it falls under (`"*"` covers every route).
  *
  * umami validates a date range on 27 routes under `/api/websites/[websiteId]/`;
  * naming each one in the config is 27 lines that say the same thing.
  */
-function queryFor(routeTemplate: string, queries: RouteConfig["query"]): string | undefined {
-  if (queries === undefined) return undefined;
-  const own = queries[routeTemplate];
+function byTemplate<T>(routeTemplate: string, entries: Record<string, T> | undefined): T | undefined {
+  if (entries === undefined) return undefined;
+  const own = entries[routeTemplate];
   if (own !== undefined) return own;
   let best: string | undefined;
-  for (const pattern of Object.keys(queries)) {
+  for (const pattern of Object.keys(entries)) {
     if (pattern !== "*" && !pattern.endsWith("/*")) continue;
     const prefix = pattern.slice(0, -1);
     if (!routeTemplate.startsWith(prefix)) continue;
     if (best === undefined || pattern.length > best.length) best = pattern;
   }
-  return best === undefined ? undefined : queries[best];
+  return best === undefined ? undefined : entries[best];
+}
+
+const queryFor = (routeTemplate: string, queries: RouteConfig["query"]): string | undefined =>
+  byTemplate(routeTemplate, queries);
+
+/**
+ * The method and body configured for a route, or `undefined` for the plain GET
+ * every route gets by default (including an entry that only says `GET`).
+ */
+export function requestFor(routeTemplate: string, config: RouteConfig): RequestShape | undefined {
+  const entry = byTemplate(routeTemplate, config.requests);
+  if (entry === undefined || entry.method === undefined || entry.method === "GET") {
+    return undefined;
+  }
+  return { method: entry.method, ...(entry.body !== undefined && { body: entry.body }) };
 }
 
 const SEGMENT_PATTERN = /^\[(\[)?(\.\.\.)?([^\]]+?)\]?\]$/;

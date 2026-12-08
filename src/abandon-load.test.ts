@@ -1,6 +1,6 @@
 import http from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
-import { runAbandonPhase } from "./abandon-load.js";
+import { abandonRequestBytes, runAbandonPhase } from "./abandon-load.js";
 
 let server: http.Server | undefined;
 
@@ -421,5 +421,74 @@ describe("mid-stream abandonment", () => {
       expect(result.abandoned).toBe(3);
       expect(Date.now() - started).toBeLessThan(400);
     }, 60_000);
+  });
+});
+
+describe("abandonRequestBytes", () => {
+  const url = new URL("http://127.0.0.1:3000/api/items?x=1");
+
+  it("writes the same GET it always wrote when nothing is configured", () => {
+    expect(abandonRequestBytes(url, { cookie: "s=1" }, undefined, 0).toString()).toBe(
+      "GET /api/items?x=1 HTTP/1.1\r\nHost: 127.0.0.1:3000\r\ncookie: s=1\r\nConnection: close\r\n\r\n"
+    );
+  });
+
+  it("writes the method, Content-Length and the body after the blank line", () => {
+    const body = '{"name":"café"}';
+    expect(abandonRequestBytes(url, undefined, { method: "POST", body }, 0).toString()).toBe(
+      "POST /api/items?x=1 HTTP/1.1\r\nHost: 127.0.0.1:3000\r\ncontent-type: application/json\r\n" +
+        // 16 bytes, not 15 characters: the length is the byte length of what is written.
+        `Content-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`
+    );
+    expect(Buffer.byteLength(body)).toBe(body.length + 1);
+  });
+
+  it("expands {n} and {n%N} in the body for this request's number, and counts the expanded bytes", () => {
+    const text = abandonRequestBytes(url, undefined, { method: "PUT", body: "id={n}&k={n%3}" }, 12).toString();
+    expect(text).toContain("content-type: text/plain\r\n");
+    expect(text).toContain("Content-Length: 9\r\n");
+    expect(text.endsWith("\r\n\r\nid=12&k=0")).toBe(true);
+  });
+
+  it("lets a configured Content-Type win and announces an empty POST", () => {
+    const text = abandonRequestBytes(url, { "Content-Type": "text/csv" }, { method: "POST", body: "a,b" }, 0).toString();
+    expect(text).toContain("Content-Type: text/csv\r\n");
+    expect(text).not.toContain("application/json");
+    expect(abandonRequestBytes(url, undefined, { method: "POST" }, 0).toString()).toContain("Content-Length: 0\r\n");
+    expect(abandonRequestBytes(url, undefined, { method: "DELETE" }, 0).toString()).not.toContain("Content-Length");
+  });
+});
+
+describe("runAbandonPhase with a method and body", () => {
+  it("delivers the method and a distinct body per request to a route that never finishes", async () => {
+    const seen: Array<{ method: string | undefined; type: string | undefined; body: string }> = [];
+    const port = await listen((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        seen.push({
+          method: req.method,
+          type: req.headers["content-type"],
+          body: Buffer.concat(chunks).toString(),
+        });
+        res.writeHead(200);
+        res.write("chunk");
+        setTimeout(() => res.end(), 30_000).unref();
+      });
+    });
+
+    const result = await runAbandonPhase({
+      url: `http://127.0.0.1:${port}/api/items`,
+      amount: 6,
+      connections: 2,
+      abandonAfterMs: 20,
+      request: { method: "POST", body: '{"name":"item-{n}"}' },
+    });
+
+    expect(result.abandonedMidStream).toBe(6);
+    expect(seen.every((entry) => entry.method === "POST" && entry.type === "application/json")).toBe(true);
+    // Six requests, six different bodies, whatever the run counted before them.
+    expect(new Set(seen.map((entry) => entry.body)).size).toBe(6);
+    expect(seen.every((entry) => /^\{"name":"item-\d+"\}$/.test(entry.body))).toBe(true);
   });
 });

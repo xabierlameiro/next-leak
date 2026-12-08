@@ -1,4 +1,12 @@
 import autocannon from "autocannon";
+import {
+  bodyIsPerRequest,
+  expandBody,
+  fetchInitFor,
+  headersFor,
+  nextBodyNumber,
+  type RequestShape,
+} from "./request-shape.js";
 import { boundedMarkerOf, ROUTE_CONFIG_FILE, UNIQUE_MARKER } from "./route-config.js";
 
 export type LoadPhaseOptions = {
@@ -8,6 +16,11 @@ export type LoadPhaseOptions = {
   connections: number;
   /** Sent with every request (compression, cookies, auth). */
   headers?: Record<string, string>;
+  /**
+   * Method and body every request is sent with. Absent means a plain GET, the
+   * run as it has always been.
+   */
+  request?: RequestShape;
   /** Request these paths in turn instead of the one in `url`. */
   paths?: readonly string[];
   /**
@@ -31,7 +44,8 @@ export class LoadError extends Error {
   readonly result: LoadPhaseResult;
   /**
    * Set when every failure is the route turning the request away for a reason
-   * that is not a fault in it (a redirect, missing credentials, no GET handler).
+   * that is not a fault in it (a redirect, missing credentials, no handler for
+   * the method this run sends).
    */
   readonly notAFault: string | undefined;
 
@@ -68,10 +82,14 @@ function saying(body: string): string {
  */
 async function describeAnswer(
   url: string,
-  headers: Record<string, string> | undefined
+  headers: Record<string, string> | undefined,
+  request: RequestShape | undefined
 ): Promise<string | null> {
   try {
-    const response = await fetch(url, { redirect: "manual", ...(headers !== undefined && { headers }) });
+    // The probe asks the way the load asked: a POST route probed with a GET
+    // would answer 405 whatever was wrong with the load, and the advice would
+    // be about the probe instead of the route.
+    const response = await fetch(url, { redirect: "manual", ...fetchInitFor(request, headers) });
     const body = await response.text().catch(() => "");
     const { status } = response;
     const location = response.headers.get("location");
@@ -91,7 +109,14 @@ async function describeAnswer(
       );
     }
     if (status === 405) {
-      return `the route answers 405 to GET, the only method this run sends: it has no GET handler to measure`;
+      const method = request?.method ?? "GET";
+      return (
+        `the route answers 405 to ${method}, the method this run sends: it has no ${method} handler to measure` +
+        (request === undefined
+          ? ` — if it answers another method, name it under "requests" in ${ROUTE_CONFIG_FILE}, ` +
+            `e.g. "requests": { "<route>": { "method": "POST", "body": "{}" } }`
+          : ` — set the method it does answer under "requests" in ${ROUTE_CONFIG_FILE}`)
+      );
     }
     return null;
   } catch {
@@ -117,7 +142,10 @@ async function describeAnswer(
  * `dynamicParams` at build time when it is enabled, so those apps always render
  * on demand.
  */
-export async function describeUnprerenderedParams(url: string): Promise<string | null> {
+export async function describeUnprerenderedParams(
+  url: string,
+  request?: RequestShape
+): Promise<string | null> {
   const bounded = boundedMarkerOf(url);
   const marker = bounded === null ? UNIQUE_MARKER : bounded.marker;
   if (!url.includes(marker)) {
@@ -127,7 +155,10 @@ export async function describeUnprerenderedParams(url: string): Promise<string |
   // first one it almost certainly did.
   const probe = async (value: string): Promise<number | null> => {
     try {
-      const response = await fetch(url.split(marker).join(value), { redirect: "manual" });
+      const response = await fetch(url.split(marker).join(value), {
+        redirect: "manual",
+        ...fetchInitFor(request, undefined),
+      });
       return response.status;
     } catch {
       return null;
@@ -152,48 +183,53 @@ export async function describeUnprerenderedParams(url: string): Promise<string |
 }
 
 /**
- * Cycles a request path through exactly `bound` distinct values.
+ * The per-request sequence a phase needs when one fixed request is not what it
+ * sends: a path that cycles through `{n%N}` values, a list of prerendered
+ * paths, or a body whose `{n}` / `{n%N}` changes on every request.
  *
- * The counter is shared across connections on purpose: what matters is how many
+ * One counter, shared across connections on purpose: what matters is how many
  * distinct keys the app sees over the phase, not which connection sent which.
+ * The path counts from 0 in every phase; a body counts over the whole run
+ * (see `nextBodyNumber`), so the two agree only within the first phase.
+ *
+ * The body is expanded here rather than through autocannon's `idReplacement`
+ * because that one is unbounded by construction (no `{n%N}`) and rewrites the
+ * Content-Length by a fixed guess of the id's width.
  */
-function boundedRequestSequence(
-  fullUrl: string,
-  bounded: { marker: string; bound: number }
-): { origin: string; requests: Array<Record<string, unknown>> } {
+function perRequestSequence(
+  options: LoadPhaseOptions,
+  pathTemplate: string,
+  bounded: ReturnType<typeof boundedMarkerOf>
+): { origin: string; requests: Array<Record<string, unknown>> } | undefined {
+  const { paths, request } = options;
+  const listed = paths !== undefined && paths.length > 0;
+  const body = request?.body;
+  const bodyVaries = bodyIsPerRequest(body);
+  if (!listed && bounded === null && !bodyVaries) {
+    return undefined;
+  }
   // Deliberately not `parsed.pathname`: that returns the percent-encoded form,
   // where `{n%5}` has become `%7Bn%255%7D` and the marker no longer matches.
-  const parsed = new URL(fullUrl);
-  const template = fullUrl.slice(parsed.origin.length);
+  const origin = new URL(options.url).origin;
+  const template = pathTemplate.slice(origin.length);
   let counter = 0;
   return {
-    origin: parsed.origin,
+    origin,
     requests: [
       {
-        setupRequest: (request: Record<string, unknown>) => {
-          const value = String(counter % bounded.bound);
+        setupRequest: (outgoing: Record<string, unknown>) => {
+          const n = counter;
           counter += 1;
-          return { ...request, path: template.split(bounded.marker).join(value) };
-        },
-      },
-    ],
-  };
-}
-
-/** Cycles through a fixed list of paths, one per request, shared across connections. */
-function listedRequestSequence(
-  fullUrl: string,
-  paths: readonly string[]
-): { origin: string; requests: Array<Record<string, unknown>> } {
-  let counter = 0;
-  return {
-    origin: new URL(fullUrl).origin,
-    requests: [
-      {
-        setupRequest: (request: Record<string, unknown>) => {
-          const path = paths[counter % paths.length];
-          counter += 1;
-          return { ...request, path };
+          const path = listed
+            ? paths[n % paths.length]
+            : bounded === null
+              ? template
+              : template.split(bounded.marker).join(String(n % bounded.bound));
+          return {
+            ...outgoing,
+            path,
+            ...(bodyVaries && body !== undefined && { body: expandBody(body, nextBodyNumber()) }),
+          };
         },
       },
     ],
@@ -261,26 +297,15 @@ async function explainNon2xx(
   if (result.non2xx === 0) {
     return { explained: null, notAFault: undefined };
   }
-  const unprerendered = await describeUnprerenderedParams(options.url);
+  const unprerendered = await describeUnprerenderedParams(options.url, options.request);
   if (unprerendered !== null) {
     return { explained: unprerendered, notAFault: undefined };
   }
-  const answer = await describeAnswer(options.url, options.headers);
+  const answer = await describeAnswer(options.url, options.headers, options.request);
   return {
     explained: answer,
     notAFault: answer !== null && result.non2xx === failures ? answer : undefined,
   };
-}
-
-/** The per-request path sequence a phase needs, when one URL is not what it sends. */
-function requestSequenceFor(
-  options: LoadPhaseOptions,
-  bounded: ReturnType<typeof boundedMarkerOf>
-): ReturnType<typeof boundedRequestSequence> | undefined {
-  if (options.paths !== undefined && options.paths.length > 0) {
-    return listedRequestSequence(options.url, options.paths);
-  }
-  return bounded === null ? undefined : boundedRequestSequence(options.url, bounded);
 }
 
 /** Runs one bounded load phase and fails when the error budget is exceeded. */
@@ -296,13 +321,16 @@ export async function runLoadPhase(options: LoadPhaseOptions): Promise<LoadPhase
   // idReplacement is unbounded by construction, so the sequence is generated
   // here instead, one path per request.
   const bounded = boundedMarkerOf(options.url);
-  const boundedRequests = requestSequenceFor(options, bounded);
+  const boundedRequests = perRequestSequence(options, url, bounded);
+  const headers = headersFor(options.request, options.headers);
 
   const raw = await autocannon({
     url: boundedRequests === undefined ? url : boundedRequests.origin,
     amount: options.amount,
     connections: options.connections,
-    ...(options.headers !== undefined && { headers: options.headers }),
+    ...(headers !== undefined && { headers }),
+    ...(options.request !== undefined && { method: options.request.method }),
+    ...(options.request?.body !== undefined && { body: options.request.body }),
     ...(unique && { idReplacement: true }),
     ...(boundedRequests !== undefined && { requests: boundedRequests.requests }),
   });

@@ -7,6 +7,7 @@ import * as z from "zod/mini";
 import "./zod-messages.js";
 import { CONTROL_TOKEN_HEADER } from "./control-server.js";
 import { watchOomKills } from "./oom-kill.js";
+import { fetchInitFor, type RequestShape } from "./request-shape.js";
 
 const controlFileSchema = z.object({ port: z.number(), pid: z.number() });
 
@@ -61,6 +62,12 @@ export type LaunchOptions = {
    * the wait would then be judging a page nobody asked about (#74).
    */
   readyPath?: string;
+  /**
+   * Method and body the readiness probe sends. Absent means GET. A route that
+   * only answers POST is "up" on a 405 as much as on a 200, but the probe is
+   * meant to ask for what the load will ask for, so it sends the same thing.
+   */
+  readyRequest?: RequestShape;
   maxOldSpaceMb?: number;
   /**
    * Budget for each of the two waits below, not for the pair. Default:
@@ -497,7 +504,11 @@ export async function launchInstrumented(options: LaunchOptions): Promise<Launch
       async () => {
         const url = `http://${hostname}:${options.appPort}${options.readyPath ?? "/"}`;
         try {
-          const response = await fetch(url, { method: "GET", redirect: "manual" });
+          const response = await fetch(url, {
+            method: "GET",
+            redirect: "manual",
+            ...fetchInitFor(options.readyRequest, undefined),
+          });
           await response.body?.cancel();
           return true;
         } catch (cause) {

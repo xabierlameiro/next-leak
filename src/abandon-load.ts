@@ -1,4 +1,5 @@
 import net from "node:net";
+import { bodyIsPerRequest, expandBody, headersFor, nextBodyNumber, type RequestShape } from "./request-shape.js";
 
 /**
  * Where the abandon deadline starts. `first-byte` puts the cut mid-stream
@@ -16,6 +17,8 @@ export type AbandonPhaseOptions = {
   /** Defaults to `first-byte`. */
   abandonFrom?: AbandonOrigin;
   headers?: Record<string, string>;
+  /** Method and body of every request. Absent means a plain GET. */
+  request?: RequestShape;
 };
 
 export type AbandonPhaseResult = {
@@ -44,6 +47,45 @@ export type AbandonPhaseResult = {
 const FIRST_BYTE_BUDGET_MS = 5000;
 
 /**
+ * The bytes of one request, written by hand because this path has no HTTP
+ * client. A body needs its `Content-Length` here: autocannon computes it, a raw
+ * socket does not, and a server waiting for bytes that were never announced
+ * would never start the handler this phase exists to interrupt.
+ *
+ * `counter` is the request's number, for `{n}` / `{n%N}` in the body.
+ */
+export function abandonRequestBytes(
+  url: URL,
+  headers: Record<string, string> | undefined,
+  request: RequestShape | undefined,
+  counter: number
+): Buffer {
+  const method = request?.method ?? "GET";
+  const body =
+    request?.body === undefined ? undefined : Buffer.from(expandBody(request.body, counter), "utf8");
+  const sent = headersFor(request, headers);
+  const headerLines = Object.entries(sent ?? {})
+    .map(([name, value]) => `${name}: ${value}\r\n`)
+    .join("");
+  // A POST with nothing to say still says so; GET and DELETE do not.
+  const length =
+    body !== undefined
+      ? `Content-Length: ${body.length}\r\n`
+      : method === "POST" || method === "PUT" || method === "PATCH"
+        ? "Content-Length: 0\r\n"
+        : "";
+  const head = Buffer.from(
+    `${method} ${url.pathname}${url.search} HTTP/1.1\r\n` +
+      `Host: ${url.host}\r\n` +
+      headerLines +
+      length +
+      `Connection: close\r\n\r\n`,
+    "utf8"
+  );
+  return body === undefined ? head : Buffer.concat([head, body]);
+}
+
+/**
  * Sends requests and hangs up before the response arrives.
  *
  * autocannon cannot express this: its `timeout` is in whole seconds, so
@@ -63,14 +105,9 @@ export async function runAbandonPhase(
   const target = new URL(options.url);
   const port = Number(target.port || 80);
   const fromRequest = options.abandonFrom === "request";
-  const headerLines = Object.entries(options.headers ?? {})
-    .map(([name, value]) => `${name}: ${value}\r\n`)
-    .join("");
-  const request =
-    `GET ${target.pathname}${target.search} HTTP/1.1\r\n` +
-    `Host: ${target.host}\r\n` +
-    headerLines +
-    `Connection: close\r\n\r\n`;
+  // Only a body that varies needs rebuilding per request; the rest is one buffer.
+  const varies = bodyIsPerRequest(options.request?.body);
+  const fixed = varies ? undefined : abandonRequestBytes(target, options.headers, options.request, 0);
 
   const result: AbandonPhaseResult = {
     sent: 0,
@@ -118,7 +155,7 @@ export async function runAbandonPhase(
       // and why asking is per route rather than a default.
       socket.once("connect", () => {
         result.sent += 1;
-        socket.write(request);
+        socket.write(fixed ?? abandonRequestBytes(target, options.headers, options.request, nextBodyNumber()));
         timer = setTimeout(
           giveUp,
           fromRequest ? options.abandonAfterMs : FIRST_BYTE_BUDGET_MS

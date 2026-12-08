@@ -425,6 +425,84 @@ describe("option pass-through", () => {
     expect(outcome?.abandonedMidStream).toBe(1234);
   });
 
+  it("sends the method and body to the readiness probe, warm-up and every load or abandon cycle", async () => {
+    harness = await makeHarness([29 * MB, 30 * MB, 30 * MB, 30 * MB]);
+    const request = { method: "POST" as const, body: '{"id":{n}}' };
+    const seen: Array<{ phase: string; request: unknown }> = [];
+    const launched: unknown[] = [];
+    let inspected = 0;
+    const deps: RitualDeps = {
+      ...harness.deps,
+      launch: async (options) => {
+        launched.push(options.readyRequest);
+        return harness!.deps.launch(options);
+      },
+      load: async (options) => {
+        seen.push({ phase: "load", request: options.request });
+        return harness!.deps.load(options);
+      },
+      abandon: async (options) => {
+        seen.push({ phase: "abandon", request: options.request });
+        return harness!.deps.abandon(options);
+      },
+      inspectRender: async () => {
+        inspected += 1;
+        return null;
+      },
+    };
+
+    await runRitual({ ...(await baseOptions()), request }, deps);
+    await runRitual({ ...(await baseOptions()), request, abandonAfterMs: 4 }, deps);
+
+    expect(launched).toEqual([request, request]);
+    expect(seen.filter((entry) => entry.phase === "load").length).toBeGreaterThan(1); // warm-up and cycles
+    expect(seen.filter((entry) => entry.phase === "abandon").length).toBeGreaterThan(0);
+    expect(seen.every((entry) => entry.request === request)).toBe(true);
+    // A handler has no render to fail behind a 200, and a GET would not be its request.
+    expect(inspected).toBe(0);
+  });
+
+  it("passes the method and body to the probe of listed paths", async () => {
+    harness = await makeHarness([29 * MB, 29 * MB, 29 * MB, 29 * MB, 29 * MB]);
+    const asked: unknown[] = [];
+    const request = { method: "PUT" as const };
+    const deps: RitualDeps = {
+      ...harness.deps,
+      answeringPaths: async (_origin, paths, _headers, probed) => {
+        asked.push(probed);
+        return paths;
+      },
+    };
+    await runRitual({ ...(await baseOptions()), route: "/a", paths: ["/a", "/b"], request }, deps);
+    expect(asked).toEqual([request]);
+  });
+
+  it("sends no request shape at all when none is configured", async () => {
+    harness = await makeHarness([29 * MB, 30 * MB, 30 * MB, 30 * MB]);
+    const loads: Array<Record<string, unknown>> = [];
+    const launched: Array<Record<string, unknown>> = [];
+    let inspected = 0;
+    const deps: RitualDeps = {
+      ...harness.deps,
+      launch: async (options) => {
+        launched.push(options);
+        return harness!.deps.launch(options);
+      },
+      load: async (options) => {
+        loads.push(options);
+        return harness!.deps.load(options);
+      },
+      inspectRender: async () => {
+        inspected += 1;
+        return null;
+      },
+    };
+    await runRitual(await baseOptions(), deps);
+    expect(loads.every((options) => !("request" in options))).toBe(true);
+    expect(launched.every((options) => !("readyRequest" in options))).toBe(true);
+    expect(inspected).toBe(1);
+  });
+
   it("omits headers entirely when none are configured", async () => {
     const loads: Array<{ headers?: unknown }> = [];
     harness = await makeHarness([29 * MB, 30 * MB, 30 * MB, 30 * MB]);

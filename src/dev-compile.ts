@@ -5,7 +5,8 @@ import type { HeapSample } from "./control-server.js";
 import { validateDevTarget } from "./dev-target.js";
 import { launchInstrumented } from "./launcher.js";
 import { discoverPagesRoutes, discoverRoutes, type DiscoveredRoute, type RouteKind } from "./manifests.js";
-import { loadRouteConfig, probeRequestPath, resolveRoutePath } from "./route-config.js";
+import { fetchInitFor, type RequestShape } from "./request-shape.js";
+import { loadRouteConfig, probeRequestPath, requestFor, resolveRoutePath } from "./route-config.js";
 import { filterRoutes, freePort, skipReason } from "./runner.js";
 import { readNextVersion } from "./signatures.js";
 import { terminalSafe } from "./terminal-text.js";
@@ -80,7 +81,11 @@ export type DevCompileDeps = {
   freePort: () => Promise<number>;
   nextVersion: typeof readNextVersion;
   /** Requests a URL, drains the body, returns the status. */
-  request: (url: string, headers: Record<string, string> | undefined) => Promise<number>;
+  request: (
+    url: string,
+    headers: Record<string, string> | undefined,
+    request?: RequestShape
+  ) => Promise<number>;
 };
 
 export const defaultDeps: DevCompileDeps = {
@@ -89,11 +94,11 @@ export const defaultDeps: DevCompileDeps = {
   gc: requestGc,
   freePort,
   nextVersion: readNextVersion,
-  request: async (url, headers) => {
+  request: async (url, headers, request) => {
     const response = await fetch(url, {
       redirect: "manual",
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      ...(headers !== undefined && { headers }),
+      ...fetchInitFor(request, headers),
     });
     await response.arrayBuffer();
     return response.status;
@@ -123,7 +128,7 @@ export function compileOrder(routes: readonly DiscoveredRoute[]): DiscoveredRout
 }
 
 type Plan = {
-  routes: Array<{ route: DiscoveredRoute; requestPath: string }>;
+  routes: Array<{ route: DiscoveredRoute; requestPath: string; request: RequestShape | undefined }>;
   skipped: DevCompileResult["skipped"];
   headers: Record<string, string> | undefined;
 };
@@ -149,7 +154,7 @@ export async function plan(
     if (reason !== null || resolved === null) {
       result.skipped.push({ route: route.path, reason: reason ?? "needs sample params" });
     } else {
-      result.routes.push({ route, requestPath: probeRequestPath(resolved) });
+      result.routes.push({ route, requestPath: probeRequestPath(resolved), request: requestFor(route.path, config) });
     }
   }
   return { target, ...result };
@@ -193,6 +198,7 @@ export async function runDevCompile(
 
   const app = await launchDev(target, options, deps, workDir);
   const control = { port: app.controlPort, token: app.controlToken };
+  const requestByRoute = new Map(routes.map(({ route, request }) => [route.path, request]));
   const urlOf = (requestPath: string): string => `http://127.0.0.1:${app.appPort}${requestPath}`;
   const result: DevCompileResult = {
     appDir: target.appDir,
@@ -206,16 +212,16 @@ export async function runDevCompile(
   };
   try {
     // One at a time on purpose: the reading after each route is the point.
-    for (const [index, { route, requestPath }] of routes.entries()) {
+    for (const [index, { route, requestPath, request }] of routes.entries()) {
       if (options.signal?.aborted === true) {
         result.stopped = "interrupted";
         break;
       }
       const started = Date.now();
-      const status = await deps.request(urlOf(requestPath), headers);
+      const status = await deps.request(urlOf(requestPath), headers, request);
       const compileMs = Date.now() - started;
       for (let extra = 0; extra < SETTLE_REQUESTS; extra += 1) {
-        await deps.request(urlOf(requestPath), headers);
+        await deps.request(urlOf(requestPath), headers, request);
       }
       const sample = await deps.gc(control);
       result.steps.push({ route: route.path, kind: route.kind, requestPath, status, compileMs, sample });
@@ -227,7 +233,7 @@ export async function runDevCompile(
     }
     if (result.stopped === null && result.steps.length > 0) {
       for (const step of result.steps) {
-        await deps.request(urlOf(step.requestPath), headers);
+        await deps.request(urlOf(step.requestPath), headers, requestByRoute.get(step.route));
       }
       result.rerequest = await deps.gc(control);
     }

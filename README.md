@@ -180,6 +180,19 @@ same fragment.
   (`{ "/api/payload/[slug]": "weightKb=2048" }`). A key ending in `/*` covers
   every route under that prefix (`"/api/reports/*"`), and `"*"` every route; a
   route's own entry wins, then the longest prefix.
+- **`requests`** sets the HTTP method and body a route is measured with, per
+  route template and matched like `query`
+  (`{ "/api/items": { "method": "POST", "body": "{\"name\":\"item-{n}\"}" } }`).
+  Every request is a GET otherwise, and a handler that only exports `POST`
+  answers 405 to one. `method` is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`; a
+  `body` needs a method other than GET, and the config is rejected without one.
+  `{n}` and `{n%N}` in the body work as in a param value, expanded per request
+  (never both in one body), so a handler can be fed unique or bounded payloads.
+  The `Content-Type` is `application/json` when the body is JSON (with markers
+  filled in) and `text/plain` otherwise, unless you set one under `headers`.
+  The method and body go on every request the route receives: the readiness
+  probe, warm-up, load, the pre-flight probes and the `abandonAfterMs` path.
+  `run.json` records the `method` of a route measured with anything but GET.
 - **`abandonAfterMs`** makes clients hang up mid-response, the way closed tabs,
   load-balancer timeouts and bots do. Some leaks only exist on that path
   (`ServerResponse` retained after an early disconnect; the RSC tee branch in

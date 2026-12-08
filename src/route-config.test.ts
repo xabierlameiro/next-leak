@@ -7,6 +7,7 @@ import {
   loadRouteConfig,
   mixesMarkers,
   probeRequestPath,
+  requestFor,
   resolveRoutePath,
   ROUTE_CONFIG_FILE,
   RouteConfigError,
@@ -279,5 +280,77 @@ describe("mixesMarkers", () => {
 
     expect(resolved).toBe("/es-{n%3}/posts/post-{n}");
     expect(mixesMarkers(resolved ?? "")).toBe(true);
+  });
+});
+
+describe("requests", () => {
+  const load = async (requests: unknown) => {
+    const dir = await mkdtemp(path.join(tmpdir(), "next-leak-config-"));
+    await writeFile(path.join(dir, ROUTE_CONFIG_FILE), JSON.stringify({ requests }));
+    return loadRouteConfig(dir);
+  };
+
+  it.each(["GET", "POST", "PUT", "PATCH", "DELETE"])("accepts %s", async (method) => {
+    const config = await load({ "/api/items": { method } });
+    expect(config.requests?.["/api/items"]?.method).toBe(method);
+  });
+
+  it("accepts a body with a method that carries one", async () => {
+    const config = await load({ "/api/items": { method: "POST", body: '{"name":"item-{n}"}' } });
+    expect(requestFor("/api/items", config)).toEqual({ method: "POST", body: '{"name":"item-{n}"}' });
+  });
+
+  it("rejects a body sent with GET, saying what to set instead", async () => {
+    await expect(load({ "/api/items": { method: "GET", body: "{}" } })).rejects.toThrow(
+      /requests[\s\S]*body[\s\S]*cannot be sent with GET[\s\S]*to POST, PUT, PATCH or DELETE/
+    );
+  });
+
+  it("rejects a body with no method, which would be a GET", async () => {
+    await expect(load({ "/api/items": { body: "{}" } })).rejects.toThrow(/cannot be sent with GET/);
+  });
+
+  it("rejects a method it does not know, and keys it does not know", async () => {
+    await expect(load({ "/api/items": { method: "TRACE" } })).rejects.toBeInstanceOf(RouteConfigError);
+    await expect(load({ "/api/items": { method: "POST", bdy: "{}" } })).rejects.toBeInstanceOf(RouteConfigError);
+    await expect(load({ "/api/items": { method: "post" } })).rejects.toBeInstanceOf(RouteConfigError);
+  });
+
+  it("rejects both load markers in one body, as it does in a sample value", async () => {
+    await expect(load({ "/api/items": { method: "POST", body: "{n}-{n%4}" } })).rejects.toThrow(
+      /request body cannot carry both/
+    );
+  });
+
+  it("rejects a bound of zero, which has no value to cycle through", async () => {
+    await expect(load({ "/api/items": { method: "POST", body: "{n%0}" } })).rejects.toThrow(/\{n%0\}/);
+  });
+
+  it("leaves a config without the key exactly as it was", async () => {
+    const config = await load(undefined);
+    expect(config.requests).toBeUndefined();
+    expect(requestFor("/api/items", config)).toBeUndefined();
+  });
+});
+
+describe("requestFor", () => {
+  const config = {
+    requests: {
+      "/api/items": { method: "POST" as const, body: "{}" },
+      "/api/admin/*": { method: "PUT" as const },
+      "/api/admin/special": { method: "DELETE" as const },
+      "/api/noop": { method: "GET" as const },
+    },
+  };
+
+  it("matches the route template, its own entry before a prefix", () => {
+    expect(requestFor("/api/items", config)).toEqual({ method: "POST", body: "{}" });
+    expect(requestFor("/api/admin/users", config)).toEqual({ method: "PUT" });
+    expect(requestFor("/api/admin/special", config)).toEqual({ method: "DELETE" });
+  });
+
+  it("is a plain GET (no shape) for a route with no entry, or an entry that says GET", () => {
+    expect(requestFor("/api/other", config)).toBeUndefined();
+    expect(requestFor("/api/noop", config)).toBeUndefined();
   });
 });

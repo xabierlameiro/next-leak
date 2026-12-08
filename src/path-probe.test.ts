@@ -57,3 +57,30 @@ describe("answeringPaths", () => {
     expect(seen).toEqual(["id"]);
   });
 });
+
+describe("answeringPaths with a method and body", () => {
+  it("asks the way the load will, so a POST-only route is not dropped for answering a GET with 405", async () => {
+    const bodies: string[] = [];
+    server = http.createServer((request, response) => {
+      const chunks: Buffer[] = [];
+      request.on("data", (chunk: Buffer) => chunks.push(chunk));
+      request.on("end", () => {
+        bodies.push(Buffer.concat(chunks).toString());
+        response.writeHead(request.method === "POST" && request.headers["content-type"] === "application/json" ? 200 : 405);
+        response.end();
+      });
+    });
+    const listening = server;
+    await new Promise<void>((resolve) => listening.listen(0, "127.0.0.1", resolve));
+    const address = listening.address();
+    if (address === null || typeof address === "string") throw new Error("no port");
+    const origin = `http://127.0.0.1:${address.port}`;
+
+    expect(await answeringPaths(origin, ["/a", "/b"], undefined, { method: "POST", body: '{"id":{n}}' })).toEqual([
+      "/a",
+      "/b",
+    ]);
+    // The marker is filled in for a probe, not sent literally.
+    expect(bodies).toEqual(['{"id":0}', '{"id":0}']);
+  });
+});

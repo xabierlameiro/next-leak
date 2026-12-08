@@ -9,7 +9,7 @@ import { cacheRoots, cacheRootsIn, listCache, removeNewEntries, type CacheListin
 import { auditMeasurement } from "./judge.js";
 import { DEFAULT_MAX_OLD_SPACE_MB, PORT_TAKEN } from "./launcher.js";
 import type { DiscoveredRoute } from "./manifests.js";
-import { boundedMarkerOf, resolveRoutePath } from "./route-config.js";
+import { boundedMarkerOf, requestFor, resolveRoutePath } from "./route-config.js";
 import { prerenderedPathsFor, servedPath } from "./route-guidance.js";
 import { RITUAL_DEFAULTS } from "./ritual.js";
 import { matchSignatures } from "./signatures.js";
@@ -151,8 +151,15 @@ async function ritualOptionsFor(
     ...heapLimitOption(options, pass?.maxOldSpaceMb),
     ...(options.readyTimeoutMs !== undefined && { readyTimeoutMs: options.readyTimeoutMs }),
     ...(cache.headers !== undefined && { headers: cache.headers }),
+    ...requestOption(route, routeConfig),
     ...abandonOptions(routeConfig),
   };
+}
+
+/** The method and body this route is measured with, when it is not a plain GET. */
+function requestOption(route: DiscoveredRoute, routeConfig: MeasurementContext["routeConfig"]) {
+  const request = requestFor(route.path, routeConfig);
+  return request === undefined ? {} : { request };
 }
 
 function abandonOptions(routeConfig: MeasurementContext["routeConfig"]) {
@@ -307,6 +314,7 @@ export async function measureRoute(
 ): Promise<RouteReport> {
   const { options, routeConfig, nextVersion, progress } = context;
   const cache = cachePlan(context, route, requestPath);
+  const request = requestFor(route.path, routeConfig);
   const ritualOptions = await ritualOptionsFor(context, route, requestPath, index, pass, cache);
   const result = await withCacheCleanup(context, () => ritualOnFreePort(context, ritualOptions));
 
@@ -334,6 +342,7 @@ export async function measureRoute(
     route: route.path,
     status: "measured",
     requestPath,
+    ...(request !== undefined && { method: request.method }),
     ...(pass?.cycles !== undefined && { resolvedWithCycles: pass.cycles }),
     ...(pass?.connections !== undefined && { connections: pass.connections }),
     ...(pass?.maxOldSpaceMb !== undefined && { maxOldSpaceMb: pass.maxOldSpaceMb }),

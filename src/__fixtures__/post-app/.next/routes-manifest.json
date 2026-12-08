@@ -1,0 +1,9 @@
+{
+  "version": 3,
+  "basePath": "",
+  "staticRoutes": [
+    { "page": "/api/items", "regex": "^/api/items(?:/)?$" },
+    { "page": "/api/stream", "regex": "^/api/stream(?:/)?$" }
+  ],
+  "dynamicRoutes": []
+}

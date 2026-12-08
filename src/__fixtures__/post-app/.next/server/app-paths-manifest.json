@@ -1,0 +1,4 @@
+{
+  "/api/items/route": "app/api/items/route.js",
+  "/api/stream/route": "app/api/stream/route.js"
+}

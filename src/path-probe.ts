@@ -1,3 +1,5 @@
+import { fetchInitFor, type RequestShape } from "./request-shape.js";
+
 /** Generous on purpose: the probes go out together, and a slow page is not a missing one. */
 const PROBE_TIMEOUT_MS = 30_000;
 
@@ -14,19 +16,24 @@ const PROBE_TIMEOUT_MS = 30_000;
 export async function answeringPaths(
   origin: string,
   paths: readonly string[],
-  headers: Record<string, string> | undefined
+  headers: Record<string, string> | undefined,
+  request?: RequestShape
 ): Promise<readonly string[]> {
-  const answers = await Promise.all(paths.map((path) => answers2xx(`${origin}${path}`, headers)));
+  const answers = await Promise.all(paths.map((path) => answers2xx(`${origin}${path}`, headers, request)));
   const kept = paths.filter((_, index) => answers[index] === true);
   return kept.length === 0 ? paths : kept;
 }
 
-async function answers2xx(url: string, headers: Record<string, string> | undefined): Promise<boolean> {
+async function answers2xx(
+  url: string,
+  headers: Record<string, string> | undefined,
+  request: RequestShape | undefined
+): Promise<boolean> {
   try {
     const response = await fetch(url, {
       redirect: "manual",
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-      ...(headers !== undefined && { headers }),
+      ...fetchInitFor(request, headers),
     });
     await response.body?.cancel();
     return response.ok;

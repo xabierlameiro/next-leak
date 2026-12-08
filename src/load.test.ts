@@ -619,3 +619,166 @@ describe("describeUnprerenderedParams", () => {
     expect(message).toContain("never prerendered");
   });
 });
+
+// A route handler that only exports POST answers 405 to a GET, so none of these
+// requests can be told apart from a GET by status alone: the server records
+// what actually arrived.
+describe("runLoadPhase with a method and body", () => {
+  type Seen = { method: string | undefined; url: string | undefined; type: string | undefined; length: string | undefined; body: string };
+
+  async function recording(answer: (seen: Seen) => number = () => 200): Promise<{ port: number; seen: Seen[] }> {
+    const seen: Seen[] = [];
+    const port = await listen((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        const entry = {
+          method: req.method,
+          url: req.url,
+          type: req.headers["content-type"],
+          length: req.headers["content-length"],
+          body: Buffer.concat(chunks).toString(),
+        };
+        seen.push(entry);
+        res.statusCode = answer(entry);
+        res.end();
+      });
+    });
+    return { port, seen };
+  }
+
+  it("sends every request with the method, the body and a JSON content type", async () => {
+    const { port, seen } = await recording();
+    const body = '{"name":"café"}';
+    const result = await runLoadPhase({
+      url: `http://127.0.0.1:${port}/api/items`,
+      amount: 20,
+      connections: 3,
+      request: { method: "POST", body },
+    });
+    expect(result.ok2xx).toBe(20);
+    expect(seen).toHaveLength(20);
+    for (const entry of seen) {
+      expect(entry).toMatchObject({
+        method: "POST",
+        url: "/api/items",
+        type: "application/json",
+        length: String(Buffer.byteLength(body)),
+        body,
+      });
+    }
+  });
+
+  it("lets a Content-Type from the config win over the default", async () => {
+    const { port, seen } = await recording();
+    await runLoadPhase({
+      url: `http://127.0.0.1:${port}/api/items`,
+      amount: 5,
+      connections: 1,
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      request: { method: "PATCH", body: "a=1" },
+    });
+    expect(new Set(seen.map((entry) => entry.type))).toEqual(new Set(["application/x-www-form-urlencoded"]));
+    expect(new Set(seen.map((entry) => entry.method))).toEqual(new Set(["PATCH"]));
+  });
+
+  it("sends a DELETE with no body and no content type", async () => {
+    const { port, seen } = await recording();
+    await runLoadPhase({ url: `http://127.0.0.1:${port}/api/items/1`, amount: 5, connections: 1, request: { method: "DELETE" } });
+    expect(seen.every((entry) => entry.method === "DELETE" && entry.body === "" && entry.type === undefined)).toBe(true);
+  });
+
+  it("gives every request its own {n} in the body, and Content-Length matches each one", async () => {
+    const { port, seen } = await recording();
+    await runLoadPhase({
+      url: `http://127.0.0.1:${port}/api/items`,
+      amount: 30,
+      connections: 4,
+      request: { method: "POST", body: '{"id":{n}}' },
+    });
+    expect(new Set(seen.map((entry) => entry.body)).size).toBe(30);
+    expect(seen.every((entry) => entry.length === String(entry.body.length))).toBe(true);
+    expect(seen.every((entry) => entry.type === "application/json")).toBe(true);
+  });
+
+  it("revisits exactly N body values for {n%N}", async () => {
+    const { port, seen } = await recording();
+    await runLoadPhase({
+      url: `http://127.0.0.1:${port}/api/items`,
+      amount: 30,
+      connections: 4,
+      request: { method: "PUT", body: "slot-{n%3}" },
+    });
+    expect(new Set(seen.map((entry) => entry.body))).toEqual(new Set(["slot-0", "slot-1", "slot-2"]));
+  });
+
+  it("keeps the path sequences working beside a body that varies", async () => {
+    const { port, seen } = await recording();
+    await runLoadPhase({
+      url: `http://127.0.0.1:${port}/api/items/{n%2}`,
+      amount: 10,
+      connections: 2,
+      request: { method: "POST", body: "v{n}" },
+    });
+    expect(new Set(seen.map((entry) => entry.url))).toEqual(new Set(["/api/items/0", "/api/items/1"]));
+    expect(new Set(seen.map((entry) => entry.body)).size).toBe(10);
+
+    seen.length = 0;
+    await runLoadPhase({
+      url: `http://127.0.0.1:${port}/api/items/{n}`,
+      amount: 10,
+      connections: 2,
+      request: { method: "POST", body: "v{n}" },
+    });
+    expect(new Set(seen.map((entry) => entry.url)).size).toBe(10);
+    expect(seen.every((entry) => !(entry.url ?? "").includes("<id>"))).toBe(true);
+
+    seen.length = 0;
+    await runLoadPhase({
+      url: `http://127.0.0.1:${port}/api/a`,
+      paths: ["/api/a", "/api/b"],
+      amount: 6,
+      connections: 1,
+      request: { method: "POST", body: "{}" },
+    });
+    expect(seen.map((entry) => `${entry.method} ${entry.url}`)).toEqual([
+      "POST /api/a", "POST /api/b", "POST /api/a", "POST /api/b", "POST /api/a", "POST /api/b",
+    ]);
+  });
+
+  it("changes nothing for a request without a shape: a GET with no body", async () => {
+    const { port, seen } = await recording();
+    await runLoadPhase({ url: `http://127.0.0.1:${port}/api/items`, amount: 5, connections: 1 });
+    expect(seen.every((entry) => entry.method === "GET" && entry.body === "" && entry.type === undefined)).toBe(true);
+  });
+
+  it("probes with the method it sent: a POST-only 401 is reported, not hidden behind a GET 200", async () => {
+    const { port, seen } = await recording((entry) => (entry.method === "POST" ? 401 : 200));
+    await expect(
+      runLoadPhase({
+        url: `http://127.0.0.1:${port}/api/items`,
+        amount: 20,
+        connections: 2,
+        request: { method: "POST", body: "{}" },
+      })
+    ).rejects.toMatchObject({ notAFault: expect.stringContaining("answers 401") });
+    expect(seen.every((entry) => entry.method === "POST")).toBe(true);
+  }, 30_000);
+
+  it("points a 405 at the requests key, and names the method that was sent", async () => {
+    const { port } = await recording(() => 405);
+    const plain = runLoadPhase({ url: `http://127.0.0.1:${port}/api/items`, amount: 20, connections: 2 });
+    await expect(plain).rejects.toMatchObject({
+      notAFault: expect.stringMatching(/405 to GET.*"requests" in next-leak\.config\.json.*"method": "POST"/),
+    });
+    const sent = runLoadPhase({
+      url: `http://127.0.0.1:${port}/api/items`,
+      amount: 20,
+      connections: 2,
+      request: { method: "POST", body: "{}" },
+    });
+    await expect(sent).rejects.toMatchObject({
+      notAFault: expect.stringMatching(/405 to POST.*no POST handler.*"requests" in next-leak\.config\.json/),
+    });
+  }, 30_000);
+});

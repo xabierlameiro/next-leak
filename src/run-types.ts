@@ -131,6 +131,12 @@ export type RouteReport =
        */
       abandon?: { afterMs: number; from: AbandonOrigin };
       /**
+       * The method the route was measured with, recorded only when it is not
+       * GET: a curve measured with POSTs is a different experiment from one
+       * measured with GETs, and the path alone does not say which it was.
+       */
+      method?: string;
+      /**
        * Distinct keys the load cycled through, when the route asked for a
        * bounded set. A verdict about a cache depends on how many keys it saw,
        * so the number belongs on the record with the rest of the regime.

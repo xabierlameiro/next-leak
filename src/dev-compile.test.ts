@@ -123,6 +123,30 @@ describe("runDevCompile", () => {
     expect(second.steps.map((step) => step.requestPath)).toEqual(["/", "/blog/post-0"]);
   });
 
+  it("requests a configured route with its method and body every time, and the others as GET", async () => {
+    const asked: Array<{ path: string; request: unknown }> = [];
+    const f = await fake({ "/a/page": "x", "/api/h/route": "y" }, [400, 410, 420, 420], {
+      request: async (url, _headers, request) => {
+        asked.push({ path: new URL(url).pathname, request });
+        return 200;
+      },
+    });
+    await writeFile(
+      path.join(f.appDir, "next-leak.config.json"),
+      JSON.stringify({ requests: { "/api/h": { method: "POST", body: '{"id":{n}}' } } })
+    );
+    await runDevCompile({ appDir: f.appDir, bootstrapPath: "/b.js" }, f.deps);
+
+    const post = { method: "POST", body: '{"id":{n}}' };
+    expect(asked.filter((entry) => entry.path === "/api/h").map((entry) => entry.request)).toEqual([post, post, post, post]);
+    expect(asked.filter((entry) => entry.path === "/a").map((entry) => entry.request)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
   it("narrows with --routes", async () => {
     const f = await fake({ "/a/page": "x", "/b/page": "y" }, [400, 410, 410]);
     const result = await runDevCompile({ appDir: f.appDir, bootstrapPath: "/b.js", routeFilter: ["/b"] }, f.deps);

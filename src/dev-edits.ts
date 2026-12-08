@@ -138,8 +138,8 @@ export async function runDevEdits(options: DevEditsOptions, deps: DevEditsDeps =
   const control = { port: app.controlPort, token: app.controlToken };
   const requestAll = async (): Promise<string[]> => {
     const failed: string[] = [];
-    for (const { route, requestPath } of routes) {
-      const status = await deps.request(`http://127.0.0.1:${app.appPort}${requestPath}`, headers);
+    for (const { route, requestPath, request } of routes) {
+      const status = await deps.request(`http://127.0.0.1:${app.appPort}${requestPath}`, headers, request);
       if (status >= 400) failed.push(route.path);
     }
     return failed;
