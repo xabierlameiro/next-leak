@@ -14,7 +14,7 @@ import {
   type AbandonPhaseResult,
 } from "./abandon-load.js";
 import { runLoadPhase } from "./load.js";
-import { probeRequestPath } from "./route-config.js";
+import { probeInit, probeRequestPath, type RouteRequest } from "./route-config.js";
 import { answeringPaths } from "./path-probe.js";
 import { inspectRender, RenderRedirect } from "./render-check.js";
 import { explainMissingStandaloneFile } from "./standalone-files.js";
@@ -49,6 +49,11 @@ export type RitualOptions = {
   readyTimeoutMs?: number;
   /** Headers sent with every request during warm-up and load. */
   headers?: Record<string, string>;
+  /**
+   * Method and body of every request this ritual sends the app: the probes,
+   * warm-up and each cycle. Default: a GET with no body.
+   */
+  request?: RouteRequest;
   /**
    * The load is driving a cached route with keys it has not served before, so
    * the store fills up as a side effect of measuring. Recorded on the verdict
@@ -216,7 +221,8 @@ export type RitualDeps = {
   /** Why the route's render failed behind a 200, or null. */
   inspectRender?: (
     url: string,
-    headers: Record<string, string> | undefined
+    headers: Record<string, string> | undefined,
+    request?: RouteRequest
   ) => Promise<string | RenderRedirect | null>;
   /** The listed paths worth requesting: those that answer 2xx. */
   answeringPaths?: typeof answeringPaths;
@@ -357,7 +363,7 @@ const defaultDeps: RitualDeps = {
   abandon: runAbandonPhase,
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   readMemory: requestMemory,
-  inspectRender,
+  inspectRender: (url, headers, request) => inspectRender(url, headers, fetch, request),
   answeringPaths,
 };
 
@@ -420,6 +426,12 @@ export async function runRitual(
     // for a key the load will also ask for rather than planting a literal
     // `{n}` in the route's cache.
     readyPath: probeRequestPath(options.route),
+    ...(options.request !== undefined && {
+      readyRequest: {
+        ...probeInit(options.request),
+        ...(options.headers !== undefined && { headers: options.headers }),
+      },
+    }),
     ...(options.maxOldSpaceMb !== undefined && { maxOldSpaceMb: options.maxOldSpaceMb }),
     ...(options.readyTimeoutMs !== undefined && { readyTimeoutMs: options.readyTimeoutMs }),
     ...(options.nodePath !== undefined && { nodePath: options.nodePath }),
@@ -445,13 +457,19 @@ export async function runRitual(
   // so a route answering in milliseconds is never actually abandoned.
   const abandonAfterMs = options.abandonAfterMs;
   let paths = options.paths;
+  // One object for every sender below, so a phase cannot be given the headers
+  // and miss the method: warm-up, the cycles and the abandon phase all spread it.
+  const shape = {
+    ...(options.headers !== undefined && { headers: options.headers }),
+    ...(options.request !== undefined && { request: options.request }),
+  };
   const loadCycle = async (phase: string, amount: number): Promise<void> => {
     if (abandonAfterMs === undefined) {
       const outcome = await deps.load({
         url: `http://127.0.0.1:${app.appPort}${options.route}`,
         amount,
         connections,
-        ...(options.headers !== undefined && { headers: options.headers }),
+        ...shape,
         ...(paths !== undefined && { paths }),
       });
       loadOutcomes.push({
@@ -470,7 +488,7 @@ export async function runRitual(
       connections,
       abandonAfterMs,
       ...(options.abandonFrom !== undefined && { abandonFrom: options.abandonFrom }),
-      ...(options.headers !== undefined && { headers: options.headers }),
+      ...shape,
     });
     loadOutcomes.push({
       phase,
@@ -506,7 +524,7 @@ export async function runRitual(
   try {
     const origin = `http://127.0.0.1:${app.appPort}`;
     if (paths !== undefined && deps.answeringPaths !== undefined) {
-      paths = await deps.answeringPaths(origin, paths, options.headers);
+      paths = await deps.answeringPaths(origin, paths, options.headers, options.request);
     }
     const route = paths?.[0] ?? options.route;
     const routeUrl = `${origin}${route}`;
@@ -515,7 +533,8 @@ export async function runRitual(
     // every number after this would describe the error fallback.
     const renderFailure = await deps.inspectRender?.(
       `${origin}${probeRequestPath(route)}`,
-      options.headers
+      options.headers,
+      options.request
     );
     if (renderFailure instanceof RenderRedirect) {
       throw renderFailure;
@@ -529,7 +548,7 @@ export async function runRitual(
         url: routeUrl,
         amount: warmupRequests,
         connections: 10,
-        ...(options.headers !== undefined && { headers: options.headers }),
+        ...shape,
         ...(paths !== undefined && { paths }),
       })
     );

@@ -5,7 +5,15 @@ import type { HeapSample } from "./control-server.js";
 import { validateDevTarget } from "./dev-target.js";
 import { launchInstrumented } from "./launcher.js";
 import { discoverPagesRoutes, discoverRoutes, type DiscoveredRoute, type RouteKind } from "./manifests.js";
-import { loadRouteConfig, probeRequestPath, resolveRoutePath } from "./route-config.js";
+import {
+  loadRouteConfig,
+  probeInit,
+  probeRequestPath,
+  requestFor,
+  requestHeaders,
+  resolveRoutePath,
+  type RouteRequest,
+} from "./route-config.js";
 import { filterRoutes, freePort, skipReason } from "./runner.js";
 import { readNextVersion } from "./signatures.js";
 import { terminalSafe } from "./terminal-text.js";
@@ -80,7 +88,11 @@ export type DevCompileDeps = {
   freePort: () => Promise<number>;
   nextVersion: typeof readNextVersion;
   /** Requests a URL, drains the body, returns the status. */
-  request: (url: string, headers: Record<string, string> | undefined) => Promise<number>;
+  request: (
+    url: string,
+    headers: Record<string, string> | undefined,
+    request?: RouteRequest
+  ) => Promise<number>;
 };
 
 export const defaultDeps: DevCompileDeps = {
@@ -89,10 +101,13 @@ export const defaultDeps: DevCompileDeps = {
   gc: requestGc,
   freePort,
   nextVersion: readNextVersion,
-  request: async (url, headers) => {
+  request: async (url, headers, request) => {
     const response = await fetch(url, {
       redirect: "manual",
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      // Compiling happens whatever the method, but the settle requests after
+      // it should run the handler the app is actually sent.
+      ...probeInit(request),
       ...(headers !== undefined && { headers }),
     });
     await response.arrayBuffer();
@@ -123,10 +138,31 @@ export function compileOrder(routes: readonly DiscoveredRoute[]): DiscoveredRout
 }
 
 type Plan = {
-  routes: Array<{ route: DiscoveredRoute; requestPath: string }>;
+  routes: Array<{
+    route: DiscoveredRoute;
+    requestPath: string;
+    /** Set when the config names a method or body for the route. */
+    request?: RouteRequest;
+  }>;
   skipped: DevCompileResult["skipped"];
   headers: Record<string, string> | undefined;
 };
+
+/**
+ * Requests a route once the way the config says it is requested: its method
+ * and body, and the content type that body needs on top of the run's headers.
+ */
+export function requestRoute(
+  deps: Pick<DevCompileDeps, "request">,
+  url: string,
+  headers: Record<string, string> | undefined,
+  request: RouteRequest | undefined
+): Promise<number> {
+  // Two arguments for a plain GET, as before the config could say otherwise.
+  return request === undefined
+    ? deps.request(url, headers)
+    : deps.request(url, requestHeaders(headers, request), request);
+}
 
 export async function plan(
   options: Pick<DevCompileOptions, "appDir" | "routeFilter">,
@@ -149,7 +185,12 @@ export async function plan(
     if (reason !== null || resolved === null) {
       result.skipped.push({ route: route.path, reason: reason ?? "needs sample params" });
     } else {
-      result.routes.push({ route, requestPath: probeRequestPath(resolved) });
+      const request = requestFor(route.path, config);
+      result.routes.push({
+        route,
+        requestPath: probeRequestPath(resolved),
+        ...(request !== undefined && { request }),
+      });
     }
   }
   return { target, ...result };
@@ -206,16 +247,16 @@ export async function runDevCompile(
   };
   try {
     // One at a time on purpose: the reading after each route is the point.
-    for (const [index, { route, requestPath }] of routes.entries()) {
+    for (const [index, { route, requestPath, request }] of routes.entries()) {
       if (options.signal?.aborted === true) {
         result.stopped = "interrupted";
         break;
       }
       const started = Date.now();
-      const status = await deps.request(urlOf(requestPath), headers);
+      const status = await requestRoute(deps, urlOf(requestPath), headers, request);
       const compileMs = Date.now() - started;
       for (let extra = 0; extra < SETTLE_REQUESTS; extra += 1) {
-        await deps.request(urlOf(requestPath), headers);
+        await requestRoute(deps, urlOf(requestPath), headers, request);
       }
       const sample = await deps.gc(control);
       result.steps.push({ route: route.path, kind: route.kind, requestPath, status, compileMs, sample });
@@ -226,8 +267,9 @@ export async function runDevCompile(
       );
     }
     if (result.stopped === null && result.steps.length > 0) {
-      for (const step of result.steps) {
-        await deps.request(urlOf(step.requestPath), headers);
+      // Every route that got this far has a step, in the order of `routes`.
+      for (const { requestPath, request } of routes.slice(0, result.steps.length)) {
+        await requestRoute(deps, urlOf(requestPath), headers, request);
       }
       result.rerequest = await deps.gc(control);
     }

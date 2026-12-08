@@ -3,10 +3,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  boundedBody,
   boundedMarkerOf,
   loadRouteConfig,
   mixesMarkers,
+  probeInit,
   probeRequestPath,
+  requestFor,
+  requestHeaders,
   resolveRoutePath,
   ROUTE_CONFIG_FILE,
   RouteConfigError,
@@ -279,5 +283,164 @@ describe("mixesMarkers", () => {
 
     expect(resolved).toBe("/es-{n%3}/posts/post-{n}");
     expect(mixesMarkers(resolved ?? "")).toBe(true);
+  });
+});
+
+// A route handler that only exports POST answers 405 to a GET, and until this
+// key existed a GET was all a run could send: the route was skipped, and a leak
+// behind its body parsing could not be measured at all.
+describe("method and body per route", () => {
+  const load = async (config: unknown) => {
+    const dir = await mkdtemp(path.join(tmpdir(), "next-leak-config-"));
+    await writeFile(path.join(dir, ROUTE_CONFIG_FILE), JSON.stringify(config));
+    return loadRouteConfig(dir);
+  };
+
+  it("accepts every supported method, with a body on the ones that carry one", async () => {
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+      const entry = { method, body: '{"name":"x-{n}"}' };
+      expect((await load({ requests: { "/api/items": entry } })).requests).toEqual({ "/api/items": entry });
+    }
+    // A body is optional on all of them, and GET is a valid thing to spell out.
+    expect((await load({ requests: { "/api/items": { method: "DELETE" } } })).requests).toEqual({
+      "/api/items": { method: "DELETE" },
+    });
+    expect((await load({ requests: { "/api/items": { method: "GET" } } })).requests).toEqual({
+      "/api/items": { method: "GET" },
+    });
+  });
+
+  it("refuses a body on a GET and says which key to change", async () => {
+    const config = { requests: { "/api/items": { method: "GET", body: "{}" } } };
+    await expect(load(config)).rejects.toBeInstanceOf(RouteConfigError);
+    await expect(load(config)).rejects.toThrow(/a GET request carries no body — set \\?"method\\?"/);
+    // The issue is pinned on the body of that route, not on the file at large.
+    await expect(load(config)).rejects.toThrow(/"requests",\s*"\/api\/items",\s*"body"/);
+  });
+
+  it("refuses a method it cannot send, in any spelling", async () => {
+    for (const method of ["HEAD", "OPTIONS", "post", "", 7]) {
+      await expect(load({ requests: { "/api/items": { method } } }), String(method)).rejects.toBeInstanceOf(
+        RouteConfigError
+      );
+    }
+  });
+
+  it("refuses an entry with no method, rather than guessing one for its body", async () => {
+    await expect(load({ requests: { "/api/items": { body: "{}" } } })).rejects.toBeInstanceOf(RouteConfigError);
+    await expect(load({ requests: { "/api/items": {} } })).rejects.toBeInstanceOf(RouteConfigError);
+  });
+
+  it("refuses a body that is not a string, and keys the schema does not know", async () => {
+    await expect(load({ requests: { "/api/items": { method: "POST", body: { name: "x" } } } })).rejects.toThrow(
+      /expected string, received object/
+    );
+    await expect(
+      load({ requests: { "/api/items": { method: "POST", headers: { "content-type": "text/xml" } } } })
+    ).rejects.toThrow(/Unrecognized key: .{2}headers/);
+    await expect(load({ requests: { "/api/items": "POST" } })).rejects.toBeInstanceOf(RouteConfigError);
+  });
+
+  it("holds a body to the one-marker rule every sample value follows", async () => {
+    await expect(
+      load({ requests: { "/api/items": { method: "POST", body: '{"a":"{n}","b":"{n%5}"}' } } })
+    ).rejects.toThrow(/cannot carry both/);
+    await expect(
+      load({ requests: { "/api/items": { method: "POST", body: '{"b":"{n%5}"}' } } })
+    ).resolves.toBeDefined();
+  });
+});
+
+describe("requestFor", () => {
+  const config = {
+    requests: {
+      "/api/items": { method: "POST" as const, body: "own" },
+      "/api/admin/*": { method: "PUT" as const },
+      "/api/*": { method: "PATCH" as const },
+    },
+  };
+
+  it("prefers the route's own entry, then the longest prefix it falls under", () => {
+    expect(requestFor("/api/items", config)).toEqual({ method: "POST", body: "own" });
+    expect(requestFor("/api/admin/users/[id]", config)).toEqual({ method: "PUT" });
+    expect(requestFor("/api/health", config)).toEqual({ method: "PATCH" });
+  });
+
+  it("says nothing for a route the config does not cover, so it stays a GET", () => {
+    expect(requestFor("/blog/[slug]", config)).toBeUndefined();
+    expect(requestFor("/api/items", {})).toBeUndefined();
+    // `/api/*` is a prefix, not a pattern: `/apiary` is not under it.
+    expect(requestFor("/apiary", config)).toBeUndefined();
+  });
+
+  it("covers every route with a star", () => {
+    expect(requestFor("/anything", { requests: { "*": { method: "DELETE" } } })).toEqual({ method: "DELETE" });
+  });
+});
+
+describe("probeInit", () => {
+  it("adds nothing to a plain GET", () => {
+    expect(probeInit(undefined)).toEqual({});
+  });
+
+  it("carries the method alone when there is no body", () => {
+    expect(probeInit({ method: "DELETE" })).toEqual({ method: "DELETE" });
+  });
+
+  it("resolves the markers in the body the way the probe path resolves them", () => {
+    expect(probeInit({ method: "POST", body: '{"name":"x-{n}"}' })).toEqual({
+      method: "POST",
+      body: '{"name":"x-0"}',
+    });
+    expect(probeInit({ method: "PUT", body: "k-{n%7}/{n%7}" })).toEqual({ method: "PUT", body: "k-0/0" });
+  });
+});
+
+describe("requestHeaders", () => {
+  it("leaves the headers alone when no body is sent", () => {
+    const headers = { cookie: "a=b" };
+    expect(requestHeaders(headers, undefined)).toBe(headers);
+    expect(requestHeaders(headers, { method: "DELETE" })).toBe(headers);
+    expect(requestHeaders(undefined, { method: "POST" })).toBeUndefined();
+  });
+
+  it("labels a JSON body as JSON, judged with its markers resolved", () => {
+    expect(requestHeaders(undefined, { method: "POST", body: '{"name":"x-{n}"}' })).toEqual({
+      "content-type": "application/json",
+    });
+    // Not JSON as written; JSON once `{n%9}` is a number.
+    expect(requestHeaders({ cookie: "a=b" }, { method: "POST", body: '{"id":{n%9}}' })).toEqual({
+      cookie: "a=b",
+      "content-type": "application/json",
+    });
+  });
+
+  it("labels any other body as plain text, which is what fetch would call it", () => {
+    expect(requestHeaders(undefined, { method: "POST", body: "name=x&age=3" })).toEqual({
+      "content-type": "text/plain;charset=UTF-8",
+    });
+  });
+
+  it("lets a content type from the config win, however it is capitalised", () => {
+    for (const name of ["content-type", "Content-Type", "CONTENT-TYPE"]) {
+      const headers = { [name]: "application/x-www-form-urlencoded" };
+      expect(requestHeaders(headers, { method: "POST", body: '{"a":1}' })).toBe(headers);
+    }
+  });
+});
+
+describe("boundedBody", () => {
+  it("resolves every bounded marker against its own bound", () => {
+    expect(boundedBody('{"user":"u-{n%3}","shard":{n%2}}', 5)).toBe('{"user":"u-2","shard":1}');
+    expect(boundedBody("k-{n%4}", 4)).toBe("k-0");
+  });
+
+  it("leaves the unique marker and marker-free text for whoever sends the request", () => {
+    expect(boundedBody('{"id":"{n}"}', 9)).toBe('{"id":"{n}"}');
+    expect(boundedBody("plain", 9)).toBe("plain");
+  });
+
+  it("does not divide by a bound of zero", () => {
+    expect(boundedBody("k-{n%0}", 3)).toBe("k-{n%0}");
   });
 });

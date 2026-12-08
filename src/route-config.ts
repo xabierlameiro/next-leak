@@ -21,6 +21,42 @@ const sampleValueSchema = z.string().check(
   })
 );
 
+/**
+ * The methods a route can be measured with. HEAD and OPTIONS are left out on
+ * purpose: neither runs the handler's own work, so a curve measured with them
+ * describes Next's plumbing and would be reported under the route's name.
+ */
+const REQUEST_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
+
+export type RequestMethod = (typeof REQUEST_METHODS)[number];
+
+/** How a route is requested when a plain GET is not what it answers. */
+export type RouteRequest = {
+  method: RequestMethod;
+  /** Sent as written, after the load markers in it are resolved. */
+  body?: string | undefined;
+};
+
+/**
+ * `method` is required rather than defaulted: an entry that only carried a
+ * body would have to guess between POST, PUT and PATCH, and the wrong guess is
+ * a wall of 405s. The body is a sample value like any other, so it takes the
+ * same markers and the same rule against mixing them.
+ */
+const routeRequestSchema = z
+  .strictObject({
+    method: z.enum(REQUEST_METHODS),
+    body: z.optional(sampleValueSchema),
+  })
+  .check(
+    z.refine((request) => request.method !== "GET" || request.body === undefined, {
+      message:
+        'a GET request carries no body — set "method" to the one the handler reads it from ' +
+        '(POST, PUT, PATCH or DELETE), or drop "body"',
+      path: ["body"],
+    })
+  );
+
 const routeConfigSchema: Parser<RouteConfig> = z
   .strictObject({
     params: z.optional(z.record(z.string(), sampleValueSchema)),
@@ -34,6 +70,19 @@ const routeConfigSchema: Parser<RouteConfig> = z
     headers: z.optional(z.record(z.string(), z.string())),
     /** Query string appended per route template, e.g. `"weightKb=2048"`. */
     query: z.optional(z.record(z.string(), z.string())),
+    /**
+     * Method and body per route template, for routes a plain GET does not
+     * reach: a handler that only exports `POST` answers 405 to anything else,
+     * and its leak sits behind the body it parses. Keyed like `query`, prefix
+     * entries included, because an API's write routes tend to share a prefix.
+     *
+     * One entry per route holding both, rather than a `method` map next to a
+     * `body` map: the two are only valid together (a body with GET is
+     * refused), and two maps could disagree about which routes they cover.
+     * Named for what it describes, like `headers` and `query`; `routes` was
+     * already taken by the sample params.
+     */
+    requests: z.optional(z.record(z.string(), routeRequestSchema)),
     /**
      * Simulates clients that give up before the response arrives (closed
      * tabs, load-balancer timeouts, bots). Several real leaks only exist on
@@ -77,6 +126,7 @@ export type RouteConfig = {
   routes?: Record<string, Record<string, string>> | undefined;
   headers?: Record<string, string> | undefined;
   query?: Record<string, string> | undefined;
+  requests?: Record<string, RouteRequest> | undefined;
   abandonAfterMs?: number | undefined;
   abandonFrom?: "first-byte" | "request" | undefined;
 };
@@ -109,24 +159,89 @@ export async function loadRouteConfig(appDir: string): Promise<RouteConfig> {
 }
 
 /**
- * The query string configured for a route: its own entry, or else the longest
- * `prefix/*` entry it falls under (`"*"` covers every route).
+ * What a per-template key configures for a route: its own entry, or else the
+ * longest `prefix/*` entry it falls under (`"*"` covers every route).
  *
  * umami validates a date range on 27 routes under `/api/websites/[websiteId]/`;
  * naming each one in the config is 27 lines that say the same thing.
  */
-function queryFor(routeTemplate: string, queries: RouteConfig["query"]): string | undefined {
-  if (queries === undefined) return undefined;
-  const own = queries[routeTemplate];
+function entryFor<T>(routeTemplate: string, entries: Record<string, T> | undefined): T | undefined {
+  if (entries === undefined) return undefined;
+  const own = entries[routeTemplate];
   if (own !== undefined) return own;
   let best: string | undefined;
-  for (const pattern of Object.keys(queries)) {
+  for (const pattern of Object.keys(entries)) {
     if (pattern !== "*" && !pattern.endsWith("/*")) continue;
     const prefix = pattern.slice(0, -1);
     if (!routeTemplate.startsWith(prefix)) continue;
     if (best === undefined || pattern.length > best.length) best = pattern;
   }
-  return best === undefined ? undefined : queries[best];
+  return best === undefined ? undefined : entries[best];
+}
+
+/**
+ * The method and body a route is measured with, or undefined for the plain GET
+ * every route gets when the config says nothing about it.
+ */
+export function requestFor(routeTemplate: string, config: RouteConfig): RouteRequest | undefined {
+  return entryFor(routeTemplate, config.requests);
+}
+
+/**
+ * `fetch` options for a one-off request shaped like the ones the load sends.
+ *
+ * Every probe goes through here so none of them quietly stays a GET: a probe
+ * that asks with another method is answered by another handler, and what it
+ * concludes is then about a request the run never makes. Markers in the body
+ * are resolved the way `probeRequestPath` resolves them in the path, for the
+ * same reason. Empty for a plain GET, so spreading it changes nothing there.
+ */
+export function probeInit(request: RouteRequest | undefined): { method?: string; body?: string } {
+  if (request === undefined) {
+    return {};
+  }
+  return {
+    method: request.method,
+    ...(request.body !== undefined && { body: probeRequestPath(request.body) }),
+  };
+}
+
+function isJson(text: string): boolean {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The configured headers, plus a `content-type` when a body is sent and the
+ * config names none.
+ *
+ * A body with no content type is not a neutral request: body parsers and most
+ * validation layers turn it away unread, and the senders in a run disagree
+ * about it — `fetch` labels a string `text/plain` by itself, autocannon and the
+ * raw socket send nothing. So the choice is made once, here. A body that
+ * parses as JSON once its markers are resolved is labelled JSON, since that is
+ * what a route handler is almost always sent; anything else is labelled plain
+ * text, which is what `fetch` would have said. A `content-type` under
+ * `headers`, in any letter case, wins.
+ */
+export function requestHeaders(
+  headers: Record<string, string> | undefined,
+  request: RouteRequest | undefined
+): Record<string, string> | undefined {
+  if (request?.body === undefined) {
+    return headers;
+  }
+  if (Object.keys(headers ?? {}).some((name) => name.toLowerCase() === "content-type")) {
+    return headers;
+  }
+  const contentType = isJson(probeRequestPath(request.body))
+    ? "application/json"
+    : "text/plain;charset=UTF-8";
+  return { ...headers, "content-type": contentType };
 }
 
 const SEGMENT_PATTERN = /^\[(\[)?(\.\.\.)?([^\]]+?)\]?\]$/;
@@ -188,6 +303,24 @@ export function boundedMarkerOf(value: string): { marker: string; bound: number 
   }
   return { marker: match[0], bound };
 }
+
+/** Every `{n%N}` in a value, each resolved against its own bound. */
+const BOUNDED_MARKERS = /\{n%(\d+)\}/g;
+
+/**
+ * The body of request number `counter`, when the body cycles through a bounded
+ * set of values.
+ *
+ * One function for both load generators, which each write their own requests:
+ * a payload that varied in one and not in the other would make the two modes
+ * measure different key sets under the same config.
+ */
+export function boundedBody(body: string, counter: number): string {
+  return body.replace(BOUNDED_MARKERS, (marker, bound: string) =>
+    Number(bound) > 0 ? String(counter % Number(bound)) : marker
+  );
+}
+
 const ENCODED_MARKER = encodeURIComponent(UNIQUE_MARKER);
 
 /**
@@ -267,6 +400,6 @@ export function resolveRoutePath(routeTemplate: string, config: RouteConfig): st
   }
   const joined = resolved.join("/");
   const path = joined === "" ? "/" : joined;
-  const query = queryFor(routeTemplate, config.query);
+  const query = entryFor(routeTemplate, config.query);
   return query === undefined || query === "" ? path : `${path}?${query}`;
 }

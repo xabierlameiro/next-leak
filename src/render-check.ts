@@ -12,7 +12,7 @@
  */
 
 /** The digest of the first server render error the HTML reports, or null. */
-import { ROUTE_CONFIG_FILE } from "./route-config.js";
+import { probeInit, ROUTE_CONFIG_FILE, type RouteRequest } from "./route-config.js";
 
 export function renderErrorDigest(html: string): string | null {
   const boundary = /\$RX\("[^"]*","([^"]+)"/.exec(html);
@@ -62,11 +62,18 @@ const HTTP_FALLBACK_CALLS: Record<string, string> = {
 export async function inspectRender(
   url: string,
   headers: Record<string, string> | undefined,
-  fetchImpl: RenderFetch = fetch
+  fetchImpl: RenderFetch = fetch,
+  request?: RouteRequest
 ): Promise<string | RenderRedirect | null> {
   let body: string;
   try {
-    const response = await fetchImpl(url, { redirect: "manual", ...(headers !== undefined && { headers }) });
+    const response = await fetchImpl(url, {
+      redirect: "manual",
+      // The route's own method and body: what a GET renders is not what the
+      // load is about to measure when the route is requested another way.
+      ...probeInit(request),
+      ...(headers !== undefined && { headers }),
+    });
     if (!(response.headers.get("content-type") ?? "").includes("text/html")) {
       return null;
     }

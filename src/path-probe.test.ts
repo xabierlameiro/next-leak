@@ -56,4 +56,29 @@ describe("answeringPaths", () => {
 
     expect(seen).toEqual(["id"]);
   });
+
+  // A path that answers a GET says nothing about whether it answers the POST
+  // the route is measured with, and the other way round.
+  it("asks each path with the route's method and body, markers resolved", async () => {
+    const seen: Array<{ method: string | undefined; body: string }> = [];
+    server = http.createServer((request, response) => {
+      const chunks: Buffer[] = [];
+      request.on("data", (chunk: Buffer) => chunks.push(chunk));
+      request.on("end", () => {
+        seen.push({ method: request.method, body: Buffer.concat(chunks).toString("utf8") });
+        response.statusCode = request.method === "POST" ? 200 : 405;
+        response.end();
+      });
+    });
+    const listening = server;
+    await new Promise<void>((resolve) => listening.listen(0, "127.0.0.1", resolve));
+    const address = listening.address();
+    if (address === null || typeof address === "string") {
+      throw new Error("no port");
+    }
+    const origin = `http://127.0.0.1:${address.port}`;
+
+    expect(await answeringPaths(origin, ["/a"], undefined, { method: "POST", body: "v-{n}" })).toEqual(["/a"]);
+    expect(seen).toEqual([{ method: "POST", body: "v-0" }]);
+  });
 });
