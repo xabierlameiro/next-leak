@@ -63,3 +63,67 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: npm --version
       - run: npm publish --access public
+
+  # A separate job on purpose: nothing here can stop or undo the publish above.
+  # It attaches the tarball npm serves, and a signed provenance statement for
+  # it, to the GitHub release, so the release can be checked without npm.
+  release-assets:
+    needs: [release-please, publish]
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      # Upload the assets to the release.
+      contents: write
+      # Sign the provenance statement and store it.
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download the published tarball
+        run: |
+          # npm answers "being processed" for a few minutes after a publish.
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            if npm pack "next-leak@${TAG#v}"; then exit 0; fi
+            sleep 30
+          done
+          exit 1
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: next-leak-*.tgz
+      - name: Attach both to the release
+        run: |
+          tarball=$(ls next-leak-*.tgz)
+          cp "${{ steps.attest.outputs.bundle-path }}" "${tarball}.intoto.jsonl"
+          gh release upload "$TAG" "$tarball" "${tarball}.intoto.jsonl" --repo "$GITHUB_REPOSITORY" --clobber
+
+  # A pull request opened with the workflow token starts no workflow, so the
+  # release pull request never got the checks `main` requires and could only be
+  # merged by updating its branch by hand. This brings it up to date and starts
+  # CI on it; a workflow_dispatch is the one event the workflow token can raise.
+  release-pr-checks:
+    needs: release-please
+    if: github.event_name == 'push' && needs.release-please.outputs.release_created != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      # Merge `main` into the release branch when it has fallen behind.
+      contents: write
+      pull-requests: write
+      # Start CI on that branch.
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: release-please--branches--main--components--next-leak
+    steps:
+      - name: Update the release pull request and run CI on it
+        run: |
+          number=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open --json number --jq '.[0].number')
+          if [ -z "$number" ]; then
+            echo "no release pull request is open"
+            exit 0
+          fi
+          gh pr update-branch "$number" --repo "$GITHUB_REPOSITORY" || echo "already up to date"
+          sleep 15
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
