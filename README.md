@@ -7,7 +7,7 @@
 
 > Find out whether your Next.js app actually leaks memory — how much, on which route, and whose fault it is.
 
-Linux or macOS (on Windows, run it inside WSL2 or a Linux container) · Node ≥ 22 · a build with `output: "standalone"` · zero runtime dependencies, no telemetry.
+Linux or macOS ([on Windows](./docs/windows.md), run it inside WSL2 or a Linux container) · Node ≥ 22 · a build with `output: "standalone"` · zero runtime dependencies, no telemetry.
 
 <img src="https://raw.githubusercontent.com/xabierlameiro/next-leak/main/docs/demo.svg" alt="next-leak finding a real Next.js memory leak (43-second run, idle time compressed)" width="720">
 
@@ -71,7 +71,7 @@ npx next-leak .
 
 Does it only happen in production? `next-leak analyze` diffs two heap snapshots
 you took there, with no local reproduction:
-[Snapshots you already have](#snapshots-you-already-have-next-leak-analyze).
+[docs/production.md](./docs/production.md).
 
 Measuring a memory problem you see in development instead? `npx next-leak dev .`
 runs the same measurement on `next dev`, with no build.
