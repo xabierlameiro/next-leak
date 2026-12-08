@@ -4,13 +4,13 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 /**
- * The README prints how the calibration corpus is judged. A table like that
+ * docs/accuracy.md prints how the calibration corpus is judged. A table like that
  * goes stale the first time a case is added, so it is checked against the
  * corpus itself.
  */
 const SRC = path.dirname(fileURLToPath(import.meta.url));
 const CORPUS = path.join(SRC, "__fixtures__", "corpus");
-const README = readFileSync(path.join(SRC, "..", "README.md"), "utf8");
+const ACCURACY = readFileSync(path.join(SRC, "..", "docs", "accuracy.md"), "utf8");
 
 const ROWS: ReadonlyArray<[truth: string, label: string]> = [
   ["leak", "Leaks"],
@@ -19,7 +19,7 @@ const ROWS: ReadonlyArray<[truth: string, label: string]> = [
 ];
 const COLUMNS = ["leak", "saturating", "pressure", "stable"];
 
-describe("the README's corpus table", () => {
+describe("the corpus table in docs/accuracy.md", () => {
   const verdicts = JSON.parse(readFileSync(path.join(CORPUS, "_verdicts.json"), "utf8")) as Record<string, string>;
   const cases = readdirSync(CORPUS)
     .filter((file) => file.endsWith(".json") && !file.startsWith("_"))
@@ -32,10 +32,10 @@ describe("the README's corpus table", () => {
     const mine = cases.filter((entry) => entry.truth === truth);
     const counts = COLUMNS.map((verdict) => mine.filter((entry) => entry.verdict === verdict).length);
     expect(counts.reduce((sum, count) => sum + count, 0)).toBe(mine.length);
-    expect(README).toContain(`| ${label} | ${mine.length} | ${counts.join(" | ")} |`);
+    expect(ACCURACY).toContain(`| ${label} | ${mine.length} | ${counts.join(" | ")} |`);
   });
 
   it("states the size of the corpus", () => {
-    expect(README).toContain(`${cases.length} recorded measurements`);
+    expect(ACCURACY).toContain(`${cases.length} recorded measurements`);
   });
 });

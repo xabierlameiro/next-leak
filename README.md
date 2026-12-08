@@ -7,6 +7,8 @@
 
 > Find out whether your Next.js app actually leaks memory — how much, on which route, and whose fault it is.
 
+Linux or macOS (on Windows, run it inside WSL2 or a Linux container) · Node ≥ 22 · a build with `output: "standalone"` · zero runtime dependencies, no telemetry.
+
 <img src="https://raw.githubusercontent.com/xabierlameiro/next-leak/main/docs/demo.svg" alt="next-leak finding a real Next.js memory leak (43-second run, idle time compressed)" width="720">
 
 ```
@@ -28,114 +30,10 @@ sandbox's `TimeoutsManager` never released timeout ids from middleware.
 next-leak found the growth, the retaining object and the chain that holds it —
 without being told what to look for. Next.js 16.3.0 has since fixed it.
 
-**Verified against real Next.js issues**, not synthetic fixtures. Each row carries
-the date of its own last check or re-measurement where it has one (most recently
-#97938 and #100492 on 2026-11-23); rows without a date were last checked on
-2026-09-19:
-
-| Issue | What it is | Measured | State today |
-|---|---|---|---|
-| [#97938](https://github.com/vercel/next.js/issues/97938) | `use cache` / `cacheComponents`: `AbortSignal.any` composites never released (canonical issue since Sep 9; #97776 and #97464 are duplicates) | +705 KB per request on 16.3.3, flat on 16.2.6. Re-measured Nov 23 on Node 24.22: 16.3.4 still grows ~720 KB of heap and ~1.5 MB of external memory per request; flat on 16.3.6, 16.3.8 and 16.4.6. On Node 22.23, 16.3.6 and 16.3.8 hold ~650 MB after their first 300 requests and then stop growing; 16.4.6 holds 63 MB | fixed in **16.3.5** (Sep 11) by [#98448](https://github.com/vercel/next.js/pull/98448), the backport of [#97476](https://github.com/vercel/next.js/pull/97476). The Node 22 step is the second path reported after the close, fixed on canary by [#97941](https://github.com/vercel/next.js/pull/97941) and shipped in 16.4; its 16.3 backport, [#99081](https://github.com/vercel/next.js/pull/99081), is still open. the verdict excludes the first cycle, so two runs of that arm came out `stable` and `leak` at +0.50 MB/cycle; next-leak now reports the step itself as a `first-cycle-step` warning |
-| [#97776](https://github.com/vercel/next.js/issues/97776) | `use cache`: the same composites, reported from production | the #97938 run above | closed Sep 9 as a duplicate of #97938; fixed in 16.3.5 |
-| [#96533](https://github.com/vercel/next.js/issues/96533) | ISR revalidation holds RSC buffers between collections | 4–5 MB of `arrayBuffers` held vs 0.32 MB retained | **open** |
-| [#97464](https://github.com/vercel/next.js/issues/97464) | Static-gen worker retains per prerendered page | OOM after 1617 and 1525 of 2504 pages on 16.3.3; 16.2.12 finishes at 0.05 MB/page | closed Aug 31 as a duplicate; same fix, in 16.3.5 — not re-measured here yet |
-| [#100492](https://github.com/vercel/next.js/issues/100492) | Default `use cache` handler keeps a 64 KB Buffer-pool slab alive per small entry, so `cacheMaxMemorySize` undercounts what it holds | external memory +9.85 MB/1000 req on 16.4.1, +10.72 on 16.4.6, +3.13 on 16.5.0-canary.61; +1.51 with an exact-size handler. Past the 50 MB budget (48,000 distinct URLs, 16.4.6): the default handler levels off at 337 MB, the exact-size one at 54 MB | **open** — fix proposed in [#100503](https://github.com/vercel/next.js/pull/100503) |
-| [#99983](https://github.com/vercel/next.js/issues/99983) | `next dev` retains memory on every App Router render | `next-leak dev`, 400 sequential renders × 4 cycles, Node 24.22: `/` +50.78 MB/1000 renders and `/dynamic` +67.19 on 16.4.6 (+50.78 and +66.82 on 16.4.0), almost all of it external memory, held by a `Map` under `reactDebugChannelsByHtmlRequestId`. The heap alone grew 4–7 KB per render; the issue measured the heap only (16–26 KB per render, Windows, Node 22.16) | **open** |
-| [#97802](https://github.com/vercel/next.js/issues/97802) | Turbopack compilation saturates the container before rendering anything | not attributable to a version: see below. [#98581](https://github.com/vercel/next.js/pull/98581) (merged Sep 16, in `16.4.0-canary.34`) doesn't move it: cold build peak 5,161 MB on canary.33 and 5,279 MB on canary.35 (`next-leak build`); under 4 GB neither finishes compiling in 600 s, under 5 GB both compile in about a minute | **open** — the other fix from Vercel, [#98611](https://github.com/vercel/next.js/pull/98611), is still a draft |
-| [#100064](https://github.com/vercel/next.js/issues/100064) | Turbopack `next build` spawns a webpack-loader pool per loader chain × context: hundreds of Node processes | reproduction, 4 cores, Node 24.22, `TURBO_TASKS_AVAILABLE_PARALLELISM=2`: 2 pool processes and 1.72 GiB on 16.3.8; 55–59 and 4.8–5.0 GiB on 16.4.0–16.4.2; 2 and 1.68 GiB on 16.4.3; 2 and 1.54 GiB on 16.4.6. Default parallelism on 16.4.0: 104 processes, 7.56 GiB. `next-leak build` on 16.4.0: workers 110 MB, tree 7,798 MB with 106 pools | **open**, but not reproducible from **16.4.3** (Oct 23), consistent with the revert of the cause in [#100414](https://github.com/vercel/next.js/pull/100414) (merged Oct 19) |
-| [#98707](https://github.com/vercel/next.js/issues/98707) | `next dev`: a route handler compiled after N pages costs ~16 MB × N | reproduced independently (10 pages, 34 handlers, Node 24.18): 851 MB on `16.3.0-canary.100`, **2,354 MB on canary.101**, 1,704 MB on 16.3.5; 1,461 MB requesting the handlers first. `next-leak dev --compile` (Node 22.23), pages and handlers in turn: a handler's first request adds 28, 31, 45, 63, 77, 93, 110, 128, 142, 157 MB on 16.3.5, then ~162 MB each (+4,959 MB over 44 routes); 4–7 MB each on canary.100 (+335 MB) | **open** — the reporter's bisect to `16.3.0-canary.101` holds |
-| [#100367](https://github.com/vercel/next.js/issues/100367) | `next dev`: every server reload through `deleteCache` keeps the previous compilation alive | `next-leak dev --edits 30` on the reporter's repro (16.5.0-canary.17, Node 22.23): heap +600.8 MB with `--no-server-fast-refresh` (+26.9 MB per page edit, out of heap at edit 17 with 512 MB), +3.3 MB with server HMR on | **open** |
-| [#92287](https://github.com/vercel/next.js/issues/92287) | Cache Components: unbounded `arrayBuffers` under load | 37.5 MB of arrayBuffers held between collections, 37x what it retains (16.3.1) | **open** |
-| [#84884](https://github.com/vercel/next.js/issues/84884) | axios + `AbortSignal` in middleware: a reference cycle through undici's `Request` finalizer, closed when Turbopack's scope hoisting inlines axios's `composeSignals` | +17.02 MB/1000 req on 16.3.5 (Node 24.18), +4.62 (Node 24.21), +17.07 (Node 22.23, 2026-12-04); +0.97 and flattening with scope hoisting off | **open** — still leaks on 16.3.5 and 16.4.0-canary.29; the fix proposed in undici ([nodejs/undici#5822](https://github.com/nodejs/undici/pull/5822)) was closed unmerged; workaround: `experimental: { turbopackScopeHoisting: false }` |
-| [#98561](https://github.com/vercel/next.js/issues/98561) | `after()` with a promise that never settles keeps the request's async context | Measured Dec 7: +1000 MB of external memory per 1000 requests on the reproduction (1 MiB per request), the same on 16.4.0-canary.26, 16.5.1 and 16.6.0-canary.6 (Node 22.23); `after(Promise.resolve())` and an unsettled promise not given to `after()` are flat | **open** |
-| [#99077](https://github.com/vercel/next.js/issues/99077) | `partialPrefetching`: a timer scheduled during render keeps the render until it fires, and the flag multiplies the renders per request | Measured in December on 16.5.1 (Node 22.23), `/timer/[slug]` of the reproduction: 4.9 MB retained per request with the flag on, 0.58 MB with it off. With it on the process was OOM-killed at 7.26 GB of RSS before the fourth cycle of 50 requests. No signature: nothing in the retainer chain has a stable name | **open** |
-| [#89091](https://github.com/vercel/next.js/issues/89091) | zlib retention on mid-stream aborts | +42.5 MB/1000 aborted req on 16.1.5; **+0.03 on 16.3.1** | closed |
-| [#95094](https://github.com/vercel/next.js/issues/95094) | Middleware `setTimeout` ids retained by the sandbox | 112 MB retained; flat after the fix | fixed in 16.3.0 |
-| [#94890](https://github.com/vercel/next.js/issues/94890) | Router LRU cache doesn't count its keys | 26.7 → 71.9 MB | fixed in 16.3.0 |
-| [#94919](https://github.com/vercel/next.js/issues/94919) | Retention on client aborts | 39 → 139 MB · [with a caveat](#scope-and-limits-read-before-filing-issues) | fixed in 16.3.0 |
-
-**#97802, and a measurement of ours that did not hold up.** Earlier versions of this
-table said the regression was bisected to 16.3.0, on the strength of a 16.2.12 arm
-that peaked around 2 GB while 16.3.x pinned the 4 GB ceiling. Re-measured on
-2026-09-16 in a real cgroup, that comparison falls apart:
-`turbopackRustReactCompiler` does not exist before 16.3, so 16.2.12 rejects the key
-and silently compiles through the Babel React Compiler while every 16.3 arm uses the
-Rust one. Hold the version fixed and change only the compiler and
-`16.3.0-canary.100` goes from 4,096 MiB with 12.3M at-limit events to 2,250 MiB with
-zero. Give the Babel arms 2,400 s and neither 16.2.12 (2,180 MiB) nor 16.3.5
-(1,692 MiB) ever reaches `Compiled successfully` — the low peak was unfinished work,
-not headroom. With the compiler equalised and 6 GB of room, 16.3.5 is the only arm
-that finishes the build at all, and what kills 16.2.12 and `canary.0` happens after
-compilation, in prerendering. So this row no longer claims a version: the fixture
-does not separate 16.2 from 16.3.
-
-Two things worth taking from this if you measure builds yourself: when every arm
-pins at exactly the cgroup ceiling, the ceiling is the measurement and not the
-versions, so the peak cannot be the verdict; and an arm that never reaches the end
-of compilation is not an arm that fits, however low its peak looks.
-
-The closed ones are kept deliberately: a tool that only lists open bugs
-looks impressive until the bugs close, and what those rows show is that the
-measurements matched what the fixes turned out to be. #94919 is the sharpest —
-the PR that closed it discarded the RSC-WeakMap hypothesis in the title and
-attributed the leak to native zlib retention instead, which is the same
-mechanism the #89091 measurement had already isolated — and re-measuring #89091
-on 16.3.1 (2026-08-18) shows it gone, from +42.5 MB per 1000 aborted requests
-down to +0.03, which is the same fix arriving from the other direction.
-
-The full causal chain, measured on that same issue: leak found (28.7 -> 138.9 MB
-across 8 cycles), the workaround from the thread applied (`clearTimeout(id)`
-inside the callback), same app re-measured with identical parameters:
-**27.8 -> 25.6 MB, flat**. That is what a diagnostic tool should prove - not
-that installing it saves memory, but that what it points at is the real cause.
-
-Across ~25 healthy routes on production applications (PPR, MDX, Auth.js,
-Sentry, i18n), it called none of them a leak. That is a small sample and half
-of the picture. The other half is the calibration corpus
-(`src/__fixtures__/corpus`): 45 recorded measurements, rejudged by the same
-code on every test run. This is how they come out:
-
-| What the route really does | Cases | `leak` | `saturating` | `pressure` | `stable` |
-| --- | --- | --- | --- | --- | --- |
-| Leaks | 29 | 20 | 0 | 4 | 5 |
-| Fills a store that has a ceiling | 12 | 5 | 1 | 4 | 2 |
-| Neither | 4 | 0 | 0 | 3 | 1 |
-
-- **Nine leaks are not called `leak`.** All nine are one route, the slug route
-  of [#97938](https://github.com/vercel/next.js/issues/97938) after its fix,
-  which still keeps about 0.8 KB per new key. Five read `stable`. On one build
-  (16.3.6, Node 22) nine runs gave `leak` five times and `stable` four.
-- **Five bounded stores are called `leak`.** They are short runs of the
-  `use cache` route of [#100492](https://github.com/vercel/next.js/issues/100492),
-  whose ceiling (about 340 MB) lies beyond the requests measured. The runs that
-  reach it read `pressure`.
-- **No route that does neither is called `leak`**, out of four.
-
-These are not validation figures: 42 of the 45 cases come from three issues,
-and the thresholds were set on this same corpus. A slow leak can read `stable`
-in a short run, and a cache far from its ceiling can read `leak`; `--cycles`
-and a bounded key set (`{n%N}`) are how to tell them apart.
-
-A second set (`src/__fixtures__/holdout`) is measured the same way and kept out
-of that loop: no verdict in it is pinned, so no threshold has been set against
-it. `pnpm holdout` prints how the current code judges it. On 2026-12-03, with
-v0.23.0, it held 33 measurements of 8 routes:
-
-- **29 runs of 7 healthy routes, none called `leak`**: a fresh `create-next-app`
-  on 16.5.0 (four routes, five runs each) and a production blog on 16.4.6 (three
-  routes, three runs each).
-- **4 runs of one leaking route, two called `leak`.** It is the same slug route
-  of #97938 on 16.3.6; the other two read `saturating` and `stable`.
-- **3 of the 8 routes changed verdict between identical runs**, the leak among
-  them. The two healthy ones moved between `stable`, `saturating` and
-  `pressure`, never to `leak`.
-
-The two misses came from judging a 16-cycle series by the slope of its last
-six points, which that route's noise swamps. The rule was changed after seeing
-them and all four runs now read `leak`, so those four no longer count as unseen.
-Five more runs of the same route, measured after the change with v0.24.0, are
-in the set as their own arm: all five read `leak`, between 1.10 and 1.74 MB per
-1000 requests, each after about half an hour and a 16-cycle pass.
+**Verified against real Next.js issues**, not synthetic fixtures:
+[docs/verified.md](./docs/verified.md) lists each one with what was measured and
+its state today. How often the verdict is right, and where it has missed, is in
+[docs/accuracy.md](./docs/accuracy.md).
 
 Your self-hosted Next.js server's memory climbs until Node gives up:
 
@@ -1043,7 +941,7 @@ Node and OS limits come from one startup check shared by all three commands.
   4.2 GB capture outlasted every fixed deadline worth setting.
 - **Architectures:** verified on **arm64 and x64** (linux/amd64 in Docker) — same app, same parameters, same verdicts.
 - **Attribution** (naming the file) needs a Turbopack build with server sourcemaps — the Next 15+ default. On webpack builds the registry is empty by design and findings degrade to `unattributed` with raw retainer chains; measurement itself does not depend on it. Note that `output: "standalone"` + `--webpack` produced a bundle that could not start at all on `16.3.0-canary.90` (missing `@swc/helpers`), independently of this tool.
-- Empirically validated on Next **15.5.4, 16.0.x, 16.1.5, 16.2.x, 16.3.x, 16.4.0 to 16.4.6 and 16.5.0-canary.61** (incl. Sentry, OpenTelemetry, PPR and i18n apps), against the public reproductions attached to real issues (open and since-fixed). The 16.4 and 16.5 measurements are the rows of the table above (#100492, #100064, #99983, #97938, most recently 2026-11-23); the 15.5 to 16.3 range was validated earlier, most recently on 2026-08-17/18 (runtime path on 16.2.12 and 16.3.1-canary.18, build path on 16.2.12 and 16.3.1). The contracts it relies on are stable since Next 13–14, but older versions are untested.
+- Empirically validated on Next **15.5.4, 16.0.x, 16.1.5, 16.2.x, 16.3.x, 16.4.0 to 16.4.6 and 16.5.0-canary.61** (incl. Sentry, OpenTelemetry, PPR and i18n apps), against the public reproductions attached to real issues (open and since-fixed). The 16.4 and 16.5 measurements are the rows of the table in [docs/verified.md](./docs/verified.md) (#100492, #100064, #99983, #97938, most recently 2026-11-23); the 15.5 to 16.3 range was validated earlier, most recently on 2026-08-17/18 (runtime path on 16.2.12 and 16.3.1-canary.18, build path on 16.2.12 and 16.3.1). The contracts it relies on are stable since Next 13–14, but older versions are untested.
 - **Each measured process runs under a 512 MB heap cap** by default, so a leak
   reaches a ceiling in minutes instead of the hours a production container
   takes. An app whose legitimate working set is larger needs
