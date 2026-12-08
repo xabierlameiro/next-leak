@@ -3,7 +3,7 @@
 [![npm](https://img.shields.io/npm/v/next-leak.svg)](https://www.npmjs.com/package/next-leak)
 [![CI](https://github.com/xabierlameiro/next-leak/actions/workflows/ci.yml/badge.svg)](https://github.com/xabierlameiro/next-leak/actions/workflows/ci.yml)
 [![node](https://img.shields.io/node/v/next-leak.svg)](https://nodejs.org)
-[![license](https://img.shields.io/npm/l/next-leak.svg)](./LICENSE)
+[![license](https://img.shields.io/npm/l/next-leak.svg)](./LICENSE) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/xabierlameiro/next-leak/badge)](https://scorecard.dev/viewer/?uri=github.com/xabierlameiro/next-leak)
 
 > Find out whether your Next.js app actually leaks memory — how much, on which route, and whose fault it is.
 
@@ -35,7 +35,7 @@ without being told what to look for. Next.js 16.3.0 has since fixed it.
 **Verified against real Next.js issues**, not synthetic fixtures:
 [docs/verified.md](./docs/verified.md) lists each one with what was measured and
 its state today. How often the verdict is right, and where it has missed, is in
-[docs/accuracy.md](./docs/accuracy.md).
+[docs/accuracy.md](./docs/accuracy.md). [Site](https://xabierlameiro.com/next-leak) · [How the measurement works](https://xabierlameiro.com/blog/nextjs/measure-nextjs-memory-leak)
 
 Your self-hosted Next.js server's memory climbs until Node gives up:
 
