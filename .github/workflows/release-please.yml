@@ -86,7 +86,7 @@ jobs:
           # npm keeps a new version "being processed" after a publish: 0.32.0 was
           # still not served five minutes later, which is where this gave up.
           for attempt in $(seq 1 60); do
-            if npm pack "next-leak@${TAG#v}" 2>/dev/null; then exit 0; fi
+            if npm pack "next-leak@${TAG#v}" --prefer-online 2>/dev/null; then exit 0; fi
             echo "not served yet (attempt $attempt of 60)"
             sleep 30
           done
