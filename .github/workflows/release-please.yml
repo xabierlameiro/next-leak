@@ -59,8 +59,9 @@ jobs:
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
-      - run: npm install -g npm@latest
       - run: pnpm install --frozen-lockfile
+      # Trusted publishing needs npm 11.5.1 or later; Node 24 has shipped that
+      # since 24.5.0, so the bundled npm is used as it comes.
       - run: npm --version
       - run: npm publish --access public
 
