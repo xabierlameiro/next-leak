@@ -33,10 +33,3 @@ pnpm pack:smoke    # verifies the published tarball actually works installed
 Attach the `run.json` from your `.next-leak/<timestamp>/` directory. It
 contains the full audit trail (per-phase load outcomes, settle results,
 confidence warnings) and usually answers the question before anyone asks it.
-
-## Releases
-
-At most one release a week. Fixes and features merged during the week ship
-together: the release pull request that release-please keeps open is merged
-once, not after every change. The exceptions are a security fix and a
-regression in the previous release.

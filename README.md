@@ -954,8 +954,6 @@ next-leak is pre-1.0. What you can rely on today:
 - **Can change in any release:** the thresholds behind a verdict. Compare
   verdicts only between runs of the same version, and pin the version in CI —
   the action is pinned by commit for that reason.
-- **Releases:** at most one a week, except for a security fix or a regression in
-  the previous release.
 
 1.0 ships when the flags and exit codes are frozen, the verdict thresholds are
 frozen, the verdict's error rate on the hold-out set is published in
