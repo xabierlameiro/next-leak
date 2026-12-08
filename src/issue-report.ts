@@ -109,6 +109,15 @@ function evidenceRows(route: MeasuredRoute): string {
     .join("\n");
 }
 
+/**
+ * What the reproduction asks for. The method is spelled out when it was not
+ * GET: someone following the steps with the default request reaches another
+ * handler, sees a flat curve and closes the issue as not reproducible.
+ */
+function requestLine(route: MeasuredRoute): string {
+  return route.method === undefined ? route.requestPath : `${route.method} ${route.requestPath}`;
+}
+
 function nodeComparisonParagraph(route: MeasuredRoute): string {
   const text = nodeComparisonText(route.nodeVersions);
   return text === null ? "" : `\n\nMeasured on more than one Node version, ${text}.`;
@@ -229,9 +238,9 @@ Deployment: ${
 ${
     run.server === "dev"
       ? `1. Install the app's dependencies and run:\n   \`\`\`\n   npx next-leak dev <app-dir>\n   \`\`\`\n` +
-        `2. next-leak starts \`next dev\` in a fresh process per route, measures the server Next forks to render, and runs, against ${codeSpan(route.requestPath)}:`
+        `2. next-leak starts \`next dev\` in a fresh process per route, measures the server Next forks to render, and runs, against ${codeSpan(requestLine(route))}:`
       : `1. Build the app with \`output: "standalone"\` and run:\n   \`\`\`\n   npx next-leak <app-dir>\n   \`\`\`\n` +
-        `2. next-leak boots \`.next/standalone/server.js\` in a fresh process per route and runs, against ${codeSpan(route.requestPath)}:`
+        `2. next-leak boots \`.next/standalone/server.js\` in a fresh process per route and runs, against ${codeSpan(requestLine(route))}:`
   }
    warm-up ${parameters.warmupRequests} requests → forced GC → baseline heap snapshot →
    ${parameters.cycles} × [${parameters.loadRequests} requests at ${parameters.connections} connections → ${(parameters.idleMs / 1000).toFixed(0)}s idle → forced GC → post-GC sample] → final snapshot.

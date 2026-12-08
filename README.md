@@ -180,6 +180,33 @@ same fragment.
   (`{ "/api/payload/[slug]": "weightKb=2048" }`). A key ending in `/*` covers
   every route under that prefix (`"/api/reports/*"`), and `"*"` every route; a
   route's own entry wins, then the longest prefix.
+- **`requests`** sets the method and body a route is measured with, per route
+  template and with the same `/*` and `"*"` keys as `query`. Every request of
+  a run is a GET unless this says otherwise, so a route handler that only
+  exports `POST` answers 405 and is skipped with a pointer to this key:
+
+  ```json
+  {
+    "requests": {
+      "/api/items": { "method": "POST", "body": "{\"name\":\"item-{n}\"}" },
+      "/api/items/[id]": { "method": "DELETE" }
+    }
+  }
+  ```
+
+  `method` is required and one of `GET`, `POST`, `PUT`, `PATCH`, `DELETE`.
+  `body` is optional, a string sent as written, and refused on a `GET`. It
+  takes the same markers as a param value: `{n}` gives every request its own
+  body and `{n%N}` cycles it through N. `{n}` is replaced by a generated id,
+  not a number, so keep it inside a JSON string; a request carrying `{n}` in
+  its path and its body gets the same id in both. A body is sent with
+  `content-type: application/json` when it parses as JSON and
+  `text/plain;charset=UTF-8` when it does not; a `content-type` under
+  `headers` replaces either, for every route, since headers are not per route.
+  The method and body go to every request the run sends that route: the
+  readiness probe, warm-up, each cycle, and the hand-written requests of
+  `abandonAfterMs`. `run.json` records the method of a route not measured
+  with GET, and the issue draft names it in its steps.
 - **`abandonAfterMs`** makes clients hang up mid-response, the way closed tabs,
   load-balancer timeouts and bots do. Some leaks only exist on that path
   (`ServerResponse` retained after an early disconnect; the RSC tee branch in
@@ -281,7 +308,7 @@ separates them, because each one has a different fix:
   usually allocation rate, response size or concurrency, not a missing
   `delete`.
 - **`inconclusive`** — the evidence does not decide. The run does not stop there: any inconclusive route is **measured again automatically**, with twice the cycles, and the second pass is what you see (`resolved at 8 cycles` next to the verdict). On the reproduction for [#95094](https://github.com/vercel/next.js/issues/95094), `--quick` alone reports `inconclusive` on three deltas and then comes back with the leak. `--no-resolve` turns the second pass off; when even that is undecided, the re-run command is still printed. A `leak` whose growth is under twice the gate is confirmed the same way, from a fresh server: on the [#97938](https://github.com/vercel/next.js/issues/97938) reproduction the same build came out `stable` on one run and `leak` at +0.50 MB/cycle on the next. Both passes are shown, and if they disagree the route is reported `inconclusive`. Any other `leak`, `stable` or `saturating` carrying a warning about its own sample gets the same second pass, within `--confirm-budget`: the same #97938 arm gave `stable`, `leak`, `saturating`, `leak` across four runs. When the two passes disagree, or both are `stable` while growing over the threshold on average (a cycle that gave memory back acquitted them: the [#97938](https://github.com/vercel/next.js/issues/97938) slug route did this twice at 8 cycles), a third from a fresh server runs over four times the cycles (16 for the default 4) and its verdict is reported, with all three passes listed; that is where a slow leak inside the per-process spread separates from noise. It is charged to the same budget, and without room for it the route stays `inconclusive`.
-- **`failed`** — the route errored under load (auth redirects, POST-only endpoints). >1% non-2xx aborts measurement instead of measuring garbage. That's by design. A process that died of **heap exhaustion** is not one of these: it reports `leak`, because a route that could not survive its own load did not fail to be measured — it was measured right up to the point where it stopped fitting. The verdict comes from that outcome, not from the shape of the truncated curve, which is the same rule `next-leak build` applies to a static-generation worker that dies. The run prints the cycles it survived and the growth up to the death, and exits 0 with a finding rather than 1 with an error (2 under `--fail-on leak`).
+- **`failed`** — the route errored under load. A route that turns the request away on purpose is `skipped` instead, with what it wants: a redirect names its target, a 401 points at `headers`, and a 405 from a POST-only handler points at `requests`. >1% non-2xx aborts measurement instead of measuring garbage. That's by design. A process that died of **heap exhaustion** is not one of these: it reports `leak`, because a route that could not survive its own load did not fail to be measured — it was measured right up to the point where it stopped fitting. The verdict comes from that outcome, not from the shape of the truncated curve, which is the same rule `next-leak build` applies to a static-generation worker that dies. The run prints the cycles it survived and the growth up to the death, and exits 0 with a finding rather than 1 with an error (2 under `--fail-on leak`).
 
   When a route is configured with a varying sample value (`{n}`) and *every* request comes back non-2xx, the run checks whether the value is the problem before blaming the route: it requests one value the marker would produce and one the build prerendered, and only when those disagree does it say so. An app with `generateStaticParams` and `dynamicParams = false` answers 404 for anything outside its param set, which is indistinguishable from a broken route in the counters alone. Bound the marker to the params that exist (`{n%N}`) or drop it.
 

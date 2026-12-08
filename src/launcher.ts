@@ -61,6 +61,13 @@ export type LaunchOptions = {
    * the wait would then be judging a page nobody asked about (#74).
    */
   readyPath?: string;
+  /**
+   * How the readiness probe asks, for a route measured with another method
+   * than GET. The probe reaches the app once, and that one request should run
+   * the handler the load is about to run, with a body it can read: a GET
+   * would execute a handler the run never measures, before the baseline.
+   */
+  readyRequest?: { method?: string; body?: string; headers?: Record<string, string> };
   maxOldSpaceMb?: number;
   /**
    * Budget for each of the two waits below, not for the pair. Default:
@@ -487,7 +494,8 @@ export async function launchInstrumented(options: LaunchOptions): Promise<Launch
     // module of its own — so the time the channel took says nothing about
     // how long the app needs, and must not be deducted from it.
     // GET, not HEAD, and the route the run is about to measure rather than
-    // `/`: the probe should ask for what the load will ask for. `redirect:
+    // `/`: the probe should ask for what the load will ask for, which is also
+    // why a route measured with another method is probed with it. `redirect:
     // "manual"` because a 307 is already an answer — following it can leave
     // the wait chasing a locale loop that has nothing to do with readiness.
     let lastFailure: string | undefined;
@@ -497,7 +505,7 @@ export async function launchInstrumented(options: LaunchOptions): Promise<Launch
       async () => {
         const url = `http://${hostname}:${options.appPort}${options.readyPath ?? "/"}`;
         try {
-          const response = await fetch(url, { method: "GET", redirect: "manual" });
+          const response = await fetch(url, { method: "GET", redirect: "manual", ...options.readyRequest });
           await response.body?.cancel();
           return true;
         } catch (cause) {

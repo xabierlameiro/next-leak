@@ -619,3 +619,303 @@ describe("describeUnprerenderedParams", () => {
     expect(message).toContain("never prerendered");
   });
 });
+
+type Arrived = { method: string; url: string; body: string; headers: http.IncomingHttpHeaders };
+
+/**
+ * Answers every request once its body has arrived in full, and keeps what
+ * came: read from the server's side, because what autocannon was asked to send
+ * and what a parser on the other end of the socket makes of it are two things.
+ */
+function recording(seen: Arrived[], answer: (arrived: Arrived) => number = () => 200): http.RequestListener {
+  return (req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (chunk: Buffer) => chunks.push(chunk));
+    req.on("end", () => {
+      const arrived = {
+        method: req.method ?? "",
+        url: req.url ?? "",
+        body: Buffer.concat(chunks).toString("utf8"),
+        headers: req.headers,
+      };
+      seen.push(arrived);
+      res.statusCode = answer(arrived);
+      res.end("ok");
+    });
+  };
+}
+
+// A handler that only exports POST answers 405 to a GET, and its leak sits
+// behind the body it parses: neither is reachable with the request every
+// route used to get.
+describe("method and body", () => {
+  it("sends the configured method and body with every request, with its length in bytes", async () => {
+    const seen: Arrived[] = [];
+    const port = await listen(recording(seen));
+    // Non-ASCII on purpose: a length counted in characters would cut it short.
+    const body = '{"name":"ñandú"}';
+
+    const result = await runLoadPhase({
+      url: `http://127.0.0.1:${port}/api/items`,
+      amount: 20,
+      connections: 4,
+      headers: { "content-type": "application/json" },
+      request: { method: "POST", body },
+    });
+
+    expect(result.ok2xx).toBe(20);
+    expect(seen).toHaveLength(20);
+    for (const arrived of seen) {
+      expect(arrived.method).toBe("POST");
+      expect(arrived.url).toBe("/api/items");
+      expect(arrived.body).toBe(body);
+      expect(arrived.headers["content-length"]).toBe(String(Buffer.byteLength(body)));
+      expect(arrived.headers["content-type"]).toBe("application/json");
+    }
+  }, 30_000);
+
+  it("sends a method that carries no body without one", async () => {
+    const seen: Arrived[] = [];
+    const port = await listen(recording(seen));
+
+    await runLoadPhase({
+      url: `http://127.0.0.1:${port}/api/items/7`,
+      amount: 6,
+      connections: 2,
+      request: { method: "DELETE" },
+    });
+
+    expect(seen.map((arrived) => arrived.method)).toEqual(Array(6).fill("DELETE"));
+    expect(seen.every((arrived) => arrived.body === "" && arrived.headers["content-length"] === undefined)).toBe(
+      true
+    );
+  }, 30_000);
+
+  it("still sends a bare GET when no request is configured", async () => {
+    const seen: Arrived[] = [];
+    const port = await listen(recording(seen));
+
+    await runLoadPhase({ url: `http://127.0.0.1:${port}/plain`, amount: 6, connections: 2 });
+
+    expect(seen.map((arrived) => arrived.method)).toEqual(Array(6).fill("GET"));
+    expect(seen.every((arrived) => arrived.body === "" && arrived.headers["content-length"] === undefined)).toBe(
+      true
+    );
+  }, 30_000);
+
+  it("gives every request its own body when the body carries {n}", async () => {
+    const seen: Arrived[] = [];
+    const port = await listen(recording(seen));
+
+    const result = await runLoadPhase({
+      url: `http://127.0.0.1:${port}/api/items`,
+      amount: 25,
+      connections: 5,
+      request: { method: "POST", body: '{"name":"x-{n}","tag":"ñ"}' },
+    });
+
+    expect(result.ok2xx).toBe(25);
+    const names = seen.map((arrived) => (JSON.parse(arrived.body) as { name: string; tag: string }).name);
+    expect(new Set(names).size).toBe(25);
+    expect(names.every((name) => /^x-.+/.test(name) && !name.includes("{n}"))).toBe(true);
+    // The id written in is longer than the marker it replaces. A length left
+    // at the template's would hand the server a body cut off mid-JSON.
+    for (const arrived of seen) {
+      expect(arrived.headers["content-length"]).toBe(String(Buffer.byteLength(arrived.body)));
+      expect((JSON.parse(arrived.body) as { tag: string }).tag).toBe("ñ");
+    }
+  }, 30_000);
+
+  it("writes the same id in the path and the body of one request", async () => {
+    const seen: Arrived[] = [];
+    const port = await listen(recording(seen));
+
+    await runLoadPhase({
+      url: `http://127.0.0.1:${port}/api/items/item-{n}`,
+      amount: 15,
+      connections: 3,
+      request: { method: "PUT", body: '{"id":"item-{n}"}' },
+    });
+
+    expect(new Set(seen.map((arrived) => arrived.url)).size).toBe(15);
+    for (const arrived of seen) {
+      expect(arrived.method).toBe("PUT");
+      expect(arrived.url).toBe(`/api/items/${(JSON.parse(arrived.body) as { id: string }).id}`);
+    }
+  }, 30_000);
+
+  it("cycles a body through exactly N values when it carries {n%N}", async () => {
+    const seen: Arrived[] = [];
+    const port = await listen(recording(seen));
+
+    const result = await runLoadPhase({
+      url: `http://127.0.0.1:${port}/api/items?source=load`,
+      amount: 20,
+      connections: 4,
+      request: { method: "POST", body: '{"key":"k-{n%4}"}' },
+    });
+
+    expect(result.ok2xx).toBe(20);
+    const counts = new Map<string, number>();
+    for (const arrived of seen) {
+      expect(arrived.method).toBe("POST");
+      // The path is not the varying part and must arrive whole.
+      expect(arrived.url).toBe("/api/items?source=load");
+      counts.set(arrived.body, (counts.get(arrived.body) ?? 0) + 1);
+    }
+    expect([...counts.keys()].sort()).toEqual(['{"key":"k-0"}', '{"key":"k-1"}', '{"key":"k-2"}', '{"key":"k-3"}']);
+    expect([...counts.values()]).toEqual([5, 5, 5, 5]);
+  }, 30_000);
+
+  it("moves a bounded path and a bounded body together", async () => {
+    const seen: Arrived[] = [];
+    const port = await listen(recording(seen));
+
+    await runLoadPhase({
+      url: `http://127.0.0.1:${port}/api/items/{n%3}`,
+      amount: 12,
+      connections: 3,
+      request: { method: "PATCH", body: "value-{n%3}" },
+    });
+
+    expect(new Set(seen.map((arrived) => arrived.url))).toEqual(
+      new Set(["/api/items/0", "/api/items/1", "/api/items/2"])
+    );
+    for (const arrived of seen) {
+      expect(arrived.body).toBe(`value-${arrived.url.slice(-1)}`);
+    }
+  }, 30_000);
+
+  it("keeps a unique path unique while the body cycles", async () => {
+    const seen: Arrived[] = [];
+    const port = await listen(recording(seen));
+
+    await runLoadPhase({
+      url: `http://127.0.0.1:${port}/api/items/{n}`,
+      amount: 12,
+      connections: 3,
+      request: { method: "POST", body: "shard-{n%2}" },
+    });
+
+    expect(new Set(seen.map((arrived) => arrived.url)).size).toBe(12);
+    expect(seen.every((arrived) => !arrived.url.includes("%7B") && !arrived.url.includes("{"))).toBe(true);
+    expect(new Set(seen.map((arrived) => arrived.body))).toEqual(new Set(["shard-0", "shard-1"]));
+  }, 30_000);
+
+  it("sends the method and body to each of a list of paths", async () => {
+    const seen: Arrived[] = [];
+    const port = await listen(recording(seen));
+
+    await runLoadPhase({
+      url: `http://127.0.0.1:${port}/ignored`,
+      amount: 8,
+      connections: 2,
+      paths: ["/api/a", "/api/b"],
+      request: { method: "POST", body: "v-{n%2}" },
+    });
+
+    expect(seen).toHaveLength(8);
+    for (const arrived of seen) {
+      expect(arrived.method).toBe("POST");
+      expect(arrived.body).toBe(arrived.url === "/api/a" ? "v-0" : "v-1");
+    }
+  }, 30_000);
+});
+
+// The explanation of a failed phase comes from one more request. Sent as a
+// GET, it describes the answer of a handler the load never called.
+describe("a failed phase is explained with the request the load sent", () => {
+  it("names the config key for the method when the route answers 405", async () => {
+    const seen: Arrived[] = [];
+    const port = await listen(recording(seen, () => 405));
+
+    await expect(
+      runLoadPhase({ url: `http://127.0.0.1:${port}/api/items`, amount: 20, connections: 2 })
+    ).rejects.toMatchObject({
+      notAFault:
+        "the route answers 405 to GET: it has no GET handler to measure — name the method it does " +
+        'export, and the body it reads, under "requests" in next-leak.config.json',
+    });
+  }, 30_000);
+
+  it("names the method that was refused when it was not GET", async () => {
+    const seen: Arrived[] = [];
+    const port = await listen(recording(seen, () => 405));
+
+    await expect(
+      runLoadPhase({
+        url: `http://127.0.0.1:${port}/api/items`,
+        amount: 20,
+        connections: 2,
+        request: { method: "PUT", body: "{}" },
+      })
+    ).rejects.toMatchObject({ notAFault: expect.stringContaining("answers 405 to PUT: it has no PUT handler") });
+    // 20 from the load and the one that asked why, every one of them a PUT.
+    expect(seen).toHaveLength(21);
+    expect(seen.every((arrived) => arrived.method === "PUT" && arrived.body === "{}")).toBe(true);
+  }, 30_000);
+
+  it("asks why with the load's method, so a GET handler's answer is not the one explained", async () => {
+    const seen: Arrived[] = [];
+    // The GET handler is public; the POST one wants a session.
+    const port = await listen(recording(seen, (arrived) => (arrived.method === "POST" ? 401 : 200)));
+
+    await expect(
+      runLoadPhase({
+        url: `http://127.0.0.1:${port}/api/items`,
+        amount: 20,
+        connections: 2,
+        headers: { "content-type": "application/json" },
+        request: { method: "POST", body: '{"name":"x-{n%3}"}' },
+      })
+    ).rejects.toMatchObject({ notAFault: expect.stringContaining("answers 401: it wants credentials") });
+    const why = seen.at(-1);
+    expect(why?.method).toBe("POST");
+    // Markers resolved, as in the probe path: never a literal `{n%3}` planted in the app.
+    expect(why?.body).toBe('{"name":"x-0"}');
+    expect(why?.headers["content-type"]).toBe("application/json");
+  }, 30_000);
+
+  it("points at the body, not the query string, when a route with a body answers 400", async () => {
+    const port = await listen((_req, res) => {
+      res.statusCode = 400;
+      res.end('{"error":"name is required"}');
+    });
+
+    await expect(
+      runLoadPhase({
+        url: `http://127.0.0.1:${port}/api/items`,
+        amount: 20,
+        connections: 2,
+        request: { method: "POST", body: "{}" },
+      })
+    ).rejects.toMatchObject({
+      notAFault:
+        "the route answers 400: it rejects the request as sent, most often for its body — check the " +
+        '"body" this route has under "requests" in next-leak.config.json, and the content-type it ' +
+        'expects under "headers". It said: {"error":"name is required"}',
+    });
+  }, 30_000);
+
+  it("probes for a closed param set with the route's own method and headers", async () => {
+    const seen: Arrived[] = [];
+    // Only the POST handler tells a known id from an unknown one.
+    const port = await listen(
+      recording(seen, (arrived) => {
+        if (arrived.method !== "POST") {
+          return 405;
+        }
+        return arrived.url.endsWith("/item-0") ? 200 : 404;
+      })
+    );
+    const url = `http://127.0.0.1:${port}/api/items/item-{n}`;
+
+    expect(await describeUnprerenderedParams(url)).toBeNull();
+    const message = await describeUnprerenderedParams(url, { method: "POST", body: '{"v":"{n}"}' }, { "x-probe": "1" });
+
+    expect(message).toContain("answers 404 for params it never prerendered");
+    const posts = seen.filter((arrived) => arrived.method === "POST");
+    expect(posts.map((arrived) => arrived.url).sort()).toEqual(["/api/items/item-0", "/api/items/item-999999"]);
+    expect(posts.every((arrived) => arrived.body === '{"v":"0"}' && arrived.headers["x-probe"] === "1")).toBe(true);
+  }, 30_000);
+});

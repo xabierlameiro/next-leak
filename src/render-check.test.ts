@@ -66,6 +66,27 @@ describe("inspectRender", () => {
     });
     expect(message).toBeNull();
     expect(seen?.headers).toEqual({ cookie: "a=b" });
+    // A plain GET stays one: no method or body is added to the request.
+    expect(seen).toEqual({ redirect: "manual", headers: { cookie: "a=b" } });
+  });
+
+  it("asks with the route's method and body, markers resolved, when it has them", async () => {
+    let seen: RequestInit | undefined;
+    await inspectRender(
+      "http://127.0.0.1:1/api/items",
+      { "content-type": "application/json" },
+      async (_url, init) => {
+        seen = init;
+        return html(HEALTHY)();
+      },
+      { method: "POST", body: '{"name":"x-{n%5}"}' }
+    );
+    expect(seen).toEqual({
+      redirect: "manual",
+      method: "POST",
+      body: '{"name":"x-0"}',
+      headers: { "content-type": "application/json" },
+    });
   });
 
   it("leaves JSON and unreachable servers to the load", async () => {

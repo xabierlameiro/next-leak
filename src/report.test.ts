@@ -24,6 +24,24 @@ describe("formatReport", () => {
     expect(output).toContain("snapshots and run.json: /apps/shop/.next-leak/");
   });
 
+  // A route can export several handlers and the curve belongs to one of them.
+  it("says which method a route was requested with, and nothing when it was GET", () => {
+    const report = makeRunReport();
+    const leaky = report.routes[1];
+    if (leaky?.status !== "measured") {
+      throw new Error("fixture broken");
+    }
+    expect(formatReport(report)).not.toContain("requested with");
+    leaky.method = "POST";
+    const lines = formatReport(report).split("\n");
+    const verdict = lines.findIndex((line) => line.includes("✖ /leaky  leak"));
+    expect(lines.slice(verdict + 1)).toContain(
+      '      requested with POST, as "requests" sets it in next-leak.config.json'
+    );
+    // Said once, under the route it is true of.
+    expect(lines.filter((line) => line.includes("requested with"))).toHaveLength(1);
+  });
+
   it("points at the generated bundle in the footer", () => {
     const output = formatReport(makeRunReport());
     expect(output).toContain("report: /apps/shop/.next-leak/2026-07-20T12-00-00-000Z/report.html");

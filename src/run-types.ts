@@ -9,7 +9,7 @@ import type { extractModuleRegistry } from "./module-registry.js";
 import type { PrerenderManifest } from "./manifests.js";
 import type { NodeBinary } from "./node-binaries.js";
 import type { diffSnapshotFiles, HeapDiff } from "./heap-diff.js";
-import type { RouteConfig } from "./route-config.js";
+import type { RequestMethod, RouteConfig } from "./route-config.js";
 import type {
   LoadOutcome,
   PeakSample,
@@ -130,6 +130,14 @@ export type RouteReport =
        * the counters alone do not say which was intended.
        */
       abandon?: { afterMs: number; from: AbandonOrigin };
+      /**
+       * The method the route was requested with, when the config names one
+       * other than GET. Absent otherwise, so `run.json` keeps its shape for
+       * every run that does not use the key. The body is not recorded: it is
+       * as likely to carry a credential as the headers are, and they are not
+       * recorded either.
+       */
+      method?: Exclude<RequestMethod, "GET">;
       /**
        * Distinct keys the load cycled through, when the route asked for a
        * bounded set. A verdict about a cache depends on how many keys it saw,
