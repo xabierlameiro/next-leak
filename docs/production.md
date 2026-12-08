@@ -31,24 +31,26 @@ signal.
 Docker:
 
 ```bash
-docker exec <container> sh -c 'kill -USR2 $(pidof node)'   # baseline, after warm-up
+docker exec <container> sh -c 'kill -USR2 1'   # baseline, after warm-up
 # … real traffic …
-docker exec <container> sh -c 'kill -USR2 $(pidof node)'   # after
+docker exec <container> sh -c 'kill -USR2 1'   # after
 docker cp <container>:/snapshots .
 ```
 
 Kubernetes:
 
 ```bash
-kubectl exec <pod> -- sh -c 'kill -USR2 $(pidof node)'     # baseline, after warm-up
+kubectl exec <pod> -- sh -c 'kill -USR2 1'     # baseline, after warm-up
 # … real traffic …
-kubectl exec <pod> -- sh -c 'kill -USR2 $(pidof node)'     # after
+kubectl exec <pod> -- sh -c 'kill -USR2 1'     # after
 kubectl cp <pod>:/snapshots ./snapshots
 ```
 
 Both snapshots have to come from the same process: a pod that restarted in
-between gives two unrelated heaps. If the image has no `pidof`, the server is
-usually process 1 (`kill -USR2 1`).
+between gives two unrelated heaps. The commands signal process 1, which is the
+server when the container starts it directly (`node server.js`). Behind a shell
+or an init wrapper, look its pid up with `ps`: the standalone server renames
+itself to `next-server`, so `pidof node` finds nothing.
 
 ## 3. Compare them
 
