@@ -16,6 +16,8 @@ jobs:
       contents: read
       # The action step below keeps its result as a comment on the pull request.
       pull-requests: write
+      # A run started by hand reports its result as a commit status.
+      statuses: write
     strategy:
       fail-fast: false
       matrix:
@@ -67,3 +69,18 @@ jobs:
 
       - name: Pack smoke — install the real tarball and measure the fixture app
         run: pnpm pack:smoke
+
+      # A run started by hand, which is how the release workflow starts CI on
+      # the release pull request, is not listed among that pull request's
+      # checks, so the branch rule on `main` never saw it. A commit status under
+      # the job's own name is.
+      - name: Report the result on the commit when started by hand
+        if: always() && github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE: ${{ job.status == 'success' && 'success' || 'failure' }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f state="$STATE" \
+            -f context="verify (${{ matrix.node }})" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
