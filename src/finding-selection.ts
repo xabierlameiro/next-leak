@@ -42,10 +42,10 @@ export function shownFindings(diff: Pick<HeapDiff, "grownNodes" | "newNodes">): 
   const explainedBy = explainers(all);
   const shown: ShownFinding[] = [];
   const named = new Set<number>();
-  const bySize = [...all.keys()].sort(
-    (a, b) => (all[b]?.retainedBytes ?? 0) - (all[a]?.retainedBytes ?? 0)
-  );
-  for (const index of bySize) {
+  const bySize = all
+    .map((finding, index) => ({ index, bytes: finding.retainedBytes }))
+    .sort((a, b) => b.bytes - a.bytes);
+  for (const { index } of bySize) {
     const { representative, enclosing } = innermost(index, explainedBy);
     const finding = all[representative];
     if (finding === undefined || named.has(representative)) {
