@@ -318,6 +318,18 @@ describe("method and body per route", () => {
     await expect(load(config)).rejects.toThrow(/"requests",\s*"\/api\/items",\s*"body"/);
   });
 
+  it("refuses a JSON body whose {n} stands where a number goes", async () => {
+    const config = { requests: { "/api/items": { method: "POST", body: '{"id":{n}}' } } };
+    await expect(load(config)).rejects.toBeInstanceOf(RouteConfigError);
+    await expect(load(config)).rejects.toThrow(/write \\?"\{n\}\\?" in quotes/);
+    await expect(load(config)).rejects.toThrow(/"requests",\s*"\/api\/items",\s*"body"/);
+    // Quoted, bounded, or in a body that is not JSON at all, the marker is fine.
+    for (const body of ['{"id":"{n}"}', '{"id":{n%50}}', "id={n}"]) {
+      const entry = { method: "POST", body };
+      expect((await load({ requests: { "/api/items": entry } })).requests, body).toEqual({ "/api/items": entry });
+    }
+  });
+
   it("refuses a method it cannot send, in any spelling", async () => {
     for (const method of ["HEAD", "OPTIONS", "post", "", 7]) {
       await expect(load({ requests: { "/api/items": { method } } }), String(method)).rejects.toBeInstanceOf(
