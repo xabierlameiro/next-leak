@@ -402,12 +402,19 @@ const FLAGS: FlagSpec[] = [
   { flag: "--version", alias: "-v", value: "none", help: "Print the version" },
 ];
 
+/** Width of the flag column in `--help`. */
+const HELP_COLUMN = 26;
+
 export function helpText(version: string): string {
   const rows = FLAGS.map((spec) => {
     const alias = spec.alias ? `${spec.alias}, ` : "";
     const argName = spec.argName ? ` ${spec.argName}` : "";
     const left = `${alias}${spec.flag}${argName}`;
-    return `  ${left.padEnd(26)}${spec.help}`;
+    // A flag as wide as the column ran straight into its description
+    // (`--confirm-budget <minutes>Cap, for…`), so the widest ones wrap.
+    return left.length > HELP_COLUMN - 2
+      ? `  ${left}\n${" ".repeat(HELP_COLUMN + 2)}${spec.help}`
+      : `  ${left.padEnd(HELP_COLUMN)}${spec.help}`;
   }).join("\n");
   return `next-leak ${version}
 
@@ -438,7 +445,7 @@ warm-up → GC → baseline snapshot → [load → idle → GC → sample] × cy
 snapshot. Evidence (report.html, ISSUE drafts, raw snapshots, run.json) is
 written under the output directory.
 
-The dev command needs no build either: it starts the app's own "next dev" for
+The dev command needs no build: it starts the app's own "next dev" for
 each route, measures the process Next forks to render, and takes the same
 options as a server run. Routes come from app/, src/app/, pages/ and src/pages/.
 

@@ -280,6 +280,22 @@ describe("parseCliArgs message and boundary precision", () => {
 describe("helpText formatting", () => {
   const help = helpText("9.9.9");
 
+  it("never runs a flag into its description", () => {
+    // `--confirm-budget <minutes>Cap, for…`: a flag as wide as the column
+    // left no space before the text.
+    const options = help.slice(help.indexOf("Options:"), help.indexOf("Exit codes:"));
+    const flagRows = options.split("\n").filter((row) => /^ {2}-/.test(row));
+    expect(flagRows.length).toBeGreaterThan(10);
+    for (const row of flagRows) {
+      // Either the description follows after two spaces, or the row is the
+      // flag alone and the description is on the next line.
+      const body = row.slice(2).trimEnd();
+      const flagAlone = /^(-\w, )?--[\w-]+( \S+)?$/.test(body);
+      expect(body.includes("  ") || flagAlone, row).toBe(true);
+    }
+    expect(options).toContain(`  --confirm-budget <minutes>\n${" ".repeat(28)}`);
+  });
+
   it("renders aliases, argument names and descriptions on one line each", () => {
     expect(help).toContain("  --routes <list>           Only measure these routes");
     expect(help).toContain("  -h, --help                Show this help");
