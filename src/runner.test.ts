@@ -174,7 +174,7 @@ describe("mutation-hardening: runner", () => {
       }
     );
     const ritualOptions = received[0] as Record<string, unknown>;
-    for (const knob of ["warmupRequests", "loadRequests", "connections", "cycles", "idleMs", "maxOldSpaceMb", "headers", "abandonAfterMs"]) {
+    for (const knob of ["warmupRequests", "loadRequests", "connections", "cycles", "idleMs", "maxOldSpaceMb", "headers", "request", "abandonAfterMs"]) {
       expect(knob in ritualOptions, knob).toBe(false);
     }
   });
@@ -3821,5 +3821,70 @@ describe("custom server", () => {
       }
     );
     expect(received[0]).not.toHaveProperty("serverCwd");
+  });
+});
+
+// `requests` in next-leak.config.json has to arrive at the ritual whole, and
+// the run has to say afterwards that the curve is a POST's and not a GET's.
+describe("a route measured with the method and body its config names", () => {
+  const measure = async (config: unknown) => {
+    const appDir = await makeAppDir({ "/page": "app/page.js", "/api/items/route": "app/api/items/route.js" });
+    await writeFile(path.join(appDir, "next-leak.config.json"), JSON.stringify(config));
+    const received = new Map<string, Record<string, unknown>>();
+    const report = await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js" },
+      {
+        ...makeDeps([]),
+        ritual: async (options) => {
+          received.set(options.route, options as unknown as Record<string, unknown>);
+          return ritualResult(options.route, [29 * MB, 30 * MB, 30 * MB, 30 * MB]);
+        },
+      }
+    );
+    return { received, routes: new Map(report.routes.map((route) => [route.route, route])) };
+  };
+
+  it("gives the ritual the request and a content type for its body, on that route only", async () => {
+    const request = { method: "POST", body: '{"name":"x-{n}"}' };
+    const { received, routes } = await measure({
+      headers: { cookie: "session=1" },
+      requests: { "/api/items": request },
+    });
+
+    expect(received.get("/api/items")?.["request"]).toEqual(request);
+    expect(received.get("/api/items")?.["headers"]).toEqual({
+      cookie: "session=1",
+      "content-type": "application/json",
+    });
+    expect(routes.get("/api/items")).toMatchObject({ status: "measured", method: "POST" });
+
+    // The page next to it is still a GET with the run's headers and nothing else.
+    expect(received.get("/")).not.toHaveProperty("request");
+    expect(received.get("/")?.["headers"]).toEqual({ cookie: "session=1" });
+    expect(routes.get("/")).not.toHaveProperty("method");
+  });
+
+  it("keeps the content type the config sets over the one it would have chosen", async () => {
+    const { received } = await measure({
+      headers: { "Content-Type": "application/vnd.api+json" },
+      requests: { "/api/items": { method: "PUT", body: '{"data":{}}' } },
+    });
+
+    expect(received.get("/api/items")?.["headers"]).toEqual({ "Content-Type": "application/vnd.api+json" });
+  });
+
+  it("sends a method with no body without inventing a content type", async () => {
+    const { received, routes } = await measure({ requests: { "/api/*": { method: "DELETE" } } });
+
+    expect(received.get("/api/items")?.["request"]).toEqual({ method: "DELETE" });
+    expect(received.get("/api/items")).not.toHaveProperty("headers");
+    expect(routes.get("/api/items")).toMatchObject({ method: "DELETE" });
+  });
+
+  it("does not record a method for a GET the config spells out", async () => {
+    const { received, routes } = await measure({ requests: { "/api/items": { method: "GET" } } });
+
+    expect(received.get("/api/items")?.["request"]).toEqual({ method: "GET" });
+    expect(routes.get("/api/items")).not.toHaveProperty("method");
   });
 });

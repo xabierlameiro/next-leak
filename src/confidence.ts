@@ -271,10 +271,8 @@ function abandonmentWarnings(
   // this: 1500/1500 abandoned, 1 of them mid-stream, and without saying so
   // the run reads as a clean test of a path it never touched.
   //
-  // The remedy used to be "raise abandonAfterMs above time-to-first-byte".
-  // That advice was unfollowable — under load there is no such value — and it
-  // is now moot: the deadline starts at the first byte. Landing here means the
-  // route sent nothing at all within the first-byte budget.
+  // The deadline starts at the first byte, so landing here means the route
+  // sent nothing at all within the first-byte budget.
   // Under the request origin the cut is meant to land before the response
   // exists — that is the whole reason a route selects it. Reporting the
   // intended outcome as a shortfall would train the reader to ignore the one

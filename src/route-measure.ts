@@ -9,7 +9,7 @@ import { cacheRoots, cacheRootsIn, listCache, removeNewEntries, type CacheListin
 import { auditMeasurement } from "./judge.js";
 import { DEFAULT_MAX_OLD_SPACE_MB, PORT_TAKEN } from "./launcher.js";
 import type { DiscoveredRoute } from "./manifests.js";
-import { boundedMarkerOf, resolveRoutePath } from "./route-config.js";
+import { boundedMarkerOf, requestFor, requestHeaders, resolveRoutePath } from "./route-config.js";
 import { prerenderedPathsFor, servedPath } from "./route-guidance.js";
 import { RITUAL_DEFAULTS } from "./ritual.js";
 import { matchSignatures } from "./signatures.js";
@@ -90,9 +90,13 @@ function cachePlan(context: MeasurementContext, route: DiscoveredRoute, requestP
   const plan = planRevalidation(target.prerender, route.path, routeConfig.headers, requestPath);
   const bounded = boundedMarkerOf(requestPath);
   const driven = plan.kind === "drive" ? plan.headers : undefined;
-  const merged = { ...driven, ...routeConfig.headers };
+  const request = requestFor(route.path, routeConfig);
+  // The content type a body needs travels with the headers from here on, so
+  // every sender labels the body the same way without knowing there is a rule.
+  const merged = { ...driven, ...requestHeaders(routeConfig.headers, request) };
   return {
     plan,
+    request,
     bounded,
     revalidateSeconds: revalidateSecondsFor(target.prerender, route.path),
     servedFromIsrCache: revalidates(target.prerender, route.path),
@@ -151,6 +155,7 @@ async function ritualOptionsFor(
     ...heapLimitOption(options, pass?.maxOldSpaceMb),
     ...(options.readyTimeoutMs !== undefined && { readyTimeoutMs: options.readyTimeoutMs }),
     ...(cache.headers !== undefined && { headers: cache.headers }),
+    ...(cache.request !== undefined && { request: cache.request }),
     ...abandonOptions(routeConfig),
   };
 }
@@ -347,6 +352,7 @@ export async function measureRoute(
     unreclaimedSamples: result.unreclaimedSamples,
     unreclaimedTrend: result.unreclaimedTrend,
     requestsPerCycle: result.requestsPerCycle,
+    ...(cache.request !== undefined && cache.request.method !== "GET" && { method: cache.request.method }),
     ...(routeConfig.abandonAfterMs !== undefined && {
       abandon: {
         afterMs: routeConfig.abandonAfterMs,

@@ -3,7 +3,7 @@
 [![npm](https://img.shields.io/npm/v/next-leak.svg)](https://www.npmjs.com/package/next-leak)
 [![CI](https://github.com/xabierlameiro/next-leak/actions/workflows/ci.yml/badge.svg)](https://github.com/xabierlameiro/next-leak/actions/workflows/ci.yml)
 [![node](https://img.shields.io/node/v/next-leak.svg)](https://nodejs.org)
-[![license](https://img.shields.io/npm/l/next-leak.svg)](./LICENSE) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/xabierlameiro/next-leak/badge)](https://scorecard.dev/viewer/?uri=github.com/xabierlameiro/next-leak)
+[![license](https://img.shields.io/npm/l/next-leak.svg)](./LICENSE) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/xabierlameiro/next-leak/badge)](https://scorecard.dev/viewer/?uri=github.com/xabierlameiro/next-leak) [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17528/badge)](https://www.bestpractices.dev/projects/17528)
 
 > Find out whether your Next.js app actually leaks memory — how much, on which route, and whose fault it is.
 
@@ -68,6 +68,10 @@ NEXT_PRIVATE_STANDALONE=1 next build
 npx next-leak .
 #    add --quick for a shorter first run: 2000 requests per cycle, less sensitive to slow leaks
 ```
+
+How long: on a five-route app (Next 16.4.6, 4 cores) the default run took 19 to
+20 minutes and `--quick` 10.5, each including the second pass on the routes that
+came out `saturating`. `--routes` narrows it to the ones you care about.
 
 Does it only happen in production? `next-leak analyze` diffs two heap snapshots
 you took there, with no local reproduction:
@@ -180,6 +184,33 @@ same fragment.
   (`{ "/api/payload/[slug]": "weightKb=2048" }`). A key ending in `/*` covers
   every route under that prefix (`"/api/reports/*"`), and `"*"` every route; a
   route's own entry wins, then the longest prefix.
+- **`requests`** sets the method and body a route is measured with, per route
+  template and with the same `/*` and `"*"` keys as `query`. Every request of
+  a run is a GET unless this says otherwise, so a route handler that only
+  exports `POST` answers 405 and is skipped with a pointer to this key:
+
+  ```json
+  {
+    "requests": {
+      "/api/items": { "method": "POST", "body": "{\"name\":\"item-{n}\"}" },
+      "/api/items/[id]": { "method": "DELETE" }
+    }
+  }
+  ```
+
+  `method` is required and one of `GET`, `POST`, `PUT`, `PATCH`, `DELETE`.
+  `body` is optional, a string sent as written, and refused on a `GET`. It
+  takes the same markers as a param value: `{n}` gives every request its own
+  body and `{n%N}` cycles it through N. `{n}` is replaced by a generated id,
+  not a number, so keep it inside a JSON string; a request carrying `{n}` in
+  its path and its body gets the same id in both. A body is sent with
+  `content-type: application/json` when it parses as JSON and
+  `text/plain;charset=UTF-8` when it does not; a `content-type` under
+  `headers` replaces either, for every route, since headers are not per route.
+  The method and body go to every request the run sends that route: the
+  readiness probe, warm-up, each cycle, and the hand-written requests of
+  `abandonAfterMs`. `run.json` records the method of a route not measured
+  with GET, and the issue draft names it in its steps.
 - **`abandonAfterMs`** makes clients hang up mid-response, the way closed tabs,
   load-balancer timeouts and bots do. Some leaks only exist on that path
   (`ServerResponse` retained after an early disconnect; the RSC tee branch in
@@ -281,7 +312,7 @@ separates them, because each one has a different fix:
   usually allocation rate, response size or concurrency, not a missing
   `delete`.
 - **`inconclusive`** — the evidence does not decide. The run does not stop there: any inconclusive route is **measured again automatically**, with twice the cycles, and the second pass is what you see (`resolved at 8 cycles` next to the verdict). On the reproduction for [#95094](https://github.com/vercel/next.js/issues/95094), `--quick` alone reports `inconclusive` on three deltas and then comes back with the leak. `--no-resolve` turns the second pass off; when even that is undecided, the re-run command is still printed. A `leak` whose growth is under twice the gate is confirmed the same way, from a fresh server: on the [#97938](https://github.com/vercel/next.js/issues/97938) reproduction the same build came out `stable` on one run and `leak` at +0.50 MB/cycle on the next. Both passes are shown, and if they disagree the route is reported `inconclusive`. Any other `leak`, `stable` or `saturating` carrying a warning about its own sample gets the same second pass, within `--confirm-budget`: the same #97938 arm gave `stable`, `leak`, `saturating`, `leak` across four runs. When the two passes disagree, or both are `stable` while growing over the threshold on average (a cycle that gave memory back acquitted them: the [#97938](https://github.com/vercel/next.js/issues/97938) slug route did this twice at 8 cycles), a third from a fresh server runs over four times the cycles (16 for the default 4) and its verdict is reported, with all three passes listed; that is where a slow leak inside the per-process spread separates from noise. It is charged to the same budget, and without room for it the route stays `inconclusive`.
-- **`failed`** — the route errored under load (auth redirects, POST-only endpoints). >1% non-2xx aborts measurement instead of measuring garbage. That's by design. A process that died of **heap exhaustion** is not one of these: it reports `leak`, because a route that could not survive its own load did not fail to be measured — it was measured right up to the point where it stopped fitting. The verdict comes from that outcome, not from the shape of the truncated curve, which is the same rule `next-leak build` applies to a static-generation worker that dies. The run prints the cycles it survived and the growth up to the death, and exits 0 with a finding rather than 1 with an error (2 under `--fail-on leak`).
+- **`failed`** — the route errored under load. A route that turns the request away on purpose is `skipped` instead, with what it wants: a redirect names its target, a 401 points at `headers`, and a 405 from a POST-only handler points at `requests`. >1% non-2xx aborts measurement instead of measuring garbage. That's by design. A process that died of **heap exhaustion** is not one of these: it reports `leak`, because a route that could not survive its own load did not fail to be measured — it was measured right up to the point where it stopped fitting. The verdict comes from that outcome, not from the shape of the truncated curve, which is the same rule `next-leak build` applies to a static-generation worker that dies. The run prints the cycles it survived and the growth up to the death, and exits 0 with a finding rather than 1 with an error (2 under `--fail-on leak`).
 
   When a route is configured with a varying sample value (`{n}`) and *every* request comes back non-2xx, the run checks whether the value is the problem before blaming the route: it requests one value the marker would produce and one the build prerendered, and only when those disagree does it say so. An app with `generateStaticParams` and `dynamicParams = false` answers 404 for anything outside its param set, which is indistinguishable from a broken route in the counters alone. Bound the marker to the params that exist (`{n%N}`) or drop it.
 
@@ -650,7 +681,7 @@ steps:
     with:
       node-version: 24
   - run: npm ci && npm run build # next.config: output: "standalone"
-  - uses: xabierlameiro/next-leak@v0.32.0 # x-release-please-version
+  - uses: xabierlameiro/next-leak@v0.33.1 # x-release-please-version
     with:
       args: --routes /api,/blog --ci
 ```
@@ -686,6 +717,12 @@ load and measures a route twice only when the second pass can change the job's
 result. On a production blog (Pages Router, three routes, 2026-12-03) that was
 4 min 32 s and 3 min 57 s against 9 min 53 s and 10 min 7 s for `--quick`, with
 the same three verdicts in all four runs.
+
+`leak` is the verdict to gate on. Over eight runs of a five-route app with one
+leaking route (three `--quick`, five default, 2026-12-08) that route was `leak`
+all eight times, at +9.93 to +10.12 MB per 1000 requests, and no other route
+ever was. The four healthy ones came out `stable` or `saturating`, so adding
+`saturating` to `fail-on` would have failed every one of those runs.
 
 ## Snapshots you already have: `next-leak analyze`
 
@@ -790,15 +827,14 @@ and the runs that found nothing.
 
 ### Support matrix
 
-What each command measures and where it is known to work. "untested" means
-the code does not reject it and no measurement here covers it; "no" means the
+What each command measures and where it is known to work. "no" means the
 tool refuses or cannot do it.
 
 | Measures | App Router | Pages Router | Route handlers | ISR / `use cache` | Turbopack | webpack | Owner attribution | Node | OS | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Server (`next-leak`) | yes | accepted (untested here) | yes | ISR routes are driven with the build's revalidate header; `use cache` measured (#97938, #100492) | yes | yes | file or package. Turbopack builds as they are; webpack builds need `experimental.serverSourceMaps` | >= 22 | Linux, macOS; Windows rejected | needs `output: "standalone"`, or `--server <file>` for a custom server |
-| `next-leak dev` | yes | accepted (untested here) | yes | not driven: no build manifest, so no revalidate header | yes (#99983) | yes, with `--dev-flags webpack` | file or package, from the dev server's sourcemaps (Turbopack) or module script names (webpack) | >= 22 | Linux, macOS; Windows rejected | no build needed; samples the process `next dev` forks; `--compile` measures compile growth (#98707), `--edits` what edits leave behind (#100367) |
-| `next-leak build` | n/a (samples static-generation workers) | n/a | n/a | n/a | yes (#100064, #97802) | untested | `--attribute` only, Turbopack builds only | >= 22 | Linux, macOS; Windows rejected | no standalone output needed; `experimental.workerThreads: true` rejected |
+| Server (`next-leak`) | yes | yes (16.4.6: a page, a `getServerSideProps` page and API routes; a leak in a module an API route imports is attributed to the route's file) | yes | ISR routes are driven with the build's revalidate header; `use cache` measured (#97938, #100492) | yes | yes | file or package. Turbopack builds as they are; webpack builds need `experimental.serverSourceMaps`, and then name the route's file rather than the module it imports (16.4.6); without it the finding is unattributed | >= 22 | Linux, macOS; Windows rejected | needs `output: "standalone"`, or `--server <file>` for a custom server |
+| `next-leak dev` | yes | yes (16.4.6; a leak in an imported module is attributed to that module) | yes | not driven: no build manifest, so no revalidate header | yes (#99983) | yes, with `--dev-flags webpack` | file or package, from the dev server's sourcemaps (Turbopack) or module script names (webpack) | >= 22 | Linux, macOS; Windows rejected | no build needed; samples the process `next dev` forks; `--compile` measures compile growth (#98707), `--edits` what edits leave behind (#100367) |
+| `next-leak build` | n/a (samples static-generation workers) | n/a | n/a | n/a | yes (#100064, #97802) | no on Next 16: the command runs `next build` without flags, which is Turbopack | `--attribute` only, Turbopack builds only | >= 22 | Linux, macOS; Windows rejected | no standalone output needed; `experimental.workerThreads: true` rejected |
 
 Node and OS limits come from one startup check shared by all three commands.
 
@@ -819,7 +855,11 @@ Node and OS limits come from one startup check shared by all three commands.
   [#97757](https://github.com/vercel/next.js/issues/97757) reproduction (16.3.2,
   Node 22, the destination pointed at a local server) `/proxy` reads `stable`,
   +0.02 MB per 1000 requests over 40,000, while the server prints the
-  `MaxListenersExceededWarning` on every response. Entries with `has` or
+  `MaxListenersExceededWarning` on every response. With Sentry taken out of
+  the reproduction and both rewrites pointed at a local server, `/proxy` and the
+  `/monitoring` tunnel route read `stable` on 16.3.2 and on 16.4.6, as a GET and
+  as a POST, +0.00 to +0.01 MB per 1000 requests over 40,000 each, and that
+  setup printed no warning. Entries with `has` or
   `missing` conditions, or a pattern in the source, are not listed.
 - **Disk.** A standalone server writes every ISR render next to the build, and
   with `{n}` every request is a new page: on the [#97938](https://github.com/vercel/next.js/issues/97938)

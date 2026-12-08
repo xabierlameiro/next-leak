@@ -130,6 +130,18 @@ describe("renderIssueMarkdown fidelity", () => {
     expect(markdown).toContain("against `/products/42`");
   });
 
+  // Someone following the steps with a GET reaches another handler, sees a
+  // flat curve and closes the issue as not reproducible.
+  it("names the method in the reproduction when the route was not measured with GET", () => {
+    const route = leakyRoute();
+    route.route = "/api/items";
+    route.requestPath = "/api/items";
+    route.method = "POST";
+    const markdown = renderIssueMarkdown(route, makeRunReport());
+    expect(markdown).toContain("and runs, against `POST /api/items`:");
+    expect(renderIssueMarkdown(leakyRoute(), makeRunReport())).toContain("and runs, against `/leaky`:");
+  });
+
   it("says so explicitly when there are no findings above thresholds", () => {
     const route = leakyRoute();
     route.diff = { typeDeltas: [], grownNodes: [], newNodes: [] };

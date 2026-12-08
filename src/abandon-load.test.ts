@@ -1,4 +1,5 @@
 import http from "node:http";
+import net from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAbandonPhase } from "./abandon-load.js";
 
@@ -422,4 +423,206 @@ describe("mid-stream abandonment", () => {
       expect(Date.now() - started).toBeLessThan(400);
     }, 60_000);
   });
+});
+
+/**
+ * A TCP server that keeps every byte each connection wrote, answers once and
+ * hangs up. Deliberately not an HTTP server: this phase writes its requests by
+ * hand, and a parser between the socket and the assertion would forgive what a
+ * stricter one refuses — a missing blank line, a length that is off by one.
+ */
+async function capturingBytes(): Promise<{ port: number; requests: string[]; close: () => Promise<void> }> {
+  const requests: string[] = [];
+  const raw = net.createServer((socket) => {
+    const chunks: Buffer[] = [];
+    let answered = false;
+    socket.on("data", (chunk: Buffer) => {
+      chunks.push(chunk);
+      if (!answered) {
+        answered = true;
+        // Answered a beat later, so a body written after the head would still
+        // have arrived by the time the client sees the response and leaves.
+        setTimeout(() => socket.end("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"), 20);
+      }
+    });
+    socket.on("error", () => {});
+    socket.on("close", () => requests.push(Buffer.concat(chunks).toString("utf8")));
+  });
+  await new Promise<void>((resolve) => raw.listen(0, "127.0.0.1", resolve));
+  const address = raw.address();
+  if (address === null || typeof address === "string") {
+    throw new Error("no port");
+  }
+  return {
+    port: address.port,
+    requests,
+    close: () => new Promise((resolve) => raw.close(() => resolve())),
+  };
+}
+
+/** The client can resolve before the server has seen every socket close. */
+async function allArrived(requests: readonly string[], amount: number): Promise<void> {
+  const deadline = Date.now() + 10_000;
+  while (requests.length < amount && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+// The abandon phase writes `GET <path> HTTP/1.1` on a raw socket. A route
+// measured with POST needs the method on that line, the body after the blank
+// line and its length declared, or the server reads an empty body and the
+// phase measures a handler parsing nothing.
+describe("the bytes of an abandoned request", () => {
+  it("writes a GET with no body exactly as it always has", async () => {
+    const server = await capturingBytes();
+    try {
+      await runAbandonPhase({
+        url: `http://127.0.0.1:${server.port}/api/items?page=2`,
+        amount: 2,
+        connections: 1,
+        abandonAfterMs: 2000,
+        headers: { "x-probe": "yes" },
+      });
+      await allArrived(server.requests, 2);
+
+      const expected =
+        `GET /api/items?page=2 HTTP/1.1\r\n` +
+        `Host: 127.0.0.1:${server.port}\r\n` +
+        `x-probe: yes\r\n` +
+        `Connection: close\r\n\r\n`;
+      expect(server.requests).toEqual([expected, expected]);
+    } finally {
+      await server.close();
+    }
+  }, 30_000);
+
+  it("writes the method, the length in bytes and the body", async () => {
+    const server = await capturingBytes();
+    try {
+      // 16 characters, 18 bytes: a length counted in characters loses the end.
+      const body = '{"name":"ñandú"}';
+      expect(body).toHaveLength(16);
+      expect(Buffer.byteLength(body)).toBe(18);
+
+      await runAbandonPhase({
+        url: `http://127.0.0.1:${server.port}/api/items`,
+        amount: 2,
+        connections: 1,
+        abandonAfterMs: 2000,
+        headers: { "content-type": "application/json" },
+        request: { method: "POST", body },
+      });
+      await allArrived(server.requests, 2);
+
+      const expected =
+        `POST /api/items HTTP/1.1\r\n` +
+        `Host: 127.0.0.1:${server.port}\r\n` +
+        `content-type: application/json\r\n` +
+        `Content-Length: 18\r\n` +
+        `Connection: close\r\n\r\n` +
+        body;
+      expect(server.requests).toEqual([expected, expected]);
+    } finally {
+      await server.close();
+    }
+  }, 30_000);
+
+  it("writes a method without a body as a request without a length", async () => {
+    const server = await capturingBytes();
+    try {
+      await runAbandonPhase({
+        url: `http://127.0.0.1:${server.port}/api/items/7`,
+        amount: 1,
+        connections: 1,
+        abandonAfterMs: 2000,
+        request: { method: "DELETE" },
+      });
+      await allArrived(server.requests, 1);
+
+      expect(server.requests).toEqual([
+        `DELETE /api/items/7 HTTP/1.1\r\nHost: 127.0.0.1:${server.port}\r\nConnection: close\r\n\r\n`,
+      ]);
+    } finally {
+      await server.close();
+    }
+  }, 30_000);
+
+  it("cycles the body through N values in the order the requests are written", async () => {
+    const server = await capturingBytes();
+    try {
+      await runAbandonPhase({
+        url: `http://127.0.0.1:${server.port}/api/items`,
+        amount: 7,
+        // One connection, so the order on the wire is the order of the counter.
+        connections: 1,
+        abandonAfterMs: 2000,
+        request: { method: "POST", body: "key-{n%3}" },
+      });
+      await allArrived(server.requests, 7);
+
+      expect(server.requests.map((request) => request.split("\r\n\r\n")[1])).toEqual([
+        "key-0",
+        "key-1",
+        "key-2",
+        "key-0",
+        "key-1",
+        "key-2",
+        "key-0",
+      ]);
+    } finally {
+      await server.close();
+    }
+  }, 30_000);
+
+  it("gives every request its own body when it carries {n}, with the length of what it wrote", async () => {
+    const server = await capturingBytes();
+    try {
+      await runAbandonPhase({
+        url: `http://127.0.0.1:${server.port}/api/items`,
+        amount: 12,
+        connections: 4,
+        abandonAfterMs: 2000,
+        request: { method: "POST", body: '{"name":"x-{n}"}' },
+      });
+      await allArrived(server.requests, 12);
+
+      const bodies = server.requests.map((request) => request.split("\r\n\r\n")[1] ?? "");
+      expect(new Set(bodies).size).toBe(12);
+      for (const [index, body] of bodies.entries()) {
+        expect((JSON.parse(body) as { name: string }).name).toMatch(/^x-[0-9a-f-]{36}$/);
+        expect(server.requests[index]).toContain(`\r\nContent-Length: ${Buffer.byteLength(body)}\r\n`);
+      }
+    } finally {
+      await server.close();
+    }
+  }, 30_000);
+
+  it("is a request a real HTTP server parses, body included, before the client hangs up", async () => {
+    const seen: Array<{ method: string | undefined; body: string }> = [];
+    const port = await listen((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        seen.push({ method: req.method, body: Buffer.concat(chunks).toString("utf8") });
+        // Starts answering and never finishes: every request is abandoned.
+        res.write("chunk");
+        setTimeout(() => res.end(), 30_000).unref();
+      });
+    });
+
+    const result = await runAbandonPhase({
+      url: `http://127.0.0.1:${port}/api/items`,
+      amount: 6,
+      connections: 3,
+      abandonAfterMs: 20,
+      request: { method: "PUT", body: '{"key":"k-{n%2}"}' },
+    });
+
+    expect(result.abandonedMidStream).toBe(6);
+    expect(seen.map((entry) => entry.method)).toEqual(Array(6).fill("PUT"));
+    expect(seen.map((entry) => entry.body).sort()).toEqual([
+      ...Array(3).fill('{"key":"k-0"}'),
+      ...Array(3).fill('{"key":"k-1"}'),
+    ]);
+  }, 30_000);
 });

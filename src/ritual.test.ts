@@ -833,3 +833,109 @@ describe("adaptive settle", () => {
     expect(result.timings.every((timing) => timing.seconds >= 0)).toBe(true);
   });
 });
+
+// The ritual reaches the app from five places: the readiness probe, the
+// answering-paths probe, the render check, warm-up and the cycles. One left
+// sending a GET runs a handler the measurement is not about — before the
+// baseline, where nothing would ever show it.
+describe("method and body reach every request the ritual sends", () => {
+  const request = { method: "POST" as const, body: '{"name":"x-{n}"}' };
+  const headers = { "content-type": "application/json" };
+
+  it("hands them to the readiness probe, both probes, warm-up and each cycle", async () => {
+    harness = await makeHarness([29 * MB, 30 * MB, 30 * MB, 30 * MB]);
+    const launched: Array<Record<string, unknown>> = [];
+    const loads: Array<Record<string, unknown>> = [];
+    const probed: unknown[][] = [];
+    const deps: RitualDeps = {
+      ...harness.deps,
+      launch: async (options) => {
+        launched.push(options as unknown as Record<string, unknown>);
+        return harness!.deps.launch(options);
+      },
+      load: async (options) => {
+        loads.push(options as unknown as Record<string, unknown>);
+        return harness!.deps.load(options);
+      },
+      answeringPaths: async (...args) => {
+        probed.push(["answering", ...args.slice(2)]);
+        return args[1];
+      },
+      inspectRender: async (...args) => {
+        probed.push(["render", ...args.slice(1)]);
+        return null;
+      },
+    };
+
+    await runRitual({ ...(await baseOptions()), paths: ["/a", "/b"], headers, request }, deps);
+
+    // The probe resolves the marker; the load is given it to expand per request.
+    expect(launched[0]?.["readyRequest"]).toEqual({ method: "POST", body: '{"name":"x-0"}', headers });
+    expect(probed).toEqual([
+      ["answering", headers, request],
+      ["render", headers, request],
+    ]);
+    // Warm-up and the default four cycles.
+    expect(loads).toHaveLength(5);
+    for (const phase of loads) {
+      expect(phase["request"]).toEqual(request);
+      expect(phase["headers"]).toEqual(headers);
+    }
+  });
+
+  it("hands them to the abandon phase as well as to the warm-up before it", async () => {
+    harness = await makeHarness([29 * MB, 30 * MB, 30 * MB, 30 * MB]);
+    const loads: Array<Record<string, unknown>> = [];
+    const abandons: Array<Record<string, unknown>> = [];
+    const deps: RitualDeps = {
+      ...harness.deps,
+      load: async (options) => {
+        loads.push(options as unknown as Record<string, unknown>);
+        return harness!.deps.load(options);
+      },
+      abandon: async (options) => {
+        abandons.push(options as unknown as Record<string, unknown>);
+        return harness!.deps.abandon(options);
+      },
+    };
+
+    await runRitual({ ...(await baseOptions()), abandonAfterMs: 4, headers, request }, deps);
+
+    expect(loads).toHaveLength(1);
+    expect(loads[0]?.["request"]).toEqual(request);
+    expect(abandons).toHaveLength(4);
+    for (const phase of abandons) {
+      expect(phase["request"]).toEqual(request);
+      expect(phase["headers"]).toEqual(headers);
+    }
+  });
+
+  it("adds nothing to any of them when the route is a plain GET", async () => {
+    harness = await makeHarness([29 * MB, 30 * MB, 30 * MB, 30 * MB]);
+    const launched: Array<Record<string, unknown>> = [];
+    const sent: Array<Record<string, unknown>> = [];
+    const deps: RitualDeps = {
+      ...harness.deps,
+      launch: async (options) => {
+        launched.push(options as unknown as Record<string, unknown>);
+        return harness!.deps.launch(options);
+      },
+      load: async (options) => {
+        sent.push(options as unknown as Record<string, unknown>);
+        return harness!.deps.load(options);
+      },
+      abandon: async (options) => {
+        sent.push(options as unknown as Record<string, unknown>);
+        return harness!.deps.abandon(options);
+      },
+    };
+
+    await runRitual(await baseOptions(), deps);
+    await runRitual({ ...(await baseOptions()), abandonAfterMs: 4 }, deps);
+
+    expect(launched.every((options) => !("readyRequest" in options))).toBe(true);
+    // Warm-up and four cycles, twice.
+    expect(sent).toHaveLength(10);
+    expect(sent.every((options) => !("request" in options))).toBe(true);
+  });
+});

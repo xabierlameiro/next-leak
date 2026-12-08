@@ -48,9 +48,9 @@ export function measurementOptionsFrom(
 }
 
 /**
- * The load the self-check plants its leak under: the run's own. It used to
- * read the flags and miss `--quick`, so a quick run was vouched for by 5000
- * requests and 30 s of idle a cycle, eight times over.
+ * The load the self-check plants its leak under: the run's own, presets such
+ * as `--quick` included, so a run is vouched for under the load it measures
+ * with.
  */
 export function selfCheckOptionsFrom(
   options: CliRunOptions

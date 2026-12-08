@@ -1,7 +1,14 @@
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { HeapSample } from "./control-server.js";
-import { defaultDeps as compileDeps, launchDev, plan, versionSuffix, type DevCompileDeps } from "./dev-compile.js";
+import {
+  defaultDeps as compileDeps,
+  launchDev,
+  plan,
+  requestRoute,
+  versionSuffix,
+  type DevCompileDeps,
+} from "./dev-compile.js";
 import { DEFAULT_MAX_OLD_SPACE_MB } from "./launcher.js";
 import { discoverRoutes } from "./manifests.js";
 import { terminalSafe } from "./terminal-text.js";
@@ -138,8 +145,8 @@ export async function runDevEdits(options: DevEditsOptions, deps: DevEditsDeps =
   const control = { port: app.controlPort, token: app.controlToken };
   const requestAll = async (): Promise<string[]> => {
     const failed: string[] = [];
-    for (const { route, requestPath } of routes) {
-      const status = await deps.request(`http://127.0.0.1:${app.appPort}${requestPath}`, headers);
+    for (const { route, requestPath, request } of routes) {
+      const status = await requestRoute(deps, `http://127.0.0.1:${app.appPort}${requestPath}`, headers, request);
       if (status >= 400) failed.push(route.path);
     }
     return failed;

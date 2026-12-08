@@ -276,6 +276,17 @@ function abandonLines(route: MeasuredRouteView): string[] {
   ];
 }
 
+/**
+ * The method, when it was not GET. A curve belongs to the handler that
+ * produced it, and a route can export several: without this line the report
+ * reads as a measurement of the one a browser would have reached.
+ */
+function methodLines(route: MeasuredRouteView): string[] {
+  return route.method === undefined
+    ? []
+    : [`      requested with ${route.method}, as "requests" sets it in next-leak.config.json`];
+}
+
 function confidenceLines(route: MeasuredRouteView): string[] {
   const lines: string[] = [];
   // What the instrument thinks of its own reading. Silence here would be the
@@ -464,6 +475,7 @@ function routeLines(route: RouteReport, parameters: RunParameters): string[] {
     ...revalidationLines(route),
     ...cacheLines(route),
     ...pressureLines(verdict, route.trend),
+    ...methodLines(route),
     ...abandonLines(route),
     ...confidenceLines(route),
     ...memorySourceLines(route, verdict),
