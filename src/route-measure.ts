@@ -213,7 +213,11 @@ async function diffFor(
     // outcome by far — measured on the #97424 reproduction, where a 1.7 GB
     // snapshot took the whole run down with it.
     const message = cause instanceof Error ? cause.message : String(cause);
-    const advice = smallerRunAdvice(cause, result.requestsPerCycle);
+    const advice = smallerRunAdvice(cause, {
+      requestsPerCycle: result.requestsPerCycle,
+      baselineSnapshot: result.baselineSnapshot,
+      warmupRequests: options.warmupRequests ?? RITUAL_DEFAULTS.warmupRequests,
+    });
     progress(`snapshot diff unavailable for ${route.path}: ${message}${advice}`);
     return {
       diff: null,
@@ -385,7 +389,7 @@ export async function measureRoute(
 }
 
 /**
- * The `--requests` that would have produced a diffable snapshot.
+ * What to lower so the next run produces a diffable snapshot.
  *
  * Naming a number beats naming the size that failed: someone reading "1343 MB,
  * past 512 MB" still has to guess what to try next. The estimate assumes the
@@ -393,23 +397,37 @@ export async function measureRoute(
  * behind the growth gate, and it is rounded down to a round number so nobody
  * reads four significant figures as a promise.
  *
+ * Which traffic depends on the snapshot. The baseline is written after warm-up
+ * and before the first cycle, so when it is the one refused no `--requests`
+ * changes it: on the vercel/next.js#99077 reproduction the default 200 warm-up
+ * requests alone put it past the ceiling, and the run only became diffable
+ * with a lower `--warmup`.
+ *
  * Empty string when the failure was not about size, so the caller can append
  * it unconditionally.
  */
-function smallerRunAdvice(cause: unknown, requestsPerCycle: number): string {
-  const parsedBytes = cause instanceof SnapshotError ? cause.parsedBytes : undefined;
-  if (parsedBytes === undefined || parsedBytes <= 0) {
+function smallerRunAdvice(
+  cause: unknown,
+  run: { requestsPerCycle: number; baselineSnapshot: string; warmupRequests: number }
+): string {
+  if (!(cause instanceof SnapshotError) || cause.parsedBytes === undefined || cause.parsedBytes <= 0) {
     return "";
   }
+  const fromWarmup = cause.file !== undefined && cause.file === run.baselineSnapshot;
+  const served = fromWarmup ? run.warmupRequests : run.requestsPerCycle;
   const ceiling = bufferConstants.MAX_STRING_LENGTH;
   // Aim under the ceiling rather than at it: a snapshot that lands on the line
   // is one noisy cycle away from being refused again.
-  const suggested = Math.floor(((requestsPerCycle * ceiling) / parsedBytes) * 0.8);
-  if (suggested < 1 || suggested >= requestsPerCycle) {
-    return "";
-  }
+  const suggested = Math.floor(((served * ceiling) / cause.parsedBytes) * 0.8);
+  const fits = suggested >= 1 && suggested < served;
   const rounded = suggested >= 100 ? Math.floor(suggested / 100) * 100 : suggested;
-  return `. Around --requests ${rounded} should keep it diffable`;
+  if (fromWarmup) {
+    const what = ". It is the baseline, written after warm-up and before any cycle, so --requests does not change it";
+    return fits ? `${what}. Around --warmup ${rounded} should keep it diffable` : `${what}. Lower --warmup`;
+  }
+  return fits
+    ? `. Around --requests ${rounded} should keep it diffable`
+    : ". Lower --requests or --cycles to keep the heap smaller if you need it";
 }
 
 /**
