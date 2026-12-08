@@ -405,8 +405,20 @@ const FLAGS: FlagSpec[] = [
 /** Width of the flag column in `--help`. */
 const HELP_COLUMN = 26;
 
+/** The flags a first run reaches for; `--help` lists them before the rest. */
+const COMMON_FLAGS = new Set([
+  "--routes",
+  "--quick",
+  "--ci",
+  "--requests",
+  "--cycles",
+  "--warmup",
+  "--fail-on",
+  "--output",
+]);
+
 export function helpText(version: string): string {
-  const rows = FLAGS.map((spec) => {
+  const row = (spec: FlagSpec): string => {
     const alias = spec.alias ? `${spec.alias}, ` : "";
     const argName = spec.argName ? ` ${spec.argName}` : "";
     const left = `${alias}${spec.flag}${argName}`;
@@ -415,11 +427,19 @@ export function helpText(version: string): string {
     return left.length > HELP_COLUMN - 2
       ? `  ${left}\n${" ".repeat(HELP_COLUMN + 2)}${spec.help}`
       : `  ${left.padEnd(HELP_COLUMN)}${spec.help}`;
-  }).join("\n");
+  };
+  const common = FLAGS.filter((spec) => COMMON_FLAGS.has(spec.flag)).map(row).join("\n");
+  const rest = FLAGS.filter((spec) => !COMMON_FLAGS.has(spec.flag)).map(row).join("\n");
   return `next-leak ${version}
 
 Find out whether your Next.js app actually leaks memory — how much, on which
 route, and whose fault it is.
+
+Start here:
+  NEXT_PRIVATE_STANDALONE=1 next build   build with standalone output
+  next-leak .                            measure every route of the app
+  next-leak . --quick                    the same with less traffic per cycle
+  next-leak . --routes /api,/dashboard   only these routes
 
 Usage:
   next-leak <app-dir> [options]        measure a built server under load
@@ -455,7 +475,10 @@ worker, which is where large sites run out of heap while prerendering. It takes
 --output only; the options below shape HTTP load and do not apply to it.
 
 Options:
-${rows}
+${common}
+
+More options:
+${rest}
 
 Exit codes: 0 when the run completes (whatever the verdicts, unless
 --fail-on names one), 2 when a route's verdict is in --fail-on, 130 when
