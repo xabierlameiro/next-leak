@@ -30,6 +30,8 @@ sandbox's `TimeoutsManager` never released timeout ids from middleware.
 next-leak found the growth, the retaining object and the chain that holds it —
 without being told what to look for. Next.js 16.3.0 has since fixed it.
 
+<img src="https://raw.githubusercontent.com/xabierlameiro/next-leak/main/docs/report-example.png" alt="next-leak HTML report: two stable routes and one leaking at +471 MB per 1000 requests, attributed to lib/sink.ts" width="720">
+
 **Verified against real Next.js issues**, not synthetic fixtures:
 [docs/verified.md](./docs/verified.md) lists each one with what was measured and
 its state today. How often the verdict is right, and where it has missed, is in
@@ -64,7 +66,12 @@ NEXT_PRIVATE_STANDALONE=1 next build
 
 # 2. Measure it
 npx next-leak .
+#    add --quick for a shorter first run: 2000 requests per cycle, less sensitive to slow leaks
 ```
+
+Does it only happen in production? `next-leak analyze` diffs two heap snapshots
+you took there, with no local reproduction:
+[Snapshots you already have](#snapshots-you-already-have-next-leak-analyze).
 
 Measuring a memory problem you see in development instead? `npx next-leak dev .`
 runs the same measurement on `next dev`, with no build.
@@ -91,35 +98,15 @@ Every report prints the gate it used.
 | Flag | Default | What it does |
 |---|---|---|
 | `--routes <list>` | all | Only measure these routes (comma-separated templates or prefixes) |
-| `--cycles <n>` | 4 | Load cycles per route (min 3). The first is dropped as warm-up, so the verdict sees `n − 1` deltas — at 3 it sees two |
-| `--repeat <n>` | 1 | Measure each route `n` times, each from a fresh server, and judge it on all of them (max 10). The run takes `n` times as long. Routes whose repetitions disagree are reported `inconclusive`, and the spread of growth rates is printed either way. More cycles watch one process for longer; repetitions watch different ones, which is where the variance lives — three runs of one Next build measured 602, 826 and 875 MB retained, and a fourth measured 39 MB |
-| `--confirm-budget <minutes>` | no cap | A cap, for the whole run, on the time spent confirming low-confidence verdicts from a fresh server. Without it each route gets at most one confirmation and one settling pass, however long they take: a fixed half hour could not hold one slow route ([#97938](https://github.com/vercel/next.js/issues/97938): 18 minutes for the first pass, 18 for the confirmation, 15 for the 16-cycle pass). A `leak`, `stable` or `saturating` with a warning about its own sample (unsettled heap, incomplete load, spiky growth, thin evidence, a warm-up or first-cycle step) is measured once more and reported only if both passes agree, with the range between them. A confirmation that would overrun what is left is skipped and the run says so. `0` turns these off; a borderline leak is confirmed regardless |
-| `--node <paths>` | next-leak's Node | Node binaries the measured server runs on, comma-separated. One binary: every route runs on it and the report names its version. Several: each route is measured once per binary, the first gives the verdict, and the report lists every version's verdict and what it held after the last cycle, flagging a difference. On the [#97938](https://github.com/vercel/next.js/issues/97938) reproduction 16.3.6 held about 650 MB after 300 requests on Node 22 and nothing on Node 24. Not with `--repeat` above 1 |
-| `--requests <n>` | 5000 | Requests per cycle. Raises sensitivity as well as duration: the growth gate scales with it, down to a noise floor around 5000 |
-| `--connections <n>` | 100 | Concurrent connections. Left unset, a route whose requests time out at 100 is measured again with 10, and the report says so |
-| `--idle <seconds>` | 30 | **Maximum** wait before each sample; the run continues as soon as the heap settles |
-| `--warmup <n>` | 200 | Requests before the baseline snapshot. Lower it on apps that cache per request: warm-up fills those caches and the baseline then measures the warm-up, not the app. The run says so when it happens |
-| `--max-old-space <mb>` | 512 | Heap cap of each measured process. Raise it for apps whose legitimate working set is larger, or they die under measurement. Left unset, a route that runs out of heap with a baseline already over half the cap is measured once more at 2048 MB, when the machine has room for it. Memory outside the heap is not capped: a process the kernel's out-of-memory killer ends mid-run (its cgroup's `oom_kill` count rose, Linux) is reported `leak`, as `died-of-memory` |
-| `--ready-timeout <seconds>` | 60 | How long each measured process gets to start listening. Raise it for apps that boot slowly. A process that never listens reports whatever it wrote to stderr while trying |
 | `--quick` | off | Fast preset (2000 requests × 4 cycles, 8s idle) — the exact profile the real-app validation ran with. Same cycle count as the default; what it trades away is traffic per cycle, so it sits on the noise floor and is less sensitive to slow leaks. Explicit flags override it |
 | `--ci` | off | Preset for a CI job: the `--quick` load, and a second pass only where it can change the exit code — on a verdict in `--fail-on` (`leak` when there is none) and on a route the first pass could not call. A `saturating` or low-confidence `stable` first pass is reported as it is, so a slow leak that only shows over 16 cycles is not looked for; run without it when that is the question. Explicit flags override it |
-| `--no-resolve` | off | Skip the second pass on inconclusive routes and every confirmation from a fresh server |
-| `--self-check` | off | Measure a planted leak first to prove the harness works here. Costs one route's worth of time; a run that cannot detect 8 KB per request produces verdicts worth nothing. It also measures the harness's own noise a cycle (over at least 8 cycles, from the spread of the planted deltas) and prints it next to the growth gate, warning when three times the noise reaches the gate. The gate itself does not move |
-| `--diff-all` | off | Diff snapshots for stable routes too, and keep them |
-| `--keep-snapshots` | off | Keep the heap snapshots of `stable` and `pressure` routes. They are deleted when the run ends otherwise: nothing diffs them, and they hold whatever was in the process |
-| `--keep-runs <n>` | all | When the run ends, delete the oldest run directories under the output directory beyond the n most recent. Only timestamped run directories are touched |
-| `--attribute` | off | **`build` only.** Also name *what* the worker retains, not only that it retains |
-| `--output <dir>` | `<app>/.next-leak` | Where runs are written |
-| `--server <file>` | `.next/standalone/server.js` | Measure an app with its own server file (`next()` + `http.createServer`, Express, Fastify): the file runs from the app directory with the same instrumentation. It must listen on `PORT` and `HOSTNAME`. No `output: "standalone"` needed, only `next build`. On the [#100492](https://github.com/vercel/next.js/issues/100492) reproduction a ten-line custom server measured +7.81 MB/1000 requests, the same as the standalone one |
-| `--compile` | off | **`dev` only.** Measure what compiling each route adds instead of what serving it retains: one `next dev`, every route requested once in turn. See [below](#what-compiling-each-route-costs-next-leak-dev---compile) |
-| `--edits <n>` | off | **`dev` only.** Measure what source edits leave behind: one `next dev`, a comment appended to a route's file n times, every route requested after each. See [below](#what-each-edit-leaves-behind-next-leak-dev---edits) |
-| `--dev-flags <flags>` | none | **`dev` only.** Flags passed to `next dev`, without their dashes (`webpack,no-server-fast-refresh`) |
+| `--requests <n>` | 5000 | Requests per cycle. Raises sensitivity as well as duration: the growth gate scales with it, down to a noise floor around 5000 |
+| `--cycles <n>` | 4 | Load cycles per route (min 3). The first is dropped as warm-up, so the verdict sees `n − 1` deltas — at 3 it sees two |
+| `--warmup <n>` | 200 | Requests before the baseline snapshot. Lower it on apps that cache per request: warm-up fills those caches and the baseline then measures the warm-up, not the app. The run says so when it happens |
 | `--fail-on <verdicts>` | off | Exit **2** when any route's verdict is one of `leak`, `saturating`, `pressure`, `inconclusive` (comma-separated). The verdict read is the reported one, after confirmations; a route that died of heap or memory counts as `leak`, and with several `--node` binaries any of them can match. Exit 1 stays for errors |
-| `--markdown <file>` | off | Also write the run as a Markdown table (route, verdict, growth, heap, culprit, known causes) to this file: what the [GitHub Action](#in-ci-the-github-action) puts in the job summary and the pull request comment |
-| `--compare <run.json>` | off | Compare with an earlier run under the same load, usually the base branch's `run.json`: the report says which routes got worse or better, and the Markdown gains a column. A route with the same verdict whose growth at least doubled, by more than the gate, is marked as growing faster, and a route that moved between `stable` and `saturating` with its growth within the gate is not marked at all: a healthy route lands on either side of that line from one run to the next. Runs with different cycles or requests, on another Node major or judged by another next-leak version are not compared, and the report says why |
-| `--only-regressions` | off | With `--compare` and `--fail-on`: exit 2 only for routes that got worse than on the base run, grow faster or are new. Without a comparable base every match counts |
-| `--json` | off | Print `run.json` to stdout instead of the text report. Progress and notices stay on stderr, so `next-leak app --json > run.json` holds only JSON |
-| `--write-config` | off | Write `next-leak.config.json` for the routes that need sample params, then exit. Never overwrites an existing file |
+| `--output <dir>` | `<app>/.next-leak` | Where runs are written |
+
+The other flags are in [docs/options.md](./docs/options.md).
 
 There is a second command for the other half of the problem:
 
@@ -480,17 +467,15 @@ stops a build because the installed version has a security advisory, the run
 says so: that stop is Next's, and the answer is to upgrade or to run the
 command again by hand, not to retry in a loop.
 
-`report.html` is the one you send to someone else. It is a real run below —
-three routes measured with `--self-check`, on the reproduction this repo tests
-against:
-
-<img src="https://raw.githubusercontent.com/xabierlameiro/next-leak/main/docs/report-example.png" alt="next-leak HTML report: two stable routes and one leaking at +471 MB per 1000 requests, attributed to lib/sink.ts" width="720">
+`report.html` is the one you send to someone else. The screenshot at the top of
+this page is a real run: three routes measured with `--self-check`, on the
+reproduction this repo tests against.
 
 Per route it draws the post-GC curve, the peak reached *during* each cycle
 across heap, external, arrayBuffers and RSS, and what grew between the two
 snapshots — with its retained size and, when the source maps resolve it, the
 file that owns it. No JavaScript, no external requests, no
-fonts to fetch: it opens offline from a CI artifact. The file above is
+fonts to fetch: it opens offline from a CI artifact. The file is
 [`docs/report-example.html`](./docs/report-example.html) if you want to poke at
 the markup.
 
@@ -958,6 +943,24 @@ Node and OS limits come from one startup check shared by all three commands.
   post-GC heap 43 → 56 MB and arrayBuffers 0.2 → 10.7 MB over four cycles.
 - The **peak-pressure** thresholds are calibrated against one reproduction measured in three regimes plus the bundled fixture, not against the ~40-route validation set the verdicts were tuned on. A peak note never changes a verdict, so the cost of a false one is noise, not a false accusation — but treat the exact thresholds as young.
 - The measured app runs with its real environment: routes that call external services will call them under load. Scope with `--routes` and moderate `--requests` accordingly.
+
+## Stability
+
+next-leak is pre-1.0. What you can rely on today:
+
+- **Does not change without a `BREAKING CHANGE` entry in the changelog:** the
+  command names, the flag names, the exit codes (0, 1, 2, 130) and the fields of
+  `run.json`.
+- **Can change in any release:** the thresholds behind a verdict. Compare
+  verdicts only between runs of the same version, and pin the version in CI —
+  the action is pinned by commit for that reason.
+- **Releases:** at most one a week, except for a security fix or a regression in
+  the previous release.
+
+1.0 ships when the flags and exit codes are frozen, the verdict thresholds are
+frozen, the verdict's error rate on the hold-out set is published in
+[docs/accuracy.md](./docs/accuracy.md), and four weeks have passed without a
+breaking change.
 
 ## Development
 
