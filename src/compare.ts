@@ -285,3 +285,30 @@ export function comparisonLines(comparison: Comparison): string[] {
     ...notCompared,
   ];
 }
+
+/**
+ * Route -> verdict of a base run, or its status for a route that died or was
+ * not measured, to order this run by. Empty when the file cannot be read: the
+ * comparison reports that on its own.
+ */
+export async function historyFromFile(
+  file: string,
+  read: (file: string) => Promise<string> = (path) => readFile(path, "utf8")
+): Promise<Map<string, string>> {
+  const history = new Map<string, string>();
+  try {
+    const parsed = baseRunSchema.safeParse(JSON.parse(await read(file)));
+    if (!parsed.success) {
+      return history;
+    }
+    for (const route of parsed.data.routes) {
+      // A route the base did not select was never seen, so it stays unknown.
+      if (route.status !== "not-selected") {
+        history.set(route.route, baseVerdictOf(route) ?? route.status);
+      }
+    }
+  } catch {
+    // Reported by compareWithFile.
+  }
+  return history;
+}

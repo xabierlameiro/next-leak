@@ -18,6 +18,37 @@ import type {
 } from "./run-types.js";
 
 /**
+ * Milliseconds left in the run's time budget; infinite when it has none.
+ *
+ * Measured 2026-12-09 with `--quick` on 4 cores: a route took 58-253 s, and a
+ * second pass costs about as much again, so a repetition started near the end
+ * of the budget would overrun it by minutes.
+ */
+export function timeLeftMs(context: MeasurementContext): number {
+  const budget = context.timeBudget;
+  return budget === undefined ? Number.POSITIVE_INFINITY : budget.endsAtMs - clock(context)();
+}
+
+/** Whether a repetition projected to take `projectedMs` ends inside the time budget. */
+function fitsTimeBudget(context: MeasurementContext, projectedMs: number): boolean {
+  return projectedMs <= timeLeftMs(context);
+}
+
+/**
+ * The route keeps the verdict it has, marked as not confirmed by a repetition
+ * the time budget had no room for; `--fail-on` does not act on those.
+ */
+function unconfirmedFor(report: RouteReport, what: string): RouteReport {
+  return report.status === "measured" && report.unconfirmed === undefined
+    ? { ...report, unconfirmed: `${what} did not fit in the time budget` }
+    : report;
+}
+
+function budgetMinutes(context: MeasurementContext): number {
+  return context.timeBudget?.minutes ?? 0;
+}
+
+/**
  * Why a route earns a second, longer pass — or null when the first one settles it.
  *
  * `inconclusive` means the evidence does not decide, and the report knows what
@@ -289,6 +320,13 @@ async function confirmBorderline(
     return first;
   }
   const budget = context.confirmBudget;
+  if (!fitsTimeBudget(context, pass.firstPassMs)) {
+    context.progress(
+      `not confirming ${label} (${confirmation.reason}): the confirmation would end after the ` +
+        `${budgetMinutes(context)} min time budget — raise --budget, or --all to measure without one`
+    );
+    return unconfirmedFor(first, "the confirmation");
+  }
   if (confirmation.budgeted && pass.firstPassMs > budget.remainingMs) {
     context.progress(
       `not confirming ${label} (${confirmation.reason}): the confirmation budget is spent — ` +
@@ -405,6 +443,13 @@ async function settleDisagreement(
   }
   const projectedMs = (passSecondsAt(judged.timings, cycles) ?? pass.firstPassMs / 1000) * 1000;
   const budget = context.confirmBudget;
+  if (!fitsTimeBudget(context, projectedMs)) {
+    context.progress(
+      `not settling ${label} over ${cycles} cycles: it would end after the ` +
+        `${budgetMinutes(context)} min time budget — raise --budget, or --all to measure without one`
+    );
+    return unconfirmedFor(judged, "the settling pass");
+  }
   if (projectedMs > budget.remainingMs) {
     context.progress(
       `not settling ${label} over ${cycles} cycles: the confirmation budget is spent — ` +
@@ -554,6 +599,9 @@ async function measureWithResolution(
   nodePath?: string
 ): Promise<RouteReport> {
   const { progress } = context;
+  const startedMs = clock(context)();
+  /** What the attempt in hand took: the projection for repeating it. */
+  const elapsedMs = () => clock(context)() - startedMs;
   try {
     const asPath = requestPath === route.path ? "" : ` as ${requestPath}`;
     progress(`measuring ${label}${asPath}`);
@@ -584,6 +632,14 @@ async function measureWithResolution(
       return first;
     }
     const cycles = resolveCycles(context.options.cycles ?? RITUAL_DEFAULTS.cycles);
+    const projectedMs = (passSecondsAt(first.timings, cycles) ?? elapsedMs() / 1000) * 1000;
+    if (!fitsTimeBudget(context, projectedMs)) {
+      progress(
+        `not re-measuring ${route.path} with ${cycles} cycles (${reason}): it would end after the ` +
+          `${budgetMinutes(context)} min time budget — raise --budget, or --all to measure without one`
+      );
+      return unconfirmedFor(first, "the re-measurement");
+    }
     await checkpointFor(context, repetitionSuffix)?.(first);
     progress(
       `re-measuring ${route.path} with ${cycles} cycles: ${reason}` +
@@ -611,7 +667,7 @@ async function measureWithResolution(
     // and died at 512 MB with 10.
     const roomierAfterSlowPass = (slowDeath: unknown) => {
       const slowRoomier = roomierRetry(context, slowDeath);
-      if (slowRoomier === null) {
+      if (slowRoomier === null || !retryFits("the roomier-heap pass")) {
         return unmeasured(slowDeath);
       }
       return measureWithRoomierHeap(context, route, requestPath, index, {
@@ -622,8 +678,19 @@ async function measureWithResolution(
         connections: SLOW_ROUTE_CONNECTIONS,
       });
     };
+    /** A retry that would end after the time budget is not started: the death or failure stands. */
+    const retryFits = (what: string): boolean => {
+      if (fitsTimeBudget(context, elapsedMs())) {
+        return true;
+      }
+      progress(
+        `not starting ${what} for ${label}: it would end after the ${budgetMinutes(context)} min time budget — ` +
+          `raise --budget, or --all to measure without one`
+      );
+      return false;
+    };
     const roomier = roomierRetry(context, cause);
-    if (roomier !== null) {
+    if (roomier !== null && retryFits("the roomier-heap pass")) {
       return measureWithRoomierHeap(context, route, requestPath, index, {
         ...roomier,
         label,
@@ -631,7 +698,7 @@ async function measureWithResolution(
         nodePath,
       });
     }
-    if (!timedOutUnderLoad(context, cause)) {
+    if (roomier !== null || !timedOutUnderLoad(context, cause) || !retryFits("the 10-connection pass")) {
       return unmeasured(cause);
     }
     progress(

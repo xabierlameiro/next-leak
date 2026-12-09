@@ -20,6 +20,13 @@ export type CliRunOptions = {
   /** Minutes the low-confidence confirmations may take in all; 0 turns them off. */
   confirmBudgetMinutes: number | null;
   /**
+   * Minutes the whole run may spend measuring routes; 0 means no limit, null
+   * that none was given (see `budgetMinutesFor` for the default).
+   */
+  budgetMinutes: number | null;
+  /** Measure every route: no limit and no cut, as `--budget 0`. */
+  all: boolean;
+  /**
    * Node binaries the measured server runs on, in order. Several compare the
    * versions within one run: vercel/next.js#97938 held about 650 MB after 300
    * requests on Node 22 and nothing on Node 24, same build, same command.
@@ -167,6 +174,8 @@ const RUN_ONLY_FLAGS: ReadonlyArray<[keyof CliRunOptions, string]> = [
   ["cycles", "--cycles"],
   ["repeat", "--repeat"],
   ["confirmBudgetMinutes", "--confirm-budget"],
+  ["budgetMinutes", "--budget"],
+  ["all", "--all"],
   ["node", "--node"],
   ["requests", "--requests"],
   ["connections", "--connections"],
@@ -236,6 +245,19 @@ const FLAGS: FlagSpec[] = [
       "Cap, for the whole run, on the time low-confidence verdicts may spend on second passes from a fresh server " +
       "(default: no cap, one confirmation and one settling pass per route; 0 turns them off) — " +
       "borderline leaks are confirmed regardless",
+  },
+  {
+    flag: "--budget",
+    value: "int",
+    argName: "<minutes>",
+    help:
+      "Wall-clock limit for measuring all routes (default 30 with --quick or --ci, none otherwise; 0 means none) — " +
+      "routes are measured in order of value and the ones left when it ends are reported as not selected",
+  },
+  {
+    flag: "--all",
+    value: "none",
+    help: "Measure every route, however long it takes: no budget and no cut (the same as --budget 0)",
   },
   {
     flag: "--node",
@@ -491,6 +513,7 @@ const LIMITS: Record<string, number | undefined> = {
   "--cycles": 100,
   "--repeat": 10,
   "--confirm-budget": 1_440,
+  "--budget": 10_080,
   "--requests": 1_000_000,
   "--connections": 10_000,
   "--idle": 3_600,
@@ -548,6 +571,20 @@ function applyConfirmBudgetFlag(value: string, options: CliRunOptions): FlagOutc
     return flagError(`option "--confirm-budget" is capped at ${maximum} minutes (got ${parsed})`);
   }
   options.confirmBudgetMinutes = parsed;
+  return FLAG_OK;
+}
+
+/** Zero is a value here: it means no limit. */
+function applyBudgetFlag(value: string, options: CliRunOptions): FlagOutcome {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    return flagError(`option "--budget" needs a number of minutes (0 for no limit), got "${value}"`);
+  }
+  const maximum = LIMITS["--budget"] ?? Number.POSITIVE_INFINITY;
+  if (parsed > maximum) {
+    return flagError(`option "--budget" is capped at ${maximum} minutes (got ${parsed}) — use --all for no limit`);
+  }
+  options.budgetMinutes = parsed;
   return FLAG_OK;
 }
 
@@ -626,6 +663,11 @@ function applyFlag(spec: FlagSpec, value: string, options: CliRunOptions): FlagO
       return applyNodeFlag(value, options);
     case "--confirm-budget":
       return applyConfirmBudgetFlag(value, options);
+    case "--budget":
+      return applyBudgetFlag(value, options);
+    case "--all":
+      options.all = true;
+      return FLAG_OK;
     case "--cycles":
     case "--repeat":
     case "--requests":
@@ -762,6 +804,8 @@ const LOAD_ONLY_FLAGS: ReadonlyArray<[keyof CliRunOptions, string]> = [
   ["cycles", "--cycles"],
   ["repeat", "--repeat"],
   ["confirmBudgetMinutes", "--confirm-budget"],
+  ["budgetMinutes", "--budget"],
+  ["all", "--all"],
   ["requests", "--requests"],
   ["connections", "--connections"],
   ["idleSeconds", "--idle"],
@@ -815,6 +859,9 @@ function runConflict(options: CliRunOptions): string | null {
   }
   if (options.attributeBuild) {
     return `option "--attribute" applies only to "next-leak build": a run already names what it retains — see --help`;
+  }
+  if (options.all && options.budgetMinutes !== null && options.budgetMinutes > 0) {
+    return `options "--all" and "--budget ${options.budgetMinutes}" contradict each other: --all measures every route with no limit — drop one`;
   }
   if (options.onlyRegressions && (options.compare === null || options.failOn === null)) {
     return `option "--only-regressions" needs --compare and --fail-on: it narrows what --fail-on counts to what changed since the base run`;
@@ -940,6 +987,8 @@ export function parseCliArgs(argv: string[]): ParsedCli {
     cycles: null,
     repeat: null,
     confirmBudgetMinutes: null,
+    budgetMinutes: null,
+    all: false,
     node: null,
     requests: null,
     connections: null,

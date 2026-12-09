@@ -1,5 +1,5 @@
 name: next-leak
-description: Measure whether a Next.js app leaks memory, route by route, and fail the job when it does
+description: Measure whether a Next.js app leaks memory, route by route within a time budget, and fail the job when it does
 author: Xabier Lameiro
 branding:
   icon: activity
@@ -11,6 +11,9 @@ inputs:
     default: "."
   args:
     description: 'Extra next-leak options, e.g. "--routes /api,/blog --ci"'
+    default: ""
+  budget:
+    description: 'Minutes the run may spend measuring routes, counted from the first pass; 0 measures every route with no limit. Empty is next-leak''s default: 30 with --quick or --ci in args, none otherwise. Routes the budget leaves are reported as not selected'
     default: ""
   fail-on:
     description: 'Verdicts that fail the job, comma-separated (leak, saturating, pressure, inconclusive). Empty never fails on a verdict'
@@ -67,6 +70,7 @@ runs:
       env:
         NEXT_LEAK_APP_DIR: ${{ inputs.app-dir }}
         NEXT_LEAK_ARGS: ${{ inputs.args }}
+        NEXT_LEAK_BUDGET: ${{ inputs.budget }}
         NEXT_LEAK_FAIL_ON: ${{ inputs.fail-on }}
         NEXT_LEAK_ONLY_REGRESSIONS: ${{ inputs.only-regressions }}
         NEXT_LEAK_COMMENT: ${{ inputs.comment }}

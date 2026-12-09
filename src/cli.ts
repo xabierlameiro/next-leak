@@ -2,7 +2,7 @@
 import { runNodeBisect } from "./bisect-node.js";
 import { snapshotNotice, snapshotsLeft } from "./snapshot-retention.js";
 import { formatBisect, runBisect, type BisectReport } from "./bisect-run.js";
-import { measurementOptionsFrom, selfCheckOptionsFrom } from "./cli-run-options.js";
+import { budgetMinutesFor, measurementOptionsFrom, selfCheckOptionsFrom } from "./cli-run-options.js";
 import { spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -18,7 +18,7 @@ import { checkRuntime } from "./guards.js";
 import { NodeBinaryError, resolveNodeBinaries, type NodeBinary } from "./node-binaries.js";
 import { runSelfCheck } from "./self-check.js";
 import { killActiveChildren } from "./launcher.js";
-import { compareWithFile, comparisonLines } from "./compare.js";
+import { compareWithFile, comparisonLines, historyFromFile } from "./compare.js";
 import { formatMarkdown } from "./markdown-report.js";
 import { FAIL_ON_EXIT_CODE, failOnMatches, failOnSummary, onlyRegressions } from "./fail-on.js";
 import { formatReport } from "./report.js";
@@ -354,6 +354,8 @@ async function main(): Promise<void> {
     harnessNoise = { noisePerCycle: check.noisePerCycle, gatePerCycle: check.gatePerCycle };
   }
 
+  const budgetMinutes = budgetMinutesFor(options);
+  const history = options.compare === null ? undefined : await historyFromFile(options.compare);
   const report = await runMeasurement({
     appDir: options.appDir,
     bootstrapPath,
@@ -362,6 +364,8 @@ async function main(): Promise<void> {
     ...(harnessNoise !== undefined && { harnessNoise }),
     ...measurementOptionsFrom(options),
     ...(options.routes !== null && { routeFilter: options.routes }),
+    ...(budgetMinutes !== null && { budgetMs: budgetMinutes * 60_000 }),
+    ...(history !== undefined && history.size > 0 && { history }),
     ...(options.repeat !== null && { repeat: options.repeat }),
     ...(nodeBinaries !== undefined && { nodeBinaries }),
     ...(options.dev && { dev: true }),
