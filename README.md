@@ -112,8 +112,10 @@ Every report prints the gate it used.
 | Flag | Default | What it does |
 |---|---|---|
 | `--routes <list>` | all | Only measure these routes (comma-separated templates or prefixes) |
-| `--quick` | off | Fast preset (2000 requests × 4 cycles, 8s idle) — the exact profile the real-app validation ran with. Same cycle count as the default; what it trades away is traffic per cycle, so it sits on the noise floor and is less sensitive to slow leaks. Explicit flags override it |
-| `--ci` | off | Preset for a CI job: the `--quick` load, and a second pass only where it can change the exit code — on a verdict in `--fail-on` (`leak` when there is none) and on a route the first pass could not call. A `saturating` or low-confidence `stable` first pass is reported as it is, so a slow leak that only shows over 16 cycles is not looked for; run without it when that is the question. Explicit flags override it |
+| `--quick` | off | Fast preset (2000 requests × 4 cycles, 8s idle) — the exact profile the real-app validation ran with. Same cycle count as the default; what it trades away is traffic per cycle, so it sits on the noise floor and is less sensitive to slow leaks. Explicit flags override it. Stops starting routes after 30 minutes, see `--budget` |
+| `--ci` | off | Preset for a CI job: the `--quick` load, and a second pass only where it can change the exit code — on a verdict in `--fail-on` (`leak` when there is none) and on a route the first pass could not call. A `saturating` or low-confidence `stable` first pass is reported as it is, so a slow leak that only shows over 16 cycles is not looked for; run without it when that is the question. Stops starting routes after 30 minutes, see `--budget`. Explicit flags override it |
+| `--budget <minutes>` | 30 with `--quick` or `--ci`, none otherwise | Stop starting routes after this many minutes; the routes left are reported as not selected. `0` means no limit |
+| `--all` | off | Measure every route, however long it takes: the same as `--budget 0` |
 | `--requests <n>` | 5000 | Requests per cycle. Raises sensitivity as well as duration: the growth gate scales with it, down to a noise floor around 5000 |
 | `--cycles <n>` | 4 | Load cycles per route (min 3). The first is dropped as warm-up, so the verdict sees `n − 1` deltas — at 3 it sees two |
 | `--warmup <n>` | 200 | Requests before the baseline snapshot. Lower it on apps that cache per request: warm-up fills those caches and the baseline then measures the warm-up, not the app. The run says so when it happens |
@@ -145,8 +147,8 @@ exists yet.
 
 A dynamic route the build prerendered paths for (`generateStaticParams`) is
 measured on those paths, up to 50 of them in turn. Any other dynamic route, and
-any you want requested with params the build never saw, needs sample params in
-`next-leak.config.json` in your app dir:
+any you want requested with params the build never saw, takes its path from
+sample params in `next-leak.config.json` in your app dir:
 
 ```json
 {
@@ -169,6 +171,13 @@ When the build prerendered nothing for a route, the value is `REPLACE-ME-{n}`:
 put the shape of a real value in place of `REPLACE-ME` and keep the `-{n}`, or
 the run measures a single cache entry. When a run skips a route it prints the
 same fragment.
+
+With no sample params for a dynamic route, the run looks for a real path the
+running app shows: a path prerendered for another route that fits, the value of
+a segment with the same name, the target of a redirect, a link on a page that
+answered, then `sitemap.xml`. Each is checked with a request, and the line
+that starts the route says where its path came from. A route none of these fits
+is skipped, as before.
 
 ```json
 ```
@@ -232,7 +241,13 @@ same fragment.
 `run.json` records what every load phase actually did — requests sent,
 2xx, abandoned — so a run can be audited instead of trusted.
 
-Before measuring, the CLI prints a duration estimate — a 60-route app under defaults is **hours**; narrow with `--routes` for iteration. It covers one pass per route at 250 req/s, and says so: a route measured again, confirmed and settled can take 10× as long, and a heavy route serves far less (the [#97938](https://github.com/vercel/next.js/issues/97938) slug route rendered 6.5 req/s, and a run announced at under a minute took 30). Once a pass has run, the run prices what follows from its own timings: each re-measurement and confirmation, and the routes left, with the throughput when it was under half the assumed one. `--quick` and `--ci` stop starting routes after 30 minutes (`--budget <minutes>`; `--all` measures every route): routes that run code per request go first, then one page per group of static ones, and the routes left are reported as not selected, not dropped.
+A run of two or more routes starts with one request per route, and stops there when no route answers 2xx. Then the CLI prints a duration estimate. It covers one pass per route at 250 req/s, and says so: a route measured again, confirmed and settled can take 10× as long, and a heavy route serves far less (the [#97938](https://github.com/vercel/next.js/issues/97938) slug route rendered 6.5 req/s, and a run announced at under a minute took 30). Once a pass has run, the run prices what follows from its own timings: each re-measurement and confirmation, and the routes left, with the throughput when it was under half the assumed one.
+
+`--quick` and `--ci` stop after a time budget, 30 minutes by default. `--budget <minutes>` changes it, and `--all` or `--budget 0` measures every route. A run without either preset has no budget, and neither has one that names `--routes` unless it gives `--budget`. Up to 0.33 a `--ci` run on a large app tried every route.
+
+Under a budget the routes go in this order: routes that had a finding in the previous run when `--compare` gives one, routes rendered per request, one page from each group of static pages, then the rest of each group. Every selected route gets one pass before any route gets a second, and the last 30% of the budget is kept for the second passes that are queued. A pass that has started is never cut, and one that would end after the budget is not started.
+
+A route the budget did not reach is reported as not selected, in the report and as `status: "not-selected"` in `run.json`, with its reason. It has no verdict, is never read as `stable`, and does not count for `--fail-on`. A measured route whose second pass did not fit keeps its first verdict, marked `unconfirmed`, and does not count for `--fail-on` either. Exit codes are decided on the routes that were measured. On the MUI docs app (522 routes, Next 16.5.0, 2026-12-09) a `--ci` run ended in 29 minutes having measured 32 routes, one or more from each of its 18 groups of static pages, and reported the other 490 as not selected. Without a budget the estimate for that app was 3.8 to 10.8 hours.
 
 ## What it tells apart
 
@@ -690,6 +705,7 @@ steps:
 | --- | --- | --- |
 | `app-dir` | `.` | Directory of the built app |
 | `args` | none | Any other next-leak option, as on the command line |
+| `budget` | next-leak's | Minutes the run may spend measuring routes. Empty is 30 with `--quick` or `--ci` in `args` and none otherwise; `0` measures every route |
 | `fail-on` | `leak` | Verdicts that fail the job. Empty reports without failing |
 | `only-regressions` | `true` | On a pull request compared with the base branch, fail only for routes that got worse than there, grow faster or are new. A leak the base branch already has is reported and does not fail the job |
 | `comment` | `true` | Post the summary on the pull request and rewrite it on later runs. Without `pull-requests: write` (a pull request from a fork) it warns and goes on |
@@ -711,10 +727,29 @@ until the next run on the default branch renews it. While there is no
 comparable base, `fail-on` counts every route.
 
 Outputs: `exit-code` (next-leak's own: 2 when `fail-on` matched), `summary`
-(the Markdown file) and `report` (`report.html`). A full run takes minutes per route, so name the routes
-that matter with `--routes` and start from `--ci`, which keeps the `--quick`
-load and measures a route twice only when the second pass can change the job's
-result. On a production blog (Pages Router, three routes, 2026-12-03) that was
+(the Markdown file) and `report` (`report.html`). With `--ci` the run stops after 30 minutes, so a pull request
+gets the routes likeliest to leak and the others are reported as not selected.
+To cover every route, run it on a schedule with `budget: 0`:
+
+```yaml
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+
+steps:
+  - uses: actions/checkout@v7
+  - uses: actions/setup-node@v7
+    with:
+      node-version: 24
+  - run: npm ci && npm run build # next.config: output: "standalone"
+  - uses: xabierlameiro/next-leak@v0.33.2 # x-release-please-version
+    with:
+      args: --ci
+      budget: 0
+```
+
+`--ci` keeps the `--quick` load and measures a route twice only when the
+second pass can change the job's result. On a production blog (Pages Router, three routes, 2026-12-03) that was
 4 min 32 s and 3 min 57 s against 9 min 53 s and 10 min 7 s for `--quick`, with
 the same three verdicts in all four runs.
 
