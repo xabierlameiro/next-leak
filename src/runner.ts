@@ -28,7 +28,15 @@ import { minGrowthFor } from "./trend.js";
 import { routeSlug } from "./route-measure.js";
 import { observedThroughput } from "./eta.js";
 import { formatDuration } from "./format-duration.js";
-import { DEFAULT_CONFIRM_BUDGET_MS, measureRepeatedly } from "./route-passes.js";
+import {
+  DEFAULT_CONFIRM_BUDGET_MS,
+  isPendingRepetition,
+  measureRepeatedly,
+  repeatQueued,
+  repetitionRank,
+  type DeferRepetition,
+  type PendingRepetition,
+} from "./route-passes.js";
 import { orderForMeasuring, type MeasureTier } from "./measure-order.js";
 import { renderModeOf } from "./render-mode.js";
 import type {
@@ -250,7 +258,8 @@ async function routeReportFor(
   context: MeasurementContext,
   route: DiscoveredRoute,
   index: number,
-  total: number
+  total: number,
+  queue?: DeferRepetition
 ): Promise<RouteReport> {
   const { routeConfig, progress } = context;
   const label = `${route.path} (${index + 1}/${total})`;
@@ -281,7 +290,7 @@ async function routeReportFor(
     progress(`not measuring ${label}: ${plan.reason}`);
     return { route: route.path, status: "not-exercised", reason: plan.reason };
   }
-  return measureRepeatedly(context, route, requestPath, index, label);
+  return measureRepeatedly(context, route, requestPath, index, label, queue);
 }
 
 type RunPlan = {
@@ -297,6 +306,16 @@ type RunPlan = {
   /** The tier of each route a pass could start for: what a time budget cuts by. */
   tiers: Map<string, MeasureTier>;
 };
+
+/** The fast bound of an estimate above which a run without a budget points at one. */
+const FULL_RUN_HINT_SECONDS = 60 * 60;
+
+/**
+ * Under a budget, the share of it phase one leaves for the repetitions it
+ * queued: a route's first pass is worth more than another look at a route
+ * already measured.
+ */
+const REPETITION_RESERVE = 0.3;
 
 const TIER_ORDER: readonly MeasureTier[] = ["history", "per-request", "static-representative", "static-member"];
 
@@ -493,6 +512,14 @@ async function planRun(
         ? " — use --quick for the fast validated preset, or narrow with --routes"
         : "")
   );
+  // Measured 2026-12-09: an unbudgeted run of a large docs app is hours long;
+  // say once, up front, that a limit exists and what it spends itself on.
+  if (options.budgetMs === undefined && estimate.fastSeconds > FULL_RUN_HINT_SECONDS) {
+    progress(
+      `even at its fastest this run takes ${formatDuration(estimate.fastSeconds)}: --ci or --budget <minutes> ` +
+        `measures the routes likeliest to leak first within a limit`
+    );
+  }
   // Routes that cost no pass (skipped, settled by the preflight) go first,
   // alphabetically, so a cut never lands among them and each keeps the report
   // it has today. The routes a pass will start for follow in order of value:
@@ -608,7 +635,17 @@ export async function runMeasurement(
       const partial: RouteReport =
         inProgress.status === "measured" ? { ...inProgress, incomplete: true } : inProgress;
       try {
-        await persist({ ...buildReport(), routes: byRoute([...reports, partial]) });
+        // A repetition queued under a time budget replaces the first-pass
+        // report the route already has; it is never listed twice.
+        const prior = reports.find((report) => report.route === inProgress.route);
+        const shown: RouteReport =
+          partial.status === "measured" && prior !== undefined && isPendingRepetition(prior) && partial.unconfirmed === undefined
+            ? { ...partial, unconfirmed: (prior as { unconfirmed: string }).unconfirmed }
+            : partial;
+        await persist({
+          ...buildReport(),
+          routes: byRoute([...reports.filter((report) => report.route !== inProgress.route), shown]),
+        });
       } catch (cause) {
         // A checkpoint is insurance; failing to write one is not a reason to stop.
         progress(`could not save progress to run.json: ${cause instanceof Error ? cause.message : String(cause)}`);
@@ -670,7 +707,12 @@ export async function runMeasurement(
   );
   let measuredSeconds = 0;
   let measuredCount = 0;
-  let started = 0;
+  /**
+   * Under a budget: the repetitions phase one left for phase two. Without one
+   * this stays empty and every route takes the path it always has.
+   */
+  const queue: PendingRepetition[] = [];
+  const queueRepetition: DeferRepetition | undefined = options.budgetMs === undefined ? undefined : (pending) => queue.push(pending);
   /** Set once the time budget ended: every route left is not selected. */
   let cut = false;
   const budgetMs = options.budgetMs;
@@ -687,7 +729,13 @@ export async function runMeasurement(
    * route is always measured: a run that measured nothing answers nothing.
    */
   const fitsBudget = (): boolean =>
-    endsAtMs === undefined || started === 0 || projectedRouteSeconds() * 1000 <= endsAtMs - clock();
+    endsAtMs === undefined || measuredCount === 0 || projectedRouteSeconds() * 1000 <= endsAtMs - clock();
+  /** Whether what is left is the share kept for queued repetitions, and some are queued. */
+  const reserveReached = (): boolean =>
+    endsAtMs !== undefined &&
+    budgetMs !== undefined &&
+    queue.length > 0 &&
+    endsAtMs - clock() < REPETITION_RESERVE * budgetMs;
   let diskFull: string | null = null;
   /** Why a route is not measured at all: the run was interrupted, or the disk has no room left. */
   const blocked = (index: number): string | null => {
@@ -724,7 +772,7 @@ export async function runMeasurement(
       await persist(buildReport());
       return;
     }
-    if (willRun[index] === true && (cut || (budgetMs !== undefined && !fitsBudget()))) {
+    if (willRun[index] === true && (cut || (budgetMs !== undefined && (!fitsBudget() || reserveReached())))) {
       const tier = tiers.get(route.path);
       if (!cut) {
         cut = true;
@@ -743,13 +791,12 @@ export async function runMeasurement(
       await persist(buildReport());
       return;
     }
-    if (willRun[index] === true) {
-      started += 1;
-    }
     const routeStartedMs = clock();
-    const report = await routeReportFor(context, route, index, routes.length);
+    const report = await routeReportFor(context, route, index, routes.length, queueRepetition);
     reports.push(report);
-    if (report.status !== "skipped") {
+    // Only a route a pass was started for sets the pace: one the preflight or
+    // the plan turned away in ~0 s would lower every projection.
+    if (willRun[index] === true && report.status !== "skipped" && report.status !== "not-exercised") {
       measuredSeconds += (clock() - routeStartedMs) / 1000;
       measuredCount += 1;
       let left = willRun.slice(index + 1).filter(Boolean).length;
@@ -761,7 +808,11 @@ export async function runMeasurement(
         progress(remainingNote(left, measuredSeconds / measuredCount, report));
       }
     }
-    await dropUnusedSnapshots(reports, index, workDir, options, progress);
+    // A route with a repetition queued keeps its snapshots until phase two has
+    // spoken: its verdict, and so what is kept, may change.
+    if (!isPendingRepetition(report)) {
+      await dropUnusedSnapshots(reports, index, workDir, options, progress);
+    }
     await persist(buildReport());
   };
   // One route at a time: each gets its own server, and the next one's
@@ -770,6 +821,38 @@ export async function runMeasurement(
     (previous, route, index) => previous.then(() => step(route, index)),
     Promise.resolve()
   );
+
+  // Phase two: the repetitions phase one queued, most serious first, with the
+  // time left. Each runs the steps a run without a budget takes after its
+  // first pass, every one checked against that time.
+  const ranked = queue
+    .map((pending, order) => ({ pending, order }))
+    .sort(
+      (a, b) =>
+        repetitionRank(a.pending, parameters.minGrowthPerCycle) - repetitionRank(b.pending, parameters.minGrowthPerCycle) ||
+        a.order - b.order
+    )
+    .map(({ pending }) => pending);
+  for (const [position, pending] of ranked.entries()) {
+    if (options.signal?.aborted === true) {
+      break;
+    }
+    const repeated = await repeatQueued(context, pending, { n: position + 1, total: ranked.length });
+    const at = reports.findIndex((existing) => existing.route === pending.route.path);
+    if (at >= 0) {
+      reports[at] = repeated;
+    }
+    await persist(buildReport());
+  }
+  for (const pending of queue) {
+    const at = reports.findIndex((existing) => existing.route === pending.route.path);
+    if (at >= 0 && !isPendingRepetition(reports[at]!)) {
+      await dropUnusedSnapshots(reports, pending.index, workDir, options, progress);
+    }
+  }
+  if (queue.length > 0) {
+    await persist(buildReport());
+  }
 
   const report = buildReport();
   await writeEvidenceBundle(report, workDir);
