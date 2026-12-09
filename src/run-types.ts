@@ -1,3 +1,4 @@
+import type { PreflightAnswer, PreflightInput } from "./preflight.js";
 import type { AbandonOrigin } from "./abandon-load.js";
 import type { AttributedDiff } from "./attribution.js";
 import type { ConfidenceReport } from "./confidence.js";
@@ -396,6 +397,11 @@ export type RunnerDeps = {
   memoryLimit?: () => number | null;
   /** Why the disk cannot take another route's snapshots, null when it can. Default: statfs. */
   diskShortfall?: (workDir: string, heapBytes: number) => string | null;
+  /**
+   * Asks every planned route once before the first pass. Default: starts the
+   * server once and sends the requests. Null when it could not.
+   */
+  preflight?: (input: PreflightInput) => Promise<PreflightAnswer[] | null>;
 };
 
 export type ProgressFn = (message: string) => void;

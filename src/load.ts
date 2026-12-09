@@ -61,7 +61,7 @@ export class LoadError extends Error {
 const QUOTED_BODY_LIMIT = 160;
 
 /** The start of an error body, quoted, when it is short text worth showing. */
-function saying(body: string): string {
+export function saying(body: string): string {
   const text = body.replace(/\s+/g, " ").trim();
   if (text === "" || text.startsWith("<")) {
     return "";
@@ -71,7 +71,7 @@ function saying(body: string): string {
 }
 
 /** The last non-empty line the server logged, bounded like a quoted body. */
-function lastLogged(serverLog: (() => string) | undefined): string {
+export function lastLogged(serverLog: (() => string) | undefined): string {
   const line = (serverLog?.() ?? "")
     .split("\n")
     .map((part) => part.trim())
@@ -84,10 +84,10 @@ function lastLogged(serverLog: (() => string) | undefined): string {
   return `. The server logged: ${shown}`;
 }
 
-type Probe = { status: number; body: string; location: string | null };
+export type Probe = { status: number; body: string; location: string | null };
 
 /** One request shaped like the load's own, redirects not followed. */
-async function probeRoute(
+export async function probeRoute(
   url: string,
   headers: Record<string, string> | undefined,
   request: RouteRequest | undefined
@@ -113,7 +113,7 @@ async function probeRoute(
  * configured, and ai-chatbot's `/api/auth/guest` answers 500 in 0.3 s when
  * Postgres is unreachable. In each the app said why and the run did not.
  */
-function describeServerError(probe: Probe, serverLog: (() => string) | undefined): string {
+export function describeServerError(probe: Probe, serverLog: (() => string) | undefined): string {
   return (
     `the route answers ${probe.status}: it threw on the server, and the usual causes are an ` +
     `environment variable or a service (a database, an API key) this run did not have — ` +
@@ -142,15 +142,69 @@ async function describeAnswer(
   request: RouteRequest | undefined,
   serverLog?: () => string
 ): Promise<{ message: string; notAFault: boolean } | null> {
-  const method = request?.method ?? "GET";
   const probe = await probeRoute(url, headers, request);
-  if (probe === null) {
+  return probe === null ? null : describeProbe(probe, { url, request, serverLog });
+}
+
+/** What the redirect advice needs beyond the answer itself. */
+export type ProbeContext = {
+  url: string;
+  request: RouteRequest | undefined;
+  serverLog: (() => string) | undefined;
+  /**
+   * The status a redirect's target answered when it was asked as well, by path,
+   * or undefined when it was not asked. Without it the target is assumed fine.
+   */
+  statusOf?: (path: string) => number | undefined;
+};
+
+/** The path and query a `location` points to on the same host as `url`, or null when it leaves it. */
+function sameHostPath(location: string, url: string): string | null {
+  try {
+    const base = new URL(url);
+    const target = new URL(location, base);
+    return target.host === base.host ? `${target.pathname}${target.search}` : null;
+  } catch {
     return null;
   }
+}
+
+/**
+ * The advice for a redirect. `measure that route instead` is only true when
+ * the target is another path that serves: turborepo's docs skipped `/icon.png`
+ * and `/apple-icon.png` pointing each at its own path, and ai-chatbot sends
+ * every route to `/api/auth/guest`, which answers 500.
+ */
+function describeRedirect(status: number, location: string, context: ProbeContext): string {
+  const asked = sameHostPath(context.url, context.url);
+  const target = sameHostPath(location, context.url);
+  if (target !== null && target === asked) {
+    return (
+      `the route redirects (${status}) to itself ("${location}") for this request — the answer ` +
+      `most often depends on a header such as Accept or Host, so there is no other route to ` +
+      `measure instead; set the header it wants under "headers" in ${ROUTE_CONFIG_FILE}`
+    );
+  }
+  const answered = target === null ? undefined : context.statusOf?.(target);
+  if (answered !== undefined && (answered < 200 || answered >= 300)) {
+    return `the route redirects (${status}) to "${location}", which answers ${answered} itself — there is nothing there to measure instead`;
+  }
+  return `the route redirects (${status}) to "${location}" — measure that route instead`;
+}
+
+/** The decision `describeAnswer` takes from one answer; pure, so a preflight can reuse it. */
+export function describeProbe(
+  probe: Probe,
+  context: ProbeContext
+): { message: string; notAFault: boolean } | null {
+  const method = context.request?.method ?? "GET";
+  const request = context.request;
+  const serverLog = context.serverLog;
+  const url = context.url;
   const { status, body, location } = probe;
   const turnedAway = (message: string) => ({ message, notAFault: true });
   if (status >= 300 && status < 400 && location !== null) {
-    return turnedAway(`the route redirects (${status}) to "${location}" — measure that route instead`);
+    return turnedAway(describeRedirect(status, location, context));
   }
   if (status === 401 || status === 403) {
     return turnedAway(
