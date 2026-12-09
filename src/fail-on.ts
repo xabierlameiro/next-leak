@@ -32,7 +32,19 @@ function verdictOf(status: string, verdict: TrendVerdict | undefined): TrendVerd
 
 type Route = RunReport["routes"][number];
 
+/**
+ * Whether a route's verdict may fail a run. A measured route whose verdict
+ * needed a repetition that did not run was never confirmed, so it is reported
+ * and does not count; a route that died at the limit counts as it always did.
+ */
+export function countsForFailOn(route: Route): boolean {
+  return route.status !== "measured" || route.unconfirmed === undefined;
+}
+
 function routeMatches(route: Route, wanted: ReadonlySet<TrendVerdict>): FailOnMatch[] {
+  if (!countsForFailOn(route)) {
+    return [];
+  }
   if (route.status !== "measured") {
     const verdict = verdictOf(route.status, undefined);
     return verdict !== undefined && wanted.has(verdict) ? [{ route: route.route, verdict }] : [];
@@ -52,7 +64,8 @@ function routeMatches(route: Route, wanted: ReadonlySet<TrendVerdict>): FailOnMa
 /**
  * The routes whose reported verdict `--fail-on` named. A route that ran out
  * of heap or was killed for memory counts as a leak, as everywhere else; a
- * skipped or failed route has no verdict and never matches.
+ * skipped, failed or not-selected route has no verdict and never matches, and
+ * neither does a verdict that is unconfirmed.
  */
 export function failOnMatches(report: Pick<RunReport, "routes">, failOn: readonly FailOnVerdict[]): FailOnMatch[] {
   const wanted = new Set<TrendVerdict>(failOn);
@@ -73,7 +86,9 @@ export function onlyRegressions(matches: readonly FailOnMatch[], comparison: Com
     return [...matches];
   }
   const changes = new Map(comparison.changes.map((change) => [change.route, change.change]));
-  return matches.filter((match) => OWN.has(changes.get(match.route) ?? "new"));
+  // A route one of the runs did not select was not compared: it is neither new nor worse.
+  const notCompared = new Set(comparison.notCompared ?? []);
+  return matches.filter((match) => !notCompared.has(match.route) && OWN.has(changes.get(match.route) ?? "new"));
 }
 
 function describeMatch(match: FailOnMatch): string {

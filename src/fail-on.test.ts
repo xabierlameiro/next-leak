@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Comparison, RouteChange } from "./compare.js";
-import { FAIL_ON_EXIT_CODE, failOnMatches, failOnSummary, onlyRegressions, parseFailOn } from "./fail-on.js";
+import { countsForFailOn, FAIL_ON_EXIT_CODE, failOnMatches, failOnSummary, onlyRegressions, parseFailOn } from "./fail-on.js";
 import { makeRunReport } from "./run-report.fixture.js";
 import type { RunReport } from "./run-types.js";
 
@@ -94,5 +94,32 @@ describe("failOnSummary", () => {
       "--fail-on: 2 route(s) matched — /a (leak), /b (pressure, Node v24.22.0)"
     );
     expect(FAIL_ON_EXIT_CODE).toBe(2);
+  });
+});
+
+describe("routes that cannot fail a run", () => {
+  it("does not match an unconfirmed verdict, and still matches the same route once confirmed", () => {
+    const report = makeRunReport();
+    const leaky = measured(report, "/leaky");
+    expect(failOnMatches(report, ["leak"]).map((match) => match.route)).toEqual(["/leaky"]);
+    leaky.unconfirmed = "repetition 2 did not run";
+    expect(countsForFailOn(leaky)).toBe(false);
+    expect(failOnMatches(report, ["leak"])).toEqual([]);
+    delete leaky.unconfirmed;
+    expect(countsForFailOn(leaky)).toBe(true);
+    expect(failOnMatches(report, ["leak"])).toHaveLength(1);
+  });
+
+  it("never matches a route that was not selected", () => {
+    const report = makeRunReport();
+    report.routes.push({ route: "/x", status: "not-selected", reason: "budget" });
+    expect(failOnMatches(report, ["leak", "inconclusive", "saturating", "pressure"]).map((match) => match.route)).not.toContain("/x");
+  });
+
+  it("keeps --only-regressions from failing for a route one run did not select", () => {
+    const comparison: Comparison = { comparable: true, changes: [], notCompared: ["/leaky"] };
+    const matches = [{ route: "/leaky", verdict: "leak" as const }];
+    expect(onlyRegressions(matches, comparison)).toEqual([]);
+    expect(onlyRegressions(matches, { comparable: true, changes: [] })).toEqual(matches);
   });
 });
