@@ -1,0 +1,238 @@
+· module registry: 0 modules · next 16.4.6
+· preflight: 87 of 104 routes answer 2xx
+· found a path for 5 of 15 dynamic route(s) with no sample params
+· 134 routes discovered · 92 measurable · estimated ≈ 40m–1.9h (one pass per route at 250 req/s; a route measured again, confirmed and settled can take 10× as long)
+· budget 30 min: 17 routes run code per request, 41 groups of static pages (75 pages)
+· proxy on the nodejs runtime: it runs before every route it matches
+· skipping /.well-known/security.txt (1/134): rewrite to localhost:3001 — measuring it sends the run's load to that origin; pass --routes /.well-known/security.txt to measure it
+· failed /api-v2/contribute/threads (2/134): the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: {"error":"Failed to fetch threads"}. The server logged: 'Error: connect ECONNREFUSED 127.0.0.1:54321\n' +
+· skipping /api-v2/hubspot-meetings/book (3/134): the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+· failed /api-v2/luma-events (4/134): the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: {"error":"API configuration error"}. The server logged: No Luma API key configured (LUMA_API_KEY)
+· skipping /api-v2/md-404/[[...path]] (5/134): the route answers 404 to /api-v2/md-404 with no path after its prefix: it needs a path to serve — give it sample params under "routes" in next-leak.config.json
+· skipping /api-v2/md/[...slug] (6/134): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /api-v2/opt-out/[ref] (7/134): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /api-v2/submit-form-apply-to-supasquad (8/134): the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+· skipping /api-v2/submit-form-compute-waitlist (9/134): the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+· skipping /api-v2/submit-form-contact-sales (10/134): the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+· skipping /api-v2/submit-form-newsletter (11/134): the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+· skipping /api-v2/submit-form-security-newsletter (12/134): the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+· skipping /api-v2/submit-form-sos2025-newsletter (13/134): the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+· skipping /api-v2/submit-form-subprocessor-updates (14/134): the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+· skipping /api-v2/submit-form-talk-to-partnership (15/134): the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+· skipping /api-v2/ticket-og (16/134): the route answers 400: it rejects the request as sent, most often for a query string it requires — give it one under "query" in next-leak.config.json. It said: {"error":"missing username param"}
+· skipping /api/ai/docs (17/134): the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+· skipping /builderday (18/134): rewrite to builderday.vercel.app — measuring it sends the run's load to that origin; pass --routes /builderday to measure it
+· failed /changelog (19/134): the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. The server logged: Error: [@octokit/auth-app] appId option is required
+· skipping /changelog/[slug] (20/134): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /contribute/t/[id] (21/134): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /contribute/u/[id] (22/134): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /dashboard (23/134): rewrite to localhost:8082 — measuring it sends the run's load to that origin; pass --routes /dashboard to measure it
+· skipping /design-system (24/134): rewrite to localhost:3003 — measuring it sends the run's load to that origin; pass --routes /design-system to measure it
+· skipping /evals (25/134): rewrite to supabase-evals.vercel.app — measuring it sends the run's load to that origin; pass --routes /evals to measure it
+· skipping /humans.txt (26/134): rewrite to localhost:3001 — measuring it sends the run's load to that origin; pass --routes /humans.txt to measure it
+· skipping /kb (27/134): rewrite to localhost:3008 — measuring it sends the run's load to that origin; pass --routes /kb to measure it
+· skipping /launch-week (28/134): rewrite to launch-week-16.vercel.app — measuring it sends the run's load to that origin; pass --routes /launch-week to measure it
+· skipping /launch-week.md (29/134): rewrite to launch-week-16.vercel.app — measuring it sends the run's load to that origin; pass --routes /launch-week.md to measure it
+· skipping /launch-week/tickets/[username] (30/134): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /lawyers.txt (31/134): rewrite to localhost:3001 — measuring it sends the run's load to that origin; pass --routes /lawyers.txt to measure it
+· skipping /library (32/134): rewrite to localhost:3004 — measuring it sends the run's load to that origin; pass --routes /library to measure it
+· failed /llms-full.txt (33/134): the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. The server logged: [cause]: Error: connect ECONNREFUSED 127.0.0.1:3001
+· failed /llms.txt (34/134): the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. The server logged: [cause]: Error: connect ECONNREFUSED 127.0.0.1:3001
+· skipping /llms/[slug] (35/134): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /migrate/instantdb (36/134): rewrite to instantdb-to-supabase.vercel.app — measuring it sends the run's load to that origin; pass --routes /migrate/instantdb to measure it
+· skipping /new-docs (37/134): rewrite to localhost:3010 — measuring it sends the run's load to that origin; pass --routes /new-docs to measure it
+· skipping /new-docs/ (38/134): rewrite to localhost:3010 — measuring it sends the run's load to that origin; pass --routes /new-docs/ to measure it
+· skipping /openapi.json (39/134): rewrite to api.supabase.com — measuring it sends the run's load to that origin; pass --routes /openapi.json to measure it
+· skipping /opt-out/[ref] (40/134): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /partners/[slug] (41/134): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /partners/catalog/[slug] (42/134): needs sample params for dynamic segments (next-leak.config.json)
+· measuring /api-v2/blog-posts (43/134)
+· 26 routes left · ≈ 28m at the pace so far
+· removed 198.1 MB of snapshots for /api-v2/blog-posts (stable: never diffed; --keep-snapshots keeps them)
+· measuring /api-v2/hubspot-meetings/[slug] (44/134) as /api-v2/hubspot-meetings/automatic-embeddings (param "slug" from /blog/[slug]), 10 paths in turn
+· measuring /api-v2/hubspot-meetings/[slug] (44/134) as /api-v2/hubspot-meetings/automatic-embeddings
+· 25 routes left · ≈ 27m at the pace so far
+· removed 195.2 MB of snapshots for /api-v2/hubspot-meetings/[slug] (stable: never diffed; --keep-snapshots keeps them)
+· measuring /api-v2/hubspot-meetings/[slug]/availability (45/134) as /api-v2/hubspot-meetings/automatic-embeddings/availability (param "slug" from /blog/[slug]), 10 paths in turn
+· measuring /api-v2/hubspot-meetings/[slug]/availability (45/134) as /api-v2/hubspot-meetings/automatic-embeddings/availability
+· 24 routes left · ≈ 26m at the pace so far
+· removed 193.6 MB of snapshots for /api-v2/hubspot-meetings/[slug]/availability (stable: never diffed; --keep-snapshots keeps them)
+· measuring /blog (46/134)
+· cycle 1: 171 of 2000 requests answered in 60s (2.8 req/s), about 12 min for the phase at that rate
+· cycle 1: 240 of 2000 requests answered in 120s (2.0 req/s), about 17 min for the phase at that rate
+· cycle 1: 240 of 2000 requests answered in 180s (1.3 req/s), about 25 min for the phase at that rate
+· failed /blog (46/134): 1760 of 2000 requests failed against http://127.0.0.1:41417/blog (0 non-2xx, 1760 errors, 1760 timeouts) — the failures are timeouts rather than error responses, so the load may simply be more than the app or something it calls can serve; lower --connections (currently 100) and re-run before concluding anything about memory. It answered 240 of 2000 in 200s (about 1.2 req/s): if the route is that slow on its own, lower --requests as well, until a cycle fits its pace
+· 11 routes left · ≈ 21m at the pace so far
+· removed 106.5 MB of snapshots for /blog (failed: never diffed; --keep-snapshots keeps them)
+· /blog/[slug] has no sample params: requesting the 50 path(s) the build prerendered for it, in turn (params with "{n}" in next-leak.config.json reach the ones it did not)
+· measuring /blog/[slug] (47/134) as /blog/1-the-supabase-hackathon
+· warm-up: 136 of 200 requests answered in 60s (2.3 req/s), about 1 min for the phase at that rate
+· /blog/1-the-supabase-hackathon is driven through revalidation and one render took 410 ms: 100 connections would queue each request about 41s, over the 10s request timeout — loading it with 10
+· cycle 1: 95 of 2000 requests answered in 60s (1.6 req/s), about 21 min for the phase at that rate
+· cycle 1: 197 of 2000 requests answered in 120s (1.6 req/s), about 20 min for the phase at that rate
+· cycle 1: 301 of 2000 requests answered in 180s (1.7 req/s), about 20 min for the phase at that rate
+· cycle 1: 406 of 2000 requests answered in 240s (1.7 req/s), about 20 min for the phase at that rate
+· cycle 1: 510 of 2000 requests answered in 300s (1.7 req/s), about 20 min for the phase at that rate
+· cycle 1: 623 of 2000 requests answered in 360s (1.7 req/s), about 19 min for the phase at that rate
+· cycle 1: 733 of 2000 requests answered in 420s (1.7 req/s), about 19 min for the phase at that rate
+· cycle 1: 836 of 2000 requests answered in 480s (1.7 req/s), about 19 min for the phase at that rate
+· cycle 1: 939 of 2000 requests answered in 540s (1.7 req/s), about 19 min for the phase at that rate
+· cycle 1: 1045 of 2000 requests answered in 600s (1.7 req/s), about 19 min for the phase at that rate
+· cycle 1: 1150 of 2000 requests answered in 660s (1.7 req/s), about 19 min for the phase at that rate
+· cycle 1: 1262 of 2000 requests answered in 720s (1.8 req/s), about 19 min for the phase at that rate
+· cycle 1: 1369 of 2000 requests answered in 780s (1.8 req/s), about 19 min for the phase at that rate
+· cycle 1: 1482 of 2000 requests answered in 840s (1.8 req/s), about 19 min for the phase at that rate
+· cycle 1: 1594 of 2000 requests answered in 900s (1.8 req/s), about 19 min for the phase at that rate
+· cycle 1: 1708 of 2000 requests answered in 960s (1.8 req/s), about 19 min for the phase at that rate
+· cycle 1: 1828 of 2000 requests answered in 1020s (1.8 req/s), about 19 min for the phase at that rate
+· cycle 1: 1943 of 2000 requests answered in 1080s (1.8 req/s), about 19 min for the phase at that rate
+· cycle 2: 119 of 2000 requests answered in 60s (2.0 req/s), about 17 min for the phase at that rate
+· cycle 2: 245 of 2000 requests answered in 120s (2.0 req/s), about 16 min for the phase at that rate
+· cycle 2: 370 of 2000 requests answered in 180s (2.1 req/s), about 16 min for the phase at that rate
+· cycle 2: 496 of 2000 requests answered in 240s (2.1 req/s), about 16 min for the phase at that rate
+· cycle 2: 620 of 2000 requests answered in 300s (2.1 req/s), about 16 min for the phase at that rate
+· cycle 2: 740 of 2000 requests answered in 360s (2.1 req/s), about 16 min for the phase at that rate
+· cycle 2: 870 of 2000 requests answered in 420s (2.1 req/s), about 16 min for the phase at that rate
+· cycle 2: 994 of 2000 requests answered in 480s (2.1 req/s), about 16 min for the phase at that rate
+· cycle 2: 1124 of 2000 requests answered in 540s (2.1 req/s), about 16 min for the phase at that rate
+· cycle 2: 1249 of 2000 requests answered in 600s (2.1 req/s), about 16 min for the phase at that rate
+· cycle 2: 1377 of 2000 requests answered in 660s (2.1 req/s), about 16 min for the phase at that rate
+· cycle 2: 1512 of 2000 requests answered in 720s (2.1 req/s), about 16 min for the phase at that rate
+· cycle 2: 1634 of 2000 requests answered in 780s (2.1 req/s), about 16 min for the phase at that rate
+· cycle 2: 1774 of 2000 requests answered in 840s (2.1 req/s), about 16 min for the phase at that rate
+· cycle 2: 1907 of 2000 requests answered in 900s (2.1 req/s), about 16 min for the phase at that rate
+· cycle 3: 129 of 2000 requests answered in 60s (2.1 req/s), about 16 min for the phase at that rate
+· cycle 3: 268 of 2000 requests answered in 120s (2.2 req/s), about 15 min for the phase at that rate
+· cycle 3: 398 of 2000 requests answered in 180s (2.2 req/s), about 15 min for the phase at that rate
+· cycle 3: 521 of 2000 requests answered in 240s (2.2 req/s), about 15 min for the phase at that rate
+· cycle 3: 661 of 2000 requests answered in 300s (2.2 req/s), about 15 min for the phase at that rate
+· cycle 3: 798 of 2000 requests answered in 360s (2.2 req/s), about 15 min for the phase at that rate
+· cycle 3: 933 of 2000 requests answered in 420s (2.2 req/s), about 15 min for the phase at that rate
+· cycle 3: 1067 of 2000 requests answered in 480s (2.2 req/s), about 15 min for the phase at that rate
+· cycle 3: 1207 of 2000 requests answered in 540s (2.2 req/s), about 15 min for the phase at that rate
+· cycle 3: 1340 of 2000 requests answered in 600s (2.2 req/s), about 15 min for the phase at that rate
+· cycle 3: 1472 of 2000 requests answered in 660s (2.2 req/s), about 15 min for the phase at that rate
+· cycle 3: 1611 of 2000 requests answered in 720s (2.2 req/s), about 15 min for the phase at that rate
+· cycle 3: 1746 of 2000 requests answered in 780s (2.2 req/s), about 15 min for the phase at that rate
+· cycle 3: 1881 of 2000 requests answered in 840s (2.2 req/s), about 15 min for the phase at that rate
+· cycle 4: 124 of 2000 requests answered in 60s (2.1 req/s), about 16 min for the phase at that rate
+· cycle 4: 257 of 2000 requests answered in 120s (2.1 req/s), about 16 min for the phase at that rate
+· cycle 4: 386 of 2000 requests answered in 180s (2.1 req/s), about 16 min for the phase at that rate
+· cycle 4: 517 of 2000 requests answered in 240s (2.2 req/s), about 15 min for the phase at that rate
+· cycle 4: 649 of 2000 requests answered in 300s (2.2 req/s), about 15 min for the phase at that rate
+· cycle 4: 780 of 2000 requests answered in 360s (2.2 req/s), about 15 min for the phase at that rate
+· cycle 4: 916 of 2000 requests answered in 420s (2.2 req/s), about 15 min for the phase at that rate
+· cycle 4: 1054 of 2000 requests answered in 480s (2.2 req/s), about 15 min for the phase at that rate
+· cycle 4: 1195 of 2000 requests answered in 540s (2.2 req/s), about 15 min for the phase at that rate
+· cycle 4: 1331 of 2000 requests answered in 600s (2.2 req/s), about 15 min for the phase at that rate
+· cycle 4: 1477 of 2000 requests answered in 660s (2.2 req/s), about 15 min for the phase at that rate
+· cycle 4: 1616 of 2000 requests answered in 720s (2.2 req/s), about 15 min for the phase at that rate
+· cycle 4: 1754 of 2000 requests answered in 780s (2.2 req/s), about 15 min for the phase at that rate
+· cycle 4: 1895 of 2000 requests answered in 840s (2.3 req/s), about 15 min for the phase at that rate
+· diffing snapshots for /blog/[slug]
+· the 30 min time budget ended: 87 routes not selected — --all measures every route
+next-leak — /tmp/work/supabase/apps/www
+
+  – /.well-known/security.txt  skipped: rewrite to localhost:3001 — measuring it sends the run's load to that origin; pass --routes /.well-known/security.txt to measure it
+  ✔ /api-v2/blog-posts  stable  (+0.00 MB/1000 req)  heap 136.0 MB → 154.3 MB → 151.5 MB → 150.6 MB → 150.8 MB
+  ✖ /api-v2/contribute/threads  failed: the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: {"error":"Failed to fetch threads"}. The server logged: 'Error: connect ECONNREFUSED 127.0.0.1:54321\n' +
+  ✔ /api-v2/hubspot-meetings/[slug]  stable  (+0.00 MB/1000 req)  heap 127.6 MB → 149.1 MB → 143.1 MB → 142.8 MB → 143.0 MB
+      measured at /api-v2/hubspot-meetings/automatic-embeddings (param "slug" from /blog/[slug]): no config or prerender entry named a path for it
+  ✔ /api-v2/hubspot-meetings/[slug]/availability  stable  (+0.00 MB/1000 req)  heap 127.6 MB → 149.2 MB → 143.9 MB → 142.8 MB → 143.1 MB
+      measured at /api-v2/hubspot-meetings/automatic-embeddings/availability (param "slug" from /blog/[slug]): no config or prerender entry named a path for it
+  – /api-v2/hubspot-meetings/book  skipped: the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+  ✖ /api-v2/luma-events  failed: the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: {"error":"API configuration error"}. The server logged: No Luma API key configured (LUMA_API_KEY)
+  – /api-v2/md-404/[[...path]]  skipped: the route answers 404 to /api-v2/md-404 with no path after its prefix: it needs a path to serve — give it sample params under "routes" in next-leak.config.json
+  – /api-v2/md/[...slug]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  – /api-v2/opt-out/[ref]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  – /api-v2/submit-form-apply-to-supasquad  skipped: the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+  – /api-v2/submit-form-compute-waitlist  skipped: the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+  – /api-v2/submit-form-contact-sales  skipped: the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+  – /api-v2/submit-form-newsletter  skipped: the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+  – /api-v2/submit-form-security-newsletter  skipped: the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+  – /api-v2/submit-form-sos2025-newsletter  skipped: the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+  – /api-v2/submit-form-subprocessor-updates  skipped: the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+  – /api-v2/submit-form-talk-to-partnership  skipped: the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+  – /api-v2/ticket-og  skipped: the route answers 400: it rejects the request as sent, most often for a query string it requires — give it one under "query" in next-leak.config.json. It said: {"error":"missing username param"}
+  – /api/ai/docs  skipped: the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+  ✖ /blog  failed: 1760 of 2000 requests failed against http://127.0.0.1:41417/blog (0 non-2xx, 1760 errors, 1760 timeouts) — the failures are timeouts rather than error responses, so the load may simply be more than the app or something it calls can serve; lower --connections (currently 100) and re-run before concluding anything about memory. It answered 240 of 2000 in 200s (about 1.2 req/s): if the route is that slow on its own, lower --requests as well, until a cycle fits its pace
+  ~ /blog/[slug]  saturating  (+0.61 MB/1000 req)  heap 195.3 MB → 203.8 MB → 206.0 MB → 207.2 MB → 207.4 MB
+      loaded with 10 connections: one revalidation-driven render took 410 ms, so 100 would queue each request past the 10 s request timeout. Retained growth reads the same; peaks under load are lower than they would be at full concurrency
+      driven through ISR revalidation (revalidates every 30s; without it the load would serve the cache) — this is Next's revalidation path, so a leak that only happens on the path your users take is not in this number
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      the load served keys this route had never cached, so some of this growth is cache residency; bound it with {n%N} in next-leak.config.json
+      on this route {n%N} does not isolate that: a bounded key set is served from the ISR cache, so the run would drive revalidation and measure a different path. Compare the two runs rather than trusting either number alone
+      ▲ unreclaimed: held 36.46 MB of arrayBuffers between collections that a GC took back (2.2x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      ↳ new [code] (code) 7.4 MB in 861 objects — next (framework)
+      ↳ new [object] Object 6.8 MB in 12 objects — LRUNode#object[.data] <- LRUNode#object[.prev] <- LRUNode#object[.prev] <- LRUNode#object[.prev] <- LRUNode#object[.prev] <- #array[.126] <- Map#object[.table]
+      ↳ new [object] Object 5.4 MB in 8 objects — LRUNode#object[.data] <- LRUNode#object[.next] <- LRUNode#object[.next] <- LRUNode#object[.next] <- LRUNode#object[.next] <- LRUNode#object[.next] <- LRUNode#object[.next]
+  – /builderday  skipped: rewrite to builderday.vercel.app — measuring it sends the run's load to that origin; pass --routes /builderday to measure it
+  ✖ /changelog  failed: the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. The server logged: Error: [@octokit/auth-app] appId option is required
+  – /changelog/[slug]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  – /contribute/t/[id]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  – /contribute/u/[id]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  – /dashboard  skipped: rewrite to localhost:8082 — measuring it sends the run's load to that origin; pass --routes /dashboard to measure it
+  – /design-system  skipped: rewrite to localhost:3003 — measuring it sends the run's load to that origin; pass --routes /design-system to measure it
+  – /evals  skipped: rewrite to supabase-evals.vercel.app — measuring it sends the run's load to that origin; pass --routes /evals to measure it
+  – /humans.txt  skipped: rewrite to localhost:3001 — measuring it sends the run's load to that origin; pass --routes /humans.txt to measure it
+  – /kb  skipped: rewrite to localhost:3008 — measuring it sends the run's load to that origin; pass --routes /kb to measure it
+  – /launch-week  skipped: rewrite to launch-week-16.vercel.app — measuring it sends the run's load to that origin; pass --routes /launch-week to measure it
+  – /launch-week.md  skipped: rewrite to launch-week-16.vercel.app — measuring it sends the run's load to that origin; pass --routes /launch-week.md to measure it
+  – /launch-week/tickets/[username]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  – /lawyers.txt  skipped: rewrite to localhost:3001 — measuring it sends the run's load to that origin; pass --routes /lawyers.txt to measure it
+  – /library  skipped: rewrite to localhost:3004 — measuring it sends the run's load to that origin; pass --routes /library to measure it
+  ✖ /llms-full.txt  failed: the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. The server logged: [cause]: Error: connect ECONNREFUSED 127.0.0.1:3001
+  ✖ /llms.txt  failed: the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. The server logged: [cause]: Error: connect ECONNREFUSED 127.0.0.1:3001
+  – /llms/[slug]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  – /migrate/instantdb  skipped: rewrite to instantdb-to-supabase.vercel.app — measuring it sends the run's load to that origin; pass --routes /migrate/instantdb to measure it
+  – /new-docs  skipped: rewrite to localhost:3010 — measuring it sends the run's load to that origin; pass --routes /new-docs to measure it
+  – /new-docs/  skipped: rewrite to localhost:3010 — measuring it sends the run's load to that origin; pass --routes /new-docs/ to measure it
+  – /openapi.json  skipped: rewrite to api.supabase.com — measuring it sends the run's load to that origin; pass --routes /openapi.json to measure it
+  – /opt-out/[ref]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  – /partners/[slug]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  – /partners/catalog/[slug]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+
+11 route(s) need sample params. Write this to next-leak.config.json in the app directory: Replace each REPLACE-ME with the shape of a value that exists in your app, and keep the `-{n}` after it: a fixed value measures one cache entry and reads as flat whatever the route retains.
+  {
+    "routes": {
+      "/api-v2/md-404/[[...path]]": {
+        "path": "REPLACE-ME-{n}"
+      },
+      "/api-v2/md/[...slug]": {
+        "slug": "REPLACE-ME-{n}"
+      },
+      "/api-v2/opt-out/[ref]": {
+        "ref": "REPLACE-ME-{n}"
+      },
+      "/changelog/[slug]": {
+        "slug": "REPLACE-ME-{n}"
+      },
+      "/contribute/t/[id]": {
+        "id": "REPLACE-ME-{n}"
+      },
+      "/contribute/u/[id]": {
+        "id": "REPLACE-ME-{n}"
+      },
+      "/launch-week/tickets/[username]": {
+        "username": "REPLACE-ME-{n}"
+      },
+      "/llms/[slug]": {
+        "slug": "REPLACE-ME-{n}"
+      },
+      "/opt-out/[ref]": {
+        "ref": "REPLACE-ME-{n}"
+      },
+      "/partners/[slug]": {
+        "slug": "REPLACE-ME-{n}"
+      },
+      "/partners/catalog/[slug]": {
+        "slug": "REPLACE-ME-{n}"
+      }
+    }
+  }
+
+measured 4 of 134 discovered route(s) — 37 skipped, 6 failed, 87 not selected (budget): --all measures them; the rest is not a verdict about your app
+judged over 4 cycles × 2000 requests, growth gate 256 KiB/cycle (+0.13 MB/1000 req), heap cap 512 MB
+snapshots and run.json: /tmp/out/2026-12-09T21-31-13-333Z
+report: /tmp/out/2026-12-09T21-31-13-333Z/report.html
+· 2 heap snapshot(s) kept under /tmp/out/2026-12-09T21-31-13-333Z: they hold what was in the process's memory (tokens, cookies, user data). Do not attach them to public issues; run.json is enough
