@@ -1016,3 +1016,37 @@ describe("a long series that ends on a plateau", () => {
     expect(classifyTrend(steep, gate).verdict).toBe("leak");
   });
 });
+
+// tailwind-nextjs-starter-blog on Next 15.5.12, route /tags/[tag]/page/[page],
+// 2026-12-08, `--quick`: 2000 requests per cycle, gate 256 KiB.
+describe("a noise dip under the gate in a slowing series", () => {
+  const gate = { minGrowthPerCycle: 256 * KIB };
+  const kib = (values: number[]) => values.map((value) => value * KIB);
+  const mb = (values: number[]) => values.map((value) => value * MB);
+
+  it("reads a slowing series with a 99 KiB dip as saturating (run A)", () => {
+    const series = kib([47086, 46142, 47593, 48056, 48303, 48204, 48498, 48824, 48870]);
+    expect(classifyTrend(series, gate).verdict).toBe("saturating");
+  });
+
+  it("reads the same route's second quick run as saturating (run B)", () => {
+    const series = mb([46.0, 45.2, 46.3, 46.9, 47.1, 47.2, 47.4, 47.3, 47.6]);
+    expect(classifyTrend(series, gate).verdict).toBe("saturating");
+  });
+
+  it("keeps the sibling route of run A saturating", () => {
+    const series = kib([45933, 45935, 47225, 47834, 48085, 48303, 48357, 48430, 48713]);
+    expect(classifyTrend(series, gate).verdict).toBe("saturating");
+  });
+
+  it("keeps another quick run of the same route saturating", () => {
+    const series = mb([46.0, 45.2, 46.4, 47.0, 47.2, 47.4, 47.4, 47.5, 47.7]);
+    expect(classifyTrend(series, gate).verdict).toBe("saturating");
+  });
+
+  it("does not net a dip that follows a cycle at full rate", () => {
+    // Three 1 MB cycles, a 100 KiB dip, then 1 MB again: a leak that pauses.
+    const series = [0, 50 * MB, 51 * MB, 52 * MB, 53 * MB, 53 * MB - 100 * KIB, 54 * MB];
+    expect(classifyTrend(series, gate).verdict).toBe("leak");
+  });
+});
