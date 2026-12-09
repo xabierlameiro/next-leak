@@ -1,3 +1,4 @@
+import type { PreflightAnswer, PreflightInput } from "./preflight.js";
 import type { AbandonOrigin } from "./abandon-load.js";
 import type { AttributedDiff } from "./attribution.js";
 import type { ConfidenceReport } from "./confidence.js";
@@ -81,6 +82,18 @@ export type RouteReport =
    * which reads as health and is not.
    */
   | { route: string; status: "not-exercised"; reason: string }
+  /**
+   * The run did not reach this route: its time budget ended first, or it
+   * ranked below the routes that fit. Not a verdict and not a failure, so it
+   * is never read as `stable` and never compared against a base run.
+   * `tier` says which kind of route the selection treated it as.
+   */
+  | {
+      route: string;
+      status: "not-selected";
+      reason: string;
+      tier?: "history" | "per-request" | "static-representative" | "static-member";
+    }
   | {
       route: string;
       status: "measured";
@@ -110,6 +123,12 @@ export type RouteReport =
       unreclaimedTrend: TrendResult;
       /** Requests each cycle served — what the growth rates normalize by. */
       requestsPerCycle: number;
+      /**
+       * Why a repetition the verdict needed did not run. The verdict is shown
+       * with this reason and does not satisfy `--fail-on`: it was never
+       * confirmed the way the run meant to confirm it.
+       */
+      unconfirmed?: string;
       /**
        * One entry per repetition when `repeat` was greater than 1, in the
        * order they ran. Absent for a single measurement, so `run.json` keeps
@@ -396,6 +415,11 @@ export type RunnerDeps = {
   memoryLimit?: () => number | null;
   /** Why the disk cannot take another route's snapshots, null when it can. Default: statfs. */
   diskShortfall?: (workDir: string, heapBytes: number) => string | null;
+  /**
+   * Asks every planned route once before the first pass. Default: starts the
+   * server once and sends the requests. Null when it could not.
+   */
+  preflight?: (input: PreflightInput) => Promise<PreflightAnswer[] | null>;
 };
 
 export type ProgressFn = (message: string) => void;

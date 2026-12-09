@@ -42,9 +42,11 @@ const runSchema: Parser<Run> = z.looseObject({
   routes: z.array(
     z.looseObject({
       route: z.string(),
-      status: z.enum(["measured", "skipped", "failed", "not-exercised", "died-of-heap", "died-of-memory"]),
+      status: z.enum(["measured", "skipped", "failed", "not-exercised", "not-selected", "died-of-heap", "died-of-memory"]),
       /** Why a route was skipped, failed or died. */
       reason: z.optional(z.string()),
+      /** Why a measured route's verdict was never confirmed. */
+      unconfirmed: z.optional(z.string()),
       /** Bytes of retained growth per 1000 requests, on a measured route. */
       growthPer1000Requests: z.optional(z.number()),
       requestsPerCycle: z.optional(z.number()),
@@ -65,8 +67,16 @@ const runSchema: Parser<Run> = z.looseObject({
 export type RunRoute = {
   [key: string]: unknown;
   route: string;
-  status: "measured" | "skipped" | "failed" | "not-exercised" | "died-of-heap" | "died-of-memory";
+  status:
+    | "measured"
+    | "skipped"
+    | "failed"
+    | "not-exercised"
+    | "not-selected"
+    | "died-of-heap"
+    | "died-of-memory";
   reason?: string | undefined;
+  unconfirmed?: string | undefined;
   growthPer1000Requests?: number | undefined;
   requestsPerCycle?: number | undefined;
   trend?: { [key: string]: unknown; verdict: TrendVerdict; growthPerCycle: number; deltas: number[] } | undefined;
@@ -108,13 +118,14 @@ export function parseRun(value: unknown): Run {
 /**
  * The verdict a route ends with, as the report and `--fail-on` read it: the
  * audit can withdraw the measured one, and a process that died of memory is a
- * leak. Null when the route was skipped or failed.
+ * leak. Null when the route was skipped, failed or not selected, and when
+ * the verdict is unconfirmed: `--fail-on` does not act on those.
  */
 export function routeVerdict(route: RunRoute): TrendVerdict | null {
   if (route.status === "died-of-heap" || route.status === "died-of-memory") {
     return "leak";
   }
-  if (route.status !== "measured") {
+  if (route.status !== "measured" || route.unconfirmed !== undefined) {
     return null;
   }
   return route.confidence?.supersededVerdict ?? route.trend?.verdict ?? null;

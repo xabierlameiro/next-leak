@@ -174,3 +174,45 @@ describe("formatMarkdown with a comparison", () => {
     expect(text).not.toContain("Against the base run");
   });
 });
+
+describe("routes not selected in one of the runs", () => {
+  const notSelected = (route: string) => ({ route, status: "not-selected", reason: "budget" });
+  const current = (...routes: object[]) => ({ ...report, routes: routes as RouteReport[] });
+
+  it("neither compares nor calls new a route the base did not select", () => {
+    const comparison = compareRuns(report, base(notSelected("/leaky"), measured("/", "stable")));
+    if (!comparison.comparable) throw new Error("expected a comparison");
+    expect(comparison.changes.map((change) => change.route)).toEqual(["/"]);
+    expect(comparison.notCompared).toEqual(["/leaky"]);
+  });
+
+  it("does not compare a route this run did not select", () => {
+    const comparison = compareRuns(current(notSelected("/leaky")), base(measured("/leaky", "stable")));
+    if (!comparison.comparable) throw new Error("expected a comparison");
+    expect(comparison.changes).toEqual([]);
+    expect(comparison.notCompared).toEqual(["/leaky"]);
+  });
+
+  it("keeps a route absent from the base as new, and leaves the field out when nothing was skipped", () => {
+    const comparison = compareRuns(report, base(measured("/", "stable")));
+    if (!comparison.comparable) throw new Error("expected a comparison");
+    expect(comparison.changes.find((change) => change.route === "/leaky")?.change).toBe("new");
+    expect("notCompared" in comparison).toBe(false);
+  });
+
+  it("counts each route once and says so in one line", () => {
+    const comparison = compareRuns(
+      current(notSelected("/a"), notSelected("/b"), { ...report.routes[0], route: "/c" }),
+      base(notSelected("/a"), measured("/b", "stable"), notSelected("/c"))
+    );
+    expect(comparisonLines(comparison)).toEqual([
+      "against the base run: no route changed its verdict",
+      "3 route(s) were not selected in one of the two runs and are not compared",
+    ]);
+  });
+
+  it("adds no line when every route was compared", () => {
+    const lines = comparisonLines(compareRuns(report, base(measured("/", "stable"))));
+    expect(lines.some((line) => line.includes("not selected"))).toBe(false);
+  });
+});
