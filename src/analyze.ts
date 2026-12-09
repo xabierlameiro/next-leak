@@ -88,7 +88,10 @@ export async function runAnalyze(options: AnalyzeOptions, deps: AnalyzeDeps = de
     registrySize: registry.size,
     locatedSources: sources.size,
     diff,
-    attribution: registry.size === 0 && sources.size === 0 ? null : attributeDiff(diff, registry, sources),
+    // Without the build, a script path is all there is to go on, and that named every finding
+    // `next (framework)`, the app's own route handler included. No owner is better than a wrong one.
+    attribution:
+      appDir === null || (registry.size === 0 && sources.size === 0) ? null : attributeDiff(diff, registry, sources),
     signatures: matchSignatures(diff, nextVersion),
   };
 }
