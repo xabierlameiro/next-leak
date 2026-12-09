@@ -169,7 +169,42 @@ describe("runPreflight", () => {
       ["/boom", 500],
     ]);
     expect(answers?.[2]?.probe?.location).toBe("/elsewhere");
-    expect(answers?.[3]?.logged).toBe("last line");
+    expect(answers?.[3]?.logged).toBe("line one\nlast line\n");
+  });
+
+  it("settles a route on several paths only when none answers 2xx: /[lang] lists /cn (200) and /en (307)", async () => {
+    const seen: string[] = [];
+    const port = await serve((req, res) => {
+      seen.push(req.url ?? "");
+      if (req.url === "/cn") {
+        res.writeHead(200).end("x");
+      } else if (req.url === "/en") {
+        res.writeHead(307, { location: "/" }).end();
+      } else if (req.url === "/a" || req.url === "/b") {
+        res.writeHead(404).end();
+      } else {
+        res.writeHead(200).end("x");
+      }
+    });
+    const app = { stderr: () => "", close: async () => {} } as unknown as LaunchedApp;
+    const answers = await runPreflight(
+      {
+        appPort: port,
+        launch: { serverPath: "s.js", workDir: "w", bootstrapPath: "b.js" },
+        routes: [
+          { route: "/[lang]", requestPath: "/en", paths: ["/en", "/cn"], headers: undefined, request: undefined },
+          { route: "/[x]", requestPath: "/a", paths: ["/a", "/b"], headers: undefined, request: undefined },
+        ],
+      },
+      async () => app
+    );
+    expect(answers?.[0]?.probe?.status).toBe(200);
+    expect(answers?.[0]?.requestPath).toBe("/cn");
+    expect(answers?.[1]?.probe?.status).toBe(404);
+    expect(answers?.[1]?.requestPath).toBe("/a");
+    const verdicts = judgeAnswers(answers ?? []);
+    expect(verdicts.map((v) => v.route)).toEqual(["/[x]"]);
+    expect(seen.filter((p) => p === "/a" || p === "/b").sort()).toEqual(["/a", "/b"]);
   });
 
   it("keeps a route that did not answer as null, and returns null when the server does not start", async () => {

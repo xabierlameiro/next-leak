@@ -12,6 +12,13 @@ export type PreflightRoute = {
   requestPath: string;
   headers: Record<string, string> | undefined;
   request: RouteRequest | undefined;
+  /**
+   * The other paths the route is measured on when it has no sample params
+   * (its prerendered paths, the first being `requestPath`). Measured 2026-12-09
+   * on turborepo docs: `/[lang]` lists /cn (200) and /en (307, default locale),
+   * and is measured because /cn answers, so one path alone cannot settle it.
+   */
+  paths?: string[];
 };
 
 /** What one request got back; `probe` is null when it errored or timed out. */
@@ -22,7 +29,7 @@ export type PreflightAnswer = {
   url: string;
   request: RouteRequest | undefined;
   probe: Probe | null;
-  /** What the server had logged when the answer came in, cut to its last line. */
+  /** What the server had logged when the answer came in: the captured stderr window. */
   logged: string;
 };
 
@@ -35,13 +42,6 @@ export type PreflightVerdict = {
   cause: string;
   status3xxLocation: string | null;
 };
-
-const lastLine = (log: string): string =>
-  log
-    .split("\n")
-    .map((part) => part.trim())
-    .filter((part) => part !== "")
-    .pop() ?? "";
 
 const is2xx = (probe: Probe): boolean => probe.status >= 200 && probe.status < 300;
 
@@ -190,20 +190,32 @@ export async function runPreflight(
         if (planned === undefined) {
           continue;
         }
-        const requestPath = probeRequestPath(planned.requestPath);
-        const url = `http://127.0.0.1:${input.appPort}${requestPath}`;
-        const probe = await probeRoute(
-          url,
-          requestHeaders(planned.headers, planned.request),
-          planned.request
-        );
+        const candidates = (planned.paths !== undefined && planned.paths.length > 1
+          ? planned.paths
+          : [planned.requestPath]
+        ).map(probeRequestPath);
+        const headers = requestHeaders(planned.headers, planned.request);
+        let chosen: { requestPath: string; probe: Probe | null } | undefined;
+        // The route is conclusive only when no path answers 2xx: the first
+        // 2xx leaves it to be measured, so stop asking there.
+        for (const candidate of candidates) {
+          const probe = await probeRoute(`http://127.0.0.1:${input.appPort}${candidate}`, headers, planned.request);
+          chosen ??= { requestPath: candidate, probe };
+          if (probe !== null && is2xx(probe)) {
+            chosen = { requestPath: candidate, probe };
+            break;
+          }
+        }
+        if (chosen === undefined) {
+          continue;
+        }
         answers[index] = {
           route: planned.route,
-          requestPath,
-          url,
+          requestPath: chosen.requestPath,
+          url: `http://127.0.0.1:${input.appPort}${chosen.requestPath}`,
           request: planned.request,
-          probe,
-          logged: lastLine(app.stderr?.() ?? ""),
+          probe: chosen.probe,
+          logged: app.stderr?.() ?? "",
         };
       }
     };

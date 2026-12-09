@@ -1,3 +1,4 @@
+import { REVALIDATE_HEADER } from "./isr.js";
 import autocannon from "autocannon";
 import {
   boundedBody,
@@ -70,14 +71,43 @@ export function saying(body: string): string {
   return `. It said: ${shown}`;
 }
 
-/** The last non-empty line the server logged, bounded like a quoted body. */
-export function lastLogged(serverLog: (() => string) | undefined): string {
-  const line = (serverLog?.() ?? "")
+const ANSI = /\u001b\[[0-9;]*[A-Za-z]/g;
+const ERROR_LINE = /^\s*(?:⨯\s*)?(?:[A-Za-z]*Error|Uncaught [A-Za-z]*Error)\b.*:/;
+const STACK_FRAME = /^at\s/;
+const ONLY_PUNCTUATION = /^[\s{}[\]()<>,;:.'"`|\\/-]*$/;
+
+/**
+ * The line of a captured stderr worth quoting: the last one that reads as an
+ * error message, else the last that is neither only punctuation nor a stack
+ * frame; "" when nothing qualifies. Measured 2026-12-09 on turborepo docs
+ * `/feed.xml` without OG_IMAGE_SECRET: Next prints a multi-line error object,
+ * so the last line was `}` and the useful `Error: OG_IMAGE_SECRET is not
+ * configured` sat eight lines above it.
+ */
+export function usefulLogLine(log: string): string {
+  const lines = log
+    .replace(ANSI, "")
     .split("\n")
     .map((part) => part.trim())
-    .filter((part) => part !== "")
-    .pop();
-  if (line === undefined) {
+    .filter((part) => part !== "");
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    if (ERROR_LINE.test(lines[i] ?? "")) {
+      return (lines[i] ?? "").replace(/^⨯\s*/, "");
+    }
+  }
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const line = lines[i] ?? "";
+    if (!ONLY_PUNCTUATION.test(line) && !STACK_FRAME.test(line)) {
+      return line;
+    }
+  }
+  return "";
+}
+
+/** The line the server logged worth quoting, bounded like a quoted body. */
+export function lastLogged(serverLog: (() => string) | undefined): string {
+  const line = usefulLogLine(serverLog?.() ?? "");
+  if (line === "") {
     return "";
   }
   const shown = line.length > QUOTED_BODY_LIMIT ? `${line.slice(0, QUOTED_BODY_LIMIT)}…` : line;
@@ -113,12 +143,23 @@ export async function probeRoute(
  * configured, and ai-chatbot's `/api/auth/guest` answers 500 in 0.3 s when
  * Postgres is unreachable. In each the app said why and the run did not.
  */
-export function describeServerError(probe: Probe, serverLog: (() => string) | undefined): string {
+export function describeServerError(
+  probe: Probe,
+  serverLog: (() => string) | undefined,
+  headers?: Record<string, string>
+): string {
+  // Measured 2026-12-09 on turborepo docs `/feed.xml` (ISR, 2592000 s): the
+  // header made Next re-run the handler, which threw; a server started by hand
+  // answered 200 from the prerendered copy, so curl could not reproduce the 500.
+  const revalidated = Object.keys(headers ?? {}).some((name) => name.toLowerCase() === REVALIDATE_HEADER)
+    ? `. next-leak asked this route to re-render on every request (header ${REVALIDATE_HEADER}); ` +
+      `a plain request may still be served the prerendered copy`
+    : "";
   return (
     `the route answers ${probe.status}: it threw on the server, and the usual causes are an ` +
     `environment variable or a service (a database, an API key) this run did not have — ` +
     `next-leak starts the build with the environment it was launched from, so launch it with ` +
-    `what the route needs${saying(probe.body)}${lastLogged(serverLog)}`
+    `what the route needs${saying(probe.body)}${lastLogged(serverLog)}${revalidated}`
   );
 }
 
@@ -143,7 +184,7 @@ async function describeAnswer(
   serverLog?: () => string
 ): Promise<{ message: string; notAFault: boolean } | null> {
   const probe = await probeRoute(url, headers, request);
-  return probe === null ? null : describeProbe(probe, { url, request, serverLog });
+  return probe === null ? null : describeProbe(probe, { url, request, serverLog, headers });
 }
 
 /** What the redirect advice needs beyond the answer itself. */
@@ -151,6 +192,8 @@ export type ProbeContext = {
   url: string;
   request: RouteRequest | undefined;
   serverLog: (() => string) | undefined;
+  /** The headers the request carried, to tell a revalidation-driven request from a plain one. */
+  headers?: Record<string, string> | undefined;
   /**
    * The status a redirect's target answered when it was asked as well, by path,
    * or undefined when it was not asked. Without it the target is assumed fine.
@@ -233,7 +276,7 @@ export function describeProbe(
   // Below here the route is at fault or the run is mis-aimed: not a reason to
   // skip the route quietly, so these stay failures.
   if (status >= 500) {
-    return { message: describeServerError(probe, serverLog), notAFault: false };
+    return { message: describeServerError(probe, serverLog, context.headers), notAFault: false };
   }
   if (status === 404) {
     let path = url;
@@ -434,7 +477,7 @@ async function explainNon2xx(
     if (result.timeouts > 0) {
       const probe = await probeRoute(options.url, options.headers, options.request);
       if (probe !== null && probe.status >= 500) {
-        return { explained: describeServerError(probe, options.serverLog), notAFault: undefined };
+        return { explained: describeServerError(probe, options.serverLog, options.headers), notAFault: undefined };
       }
     }
     return { explained: null, notAFault: undefined };

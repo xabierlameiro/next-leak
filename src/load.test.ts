@@ -1,6 +1,6 @@
 import http from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
-import { describeUnprerenderedParams, LoadError, runLoadPhase, slowRouteNote } from "./load.js";
+import { describeServerError, describeUnprerenderedParams, lastLogged, LoadError, runLoadPhase, slowRouteNote } from "./load.js";
 
 let server: http.Server | undefined;
 
@@ -997,4 +997,38 @@ describe("a route that answers 5xx or 404 says what it answered", () => {
     expect(failure.message).toContain(". It said: db down");
     expect(failure.message).not.toContain("--connections");
   }, 60_000);
+});
+
+describe("lastLogged", () => {
+  const log = (text: string) => () => text;
+  it("quotes the error line of the multi-line object Next prints, not its closing brace", () => {
+    const text = [
+      "⨯ Error: OG_IMAGE_SECRET is not configured",
+      "    at GET (/app/.next/server/app/feed.xml/route.js:1:1)",
+      "    at ... {",
+      "  digest: '123'",
+      "}",
+      "",
+    ].join("\n");
+    expect(lastLogged(log(`\u001b[31m${text}\u001b[0m`))).toBe(". The server logged: Error: OG_IMAGE_SECRET is not configured");
+  });
+  it("quotes a plain single line", () => {
+    expect(lastLogged(log("listen failed\n"))).toBe(". The server logged: listen failed");
+  });
+  it("appends nothing for only brackets or a stack trace", () => {
+    expect(lastLogged(log("{\n  [\n]\n}\n"))).toBe("");
+    expect(lastLogged(log("    at a (x.js:1:1)\n    at b (y.js:2:2)\n"))).toBe("");
+    expect(lastLogged(undefined)).toBe("");
+  });
+});
+
+describe("a 5xx on a revalidation-driven request", () => {
+  it("says the route was asked to re-render and a plain request may be served the copy", () => {
+    const message = describeServerError({ status: 500, body: "", location: null }, undefined, {
+      "x-prerender-revalidate": "id",
+    });
+    expect(message).toContain("x-prerender-revalidate");
+    expect(message).toContain("prerendered copy");
+    expect(describeServerError({ status: 500, body: "", location: null }, undefined)).not.toContain("prerendered copy");
+  });
 });

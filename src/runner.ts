@@ -345,7 +345,17 @@ async function preflightRoutes(
   const answers = await (deps.preflight ?? ((input) => runPreflight(input)))({
     routes: planned.map(({ route, requestPath }) => {
       const request = requestFor(route.path, routeConfig);
-      return { route: route.path, requestPath, headers: requestHeaders(routeConfig.headers, request), request };
+      const listed =
+        resolveRoutePath(route.path, routeConfig) === null
+          ? prerenderedPathsFor(target.prerender, route.path).map((path) => servedPath(path, target))
+          : [];
+      return {
+        route: route.path,
+        requestPath,
+        headers: requestHeaders(routeConfig.headers, request),
+        request,
+        ...(listed.length > 1 && { paths: listed }),
+      };
     }),
     appPort: await deps.freePort(),
     launch: {
