@@ -798,6 +798,13 @@ describe("cache and saturation lines", () => {
     expect(output).toContain("growth is decelerating, not linear");
   });
 
+  it("says a saturating growth under the gate is under the gate", () => {
+    const output = withRoute({ verdict: "saturating", growthPerCycle: 0.07 * 1024 * 1024 });
+    expect(output).toContain("0.07 MB/cycle, under the 256 KiB/cycle growth gate");
+    const above = withRoute({ verdict: "saturating", growthPerCycle: 1024 * 1024 });
+    expect(above).not.toContain("under the 256 KiB");
+  });
+
   it("names cache residency when a growing route was driven with unseen keys", () => {
     const output = withRoute({ cacheDriven: true });
     expect(output).toContain("keys this route had never cached");

@@ -1391,6 +1391,23 @@ describe("runMeasurement", () => {
     expect(JSON.parse(await readFile(path.join(report.workDir, "run.json"), "utf8"))).toEqual(report);
   });
 
+  it("reports the route in progress as interrupted, not failed, when Ctrl+C killed its process", async () => {
+    const appDir = await makeAppDir({ "/page": "app/page.js" });
+    const aborter = new AbortController();
+    const report = await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js", routeFilter: ["/"], signal: aborter.signal },
+      {
+        ...makeDeps([]),
+        ritual: async () => {
+          aborter.abort();
+          throw new Error("the measured process exited mid-run. It said nothing.");
+        },
+      }
+    );
+    const route = report.routes.find((entry) => entry.route === "/");
+    expect(route).toMatchObject({ status: "skipped", reason: "interrupted" });
+  });
+
   it("stops measuring when the disk cannot take another route's snapshots", async () => {
     const appDir = await makeAppDir({
       "/a/page": "app/a/page.js",
@@ -2616,6 +2633,25 @@ describe("confirming a borderline leak from a fresh server", () => {
       });
     }
 
+    it("reports a heap death before any cycle as not measured, naming the baseline and the flag", async () => {
+      const appDir = await makeAppDir({ "/page": "app/page.js" });
+      const report = await runMeasurement(
+        { appDir, bootstrapPath: "/fake/bootstrap.js", maxOldSpaceMb: 512 },
+        {
+          ...makeDeps([]),
+          ritual: async (options) => {
+            throw diedWithALargeBaseline(options.route);
+          },
+        }
+      );
+      const route = report.routes[0];
+      expect(route?.status).toBe("skipped");
+      expect(route).toMatchObject({
+        reason: expect.stringContaining("baseline heap of 270.0 MB nearly fills the 512 MB limit"),
+      });
+      expect(route).toMatchObject({ reason: expect.stringContaining("--max-old-space <mb>") });
+    });
+
     it("measures a route again with a larger heap when its baseline left no room", async () => {
       const appDir = await makeAppDir({ "/apps/page": "app/apps/page.js" });
       const limits: Array<number | undefined> = [];
@@ -2748,8 +2784,9 @@ describe("confirming a borderline leak from a fresh server", () => {
         );
         return { calls, status: report.routes[0]?.status };
       };
-      expect(await run({ maxOldSpaceMb: 512 }, null)).toEqual({ calls: 1, status: "died-of-heap" });
-      expect(await run({}, 2048 * MB)).toEqual({ calls: 1, status: "died-of-heap" });
+      // No cycle completed, so there is no series: not measured rather than a leak.
+      expect(await run({ maxOldSpaceMb: 512 }, null)).toEqual({ calls: 1, status: "skipped" });
+      expect(await run({}, 2048 * MB)).toEqual({ calls: 1, status: "skipped" });
     });
 
     it("does not settle when only one stable grew over the threshold", async () => {

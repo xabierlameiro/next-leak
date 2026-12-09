@@ -525,6 +525,10 @@ function checkpointFor(
   return suffix === "" ? context.checkpoint : undefined;
 }
 
+function heapLimitMb(context: MeasurementContext): number {
+  return context.options.maxOldSpaceMb ?? RITUAL_DEFAULTS.maxOldSpaceMb;
+}
+
 function isAborted(context: MeasurementContext): boolean {
   return context.options.signal?.aborted === true;
 }
@@ -834,7 +838,7 @@ async function measureWithResolution(
     );
     return await resolveFurther(context, route, requestPath, index, label, first, repetitionSuffix, nodePath, elapsedMs(), queue);
   } catch (cause) {
-    const unmeasured = (why: unknown) => unmeasuredReport(route, requestPath, label, why, progress);
+    const unmeasured = (why: unknown) => unmeasuredReport(route, requestPath, label, why, progress, isAborted(context), heapLimitMb(context));
     // The slower pass can be the first one to get far enough to run out of
     // heap: cal.com's /event-types timed out at 100 connections (541 of 2000)
     // and died at 512 MB with 10.
@@ -940,7 +944,7 @@ async function measureWithRoomierHeap(
     });
   } catch (cause) {
     if (cause instanceof HeapExhaustedError && cause.limit === "heap") {
-      return unmeasuredReport(route, requestPath, label, cause, progress);
+      return unmeasuredReport(route, requestPath, label, cause, progress, isAborted(context), retry.roomierMb);
     }
     // The death at the run's limit is not kept as the finding: with a baseline
     // already over half of that limit it says the app did not fit, not that it
@@ -1078,8 +1082,30 @@ function unmeasuredReport(
   requestPath: string,
   label: string,
   cause: unknown,
-  progress: (message: string) => void
+  progress: (message: string) => void,
+  interrupted: boolean,
+  limitMb: number
 ): RouteReport {
+  // Measured on heroui docs: the heap starts at about 371 MB, the run caps it
+  // at 512 MB, and `/[lang]/docs/[[...slug]]` was reported `leak` with `ran out
+  // of heap after 0 of 4 cycles`. With no completed cycle there is no growth
+  // series, so it is not evidence of a leak: the app does not fit in the heap
+  // the run gave it. `skipped` carries the reason; there is no status for it.
+  const baseline = cause instanceof HeapExhaustedError ? cause.evidence.memorySamples[0]?.heapUsed : undefined;
+  if (
+    cause instanceof HeapExhaustedError &&
+    cause.limit === "heap" &&
+    cause.evidence.cyclesCompleted === 0 &&
+    baseline !== undefined &&
+    baseline > (limitMb * MB) / 2
+  ) {
+    const reason =
+      `the baseline heap of ${(baseline / MB).toFixed(1)} MB nearly fills the ${limitMb} MB limit, ` +
+      `and the process ran out of heap before the first cycle finished, so there is no growth ` +
+      `to judge — not measured. Pass --max-old-space <mb> to match your deployment`;
+    progress(`skipping ${label}: ${reason}`);
+    return { route: route.path, status: "skipped", reason };
+  }
   if (cause instanceof HeapExhaustedError) {
     // Not a failure: the route was measured right up to the point where it
     // stopped fitting, which is the strongest evidence a run can produce.
@@ -1096,6 +1122,13 @@ function unmeasuredReport(
   if (cause instanceof RenderRedirect) {
     progress(`skipping ${label}: ${cause.message}`);
     return { route: route.path, status: "skipped", reason: cause.message };
+  }
+  // Ctrl+C reaches the measured process with the tool, so the pass in progress
+  // ends with `the measured process exited mid-run`: it was interrupted, not
+  // failed, and routes not reached are reported as `interrupted` the same way.
+  if (interrupted) {
+    progress(`interrupted ${label}`);
+    return { route: route.path, status: "skipped", reason: "interrupted" };
   }
   const failure = cause instanceof Error ? cause.message : String(cause);
   progress(`failed ${label}: ${failure}`);
