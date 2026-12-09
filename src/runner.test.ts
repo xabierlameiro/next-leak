@@ -20,6 +20,7 @@ import {
 } from "./runner.js";
 import { warrantsIssueDraft } from "./confidence.js";
 import { minGrowthFor } from "./trend.js";
+import { failOnMatches } from "./fail-on.js";
 import { makeRunReport } from "./run-report.fixture.js";
 import type { TrendVerdict } from "./trend.js";
 
@@ -3963,8 +3964,8 @@ describe("preflight", () => {
     expect(byRoute.get("/b")?.status).toBe("skipped");
     expect(byRoute.get("/c")?.status).toBe("failed");
     expect(progress).toContain("preflight: 1 of 4 routes answer 2xx");
-    expect(progress.some((m) => m.startsWith("skipping /b (2/4): the route answers 405"))).toBe(true);
-    expect(progress.some((m) => m.startsWith("failed /c (3/4): the route answers 500"))).toBe(true);
+    expect(progress.some((m) => m.startsWith("skipping /b (1/4): the route answers 405"))).toBe(true);
+    expect(progress.some((m) => m.startsWith("failed /c (2/4): the route answers 500"))).toBe(true);
     expect(progress.find((m) => m.includes("routes discovered"))).toContain("2 measurable");
   });
 
@@ -3995,5 +3996,128 @@ describe("preflight", () => {
     const { events, preflights } = await run(["/a", "/b"], { "/a": asked(500), "/b": asked(500) }, ["/a"]);
     expect(preflights()).toBe(0);
     expect(events).toContain("ritual:/a");
+  });
+});
+
+describe("time budget", () => {
+  /** A fake clock the rituals advance, so a budget ends after a known number of routes. */
+  async function run(
+    paths: string[],
+    options: {
+      budgetMs?: number;
+      routeFilter?: string[];
+      passMs?: number;
+      static?: string[];
+      growth?: number;
+      history?: Map<string, string>;
+    } = {}
+  ) {
+    const appDir = await makeAppDir(Object.fromEntries(paths.map((p) => [`${p}/page`, `app${p}/page.js`])));
+    if (options.static !== undefined) {
+      await writeFile(
+        path.join(appDir, ".next", "prerender-manifest.json"),
+        JSON.stringify({
+          version: 4,
+          routes: Object.fromEntries(
+            options.static.map((p) => [p, { initialRevalidateSeconds: false, srcRoute: p }])
+          ),
+          dynamicRoutes: {},
+          preview: { previewModeId: "preview-id" },
+        })
+      );
+    }
+    const events: string[] = [];
+    const progress: string[] = [];
+    let clockMs = 0;
+    const report = await runMeasurement(
+      {
+        appDir,
+        bootstrapPath: "/fake/bootstrap.js",
+        onProgress: (m) => progress.push(m),
+        ...(options.budgetMs !== undefined && { budgetMs: options.budgetMs }),
+        ...(options.routeFilter !== undefined && { routeFilter: options.routeFilter }),
+        ...(options.history !== undefined && { history: options.history }),
+      },
+      {
+        ...makeDeps(events),
+        now: () => clockMs,
+        ritual: async (ritualOptions) => {
+          events.push(`ritual:${ritualOptions.route}`);
+          clockMs += options.passMs ?? 60_000;
+          const base = ritualResult(ritualOptions.route, [29 * MB, 31 * MB, 33 * MB, 35 * MB]);
+          return options.growth === undefined
+            ? base
+            : { ...base, trend: { verdict: "leak" as const, growthPerCycle: options.growth, deltas: [] } };
+        },
+      }
+    );
+    return { report, events, progress, rituals: events.filter((e) => e.startsWith("ritual")) };
+  }
+
+  it("measures a per-request route before the static ones, and reports in path order", async () => {
+    const { report, rituals } = await run(["/s1", "/s2", "/z"], { static: ["/s1", "/s2"] });
+    expect(rituals).toEqual(["ritual:/z", "ritual:/s1", "ritual:/s2"]);
+    expect(report.routes.map((r) => r.route)).toEqual(["/s1", "/s2", "/z"]);
+  });
+
+  it("measures a route the base run flagged first", async () => {
+    const { rituals } = await run(["/a", "/b", "/z"], {
+      history: new Map([["/a", "stable"], ["/b", "stable"], ["/z", "leak"]]),
+    });
+    expect(rituals[0]).toBe("ritual:/z");
+  });
+
+  it("keeps the order of --routes and states no budget line without one", async () => {
+    const { rituals, progress } = await run(["/s1", "/z"], { static: ["/s1"], routeFilter: ["/s1", "/z"] });
+    expect(rituals).toEqual(["ritual:/s1", "ritual:/z"]);
+    expect(progress.some((m) => m.startsWith("budget"))).toBe(false);
+  });
+
+  it("measures every route and says nothing of a budget when there is none", async () => {
+    const { report, progress } = await run(["/a", "/b", "/c"]);
+    expect(report.routes.every((r) => r.status === "measured")).toBe(true);
+    expect(progress.some((m) => m.includes("budget"))).toBe(false);
+  });
+
+  it("states the budget and how many routes are in each tier", async () => {
+    const { progress } = await run(["/s1", "/s2", "/y", "/z"], { static: ["/s1", "/s2"], budgetMs: 30 * 60_000 });
+    expect(progress).toContain("budget 30 min: 2 routes run code per request, 2 groups of static pages (2 pages)");
+  });
+
+  it("does not select the routes left when the budget ends, and starts no server for them", async () => {
+    const { report, rituals, progress } = await run(["/a", "/b", "/c", "/d"], { budgetMs: 150_000 });
+    expect(rituals).toEqual(["ritual:/a", "ritual:/b"]);
+    expect(report.routes.map((r) => r.status)).toEqual(["measured", "measured", "not-selected", "not-selected"]);
+    expect(report.routes[2]).toEqual({
+      route: "/c",
+      status: "not-selected",
+      reason: "the run's time budget (2.5 min) ended first",
+      tier: "per-request",
+    });
+    expect(progress.filter((m) => m.includes("not selected"))).toEqual([
+      "the 2.5 min time budget ended: 2 routes not selected — --all measures every route",
+    ]);
+  });
+
+  it("always measures the first route, however short the budget", async () => {
+    const { rituals, report } = await run(["/a", "/b"], { budgetMs: 1 });
+    expect(rituals).toEqual(["ritual:/a"]);
+    expect(report.routes.map((r) => r.status)).toEqual(["measured", "not-selected"]);
+  });
+
+  it("keeps a borderline leak unconfirmed when its confirmation does not fit, and --fail-on ignores it", async () => {
+    const { report, rituals, progress } = await run(["/a"], { budgetMs: 90_000, growth: 0.3 * MB });
+    expect(rituals).toEqual(["ritual:/a"]);
+    const route = report.routes[0];
+    if (route?.status !== "measured") throw new Error("expected a measured route");
+    expect(route.trend.verdict).toBe("leak");
+    expect(route.unconfirmed).toBe("the confirmation did not fit in the time budget");
+    expect(progress.some((m) => m.startsWith("not confirming /a"))).toBe(true);
+    expect(failOnMatches(report, ["leak"])).toEqual([]);
+  });
+
+  it("confirms the same leak when there is room", async () => {
+    const { rituals } = await run(["/a"], { budgetMs: 10 * 60_000, growth: 0.3 * MB });
+    expect(rituals).toHaveLength(2);
   });
 });

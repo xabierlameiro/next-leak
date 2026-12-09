@@ -369,6 +369,17 @@ export type RunOptions = {
    */
   confirmBudgetMs?: number;
   /**
+   * Wall-clock limit, in ms, for measuring routes, counted from the end of the
+   * preflight. Undefined means no limit. A pass in progress is never cut; the
+   * routes the limit leaves are reported as not selected.
+   */
+  budgetMs?: number;
+  /**
+   * Route -> verdict (or status) of a base run, for ordering: a route it
+   * flagged or never saw is measured first.
+   */
+  history?: ReadonlyMap<string, string>;
+  /**
    * Node binaries the measured server runs on, checked up front. Several
    * measure each route once per binary; the first is the headline.
    */
@@ -436,6 +447,8 @@ export type MeasurementContext = {
   progress: ProgressFn;
   /** What is left of the confirmation budget, spent as the run goes. */
   confirmBudget: { remainingMs: number };
+  /** The run's time budget, when one applies. */
+  timeBudget?: { endsAtMs: number; minutes: number };
   /** Saves the route's best result so far, before a further pass starts. */
   checkpoint?: (inProgress: RouteReport) => Promise<void>;
 };

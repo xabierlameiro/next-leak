@@ -34,6 +34,9 @@ fi
 if [ -n "${NEXT_LEAK_FAIL_ON:-}" ]; then
   options+=(--fail-on "$NEXT_LEAK_FAIL_ON")
 fi
+if [ -n "${NEXT_LEAK_BUDGET:-}" ]; then
+  options+=(--budget "$NEXT_LEAK_BUDGET")
+fi
 # shellcheck disable=SC2206 # extra options, split on purpose
 extra=(${NEXT_LEAK_ARGS:-})
 # The base run vouches for the runner: a harness that cannot see a planted

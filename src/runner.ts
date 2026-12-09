@@ -29,6 +29,8 @@ import { routeSlug } from "./route-measure.js";
 import { observedThroughput } from "./eta.js";
 import { formatDuration } from "./format-duration.js";
 import { DEFAULT_CONFIRM_BUDGET_MS, measureRepeatedly } from "./route-passes.js";
+import { orderForMeasuring, type MeasureTier } from "./measure-order.js";
+import { renderModeOf } from "./render-mode.js";
 import type {
   MeasurementContext,
   ProgressFn,
@@ -292,7 +294,41 @@ type RunPlan = {
   stopped: boolean;
   /** Routes the preflight settled without a pass, by route path. */
   settled: Map<string, RouteReport>;
+  /** The tier of each route a pass could start for: what a time budget cuts by. */
+  tiers: Map<string, MeasureTier>;
 };
+
+const TIER_ORDER: readonly MeasureTier[] = ["history", "per-request", "static-representative", "static-member"];
+
+const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
+
+/**
+ * One line on what a time budget will be spent on, by tier. Static routes are
+ * counted as groups: one representative is measured per group before a second
+ * route of any group.
+ */
+export function budgetLine(minutes: number, tiers: ReadonlyMap<string, MeasureTier>): string {
+  const counts = new Map<MeasureTier, number>();
+  for (const tier of tiers.values()) {
+    counts.set(tier, (counts.get(tier) ?? 0) + 1);
+  }
+  const count = (tier: MeasureTier): number => counts.get(tier) ?? 0;
+  const parts: string[] = [];
+  if (count("history") > 0) {
+    parts.push(`${plural(count("history"), "route", "routes")} flagged or new since the base run`);
+  }
+  if (count("per-request") > 0) {
+    const n = count("per-request");
+    parts.push(`${n} ${n === 1 ? "route runs" : "routes run"} code per request`);
+  }
+  if (count("static-representative") > 0) {
+    const pages = count("static-representative") + count("static-member");
+    parts.push(
+      `${plural(count("static-representative"), "group", "groups")} of static pages (${plural(pages, "page", "pages")})`
+    );
+  }
+  return `budget ${minutes} min: ${parts.length === 0 ? "no route to measure" : parts.join(", ")}`;
+}
 
 /**
  * The routes a measurement would start a server for, with the path each is
@@ -457,7 +493,28 @@ async function planRun(
         ? " — use --quick for the fast validated preset, or narrow with --routes"
         : "")
   );
-  return { routes, routeConfig, registry, nextVersion, parameters, settled, stopped };
+  // Routes that cost no pass (skipped, settled by the preflight) go first,
+  // alphabetically, so a cut never lands among them and each keeps the report
+  // it has today. The routes a pass will start for follow in order of value:
+  // measured 2026-12-09, mui/material-ui docs (522 routes) did 21 in ~25 min
+  // and supabase www (104 measurable) 6 in ~26 min, in alphabetical order.
+  const runs = (route: DiscoveredRoute): boolean =>
+    skipReason(route, requestPathFor(route, routeConfig, target.prerender)) === null && !settled.has(route.path);
+  const ordered = orderForMeasuring(routes.filter(runs), {
+    modeOf: (route) => renderModeOf(route, target),
+    configured: [...Object.keys(routeConfig.routes ?? {}), ...Object.keys(routeConfig.requests ?? {})],
+    history: options.history,
+  });
+  const tiers = new Map(ordered.map((route) => [route.path, route.tier]));
+  // `--routes` names the routes asked for, in the order they were found.
+  const sequence =
+    options.routeFilter !== undefined && options.routeFilter.length > 0
+      ? routes
+      : [...routes.filter((route) => !runs(route)), ...ordered.map(({ tier: _tier, ...route }) => route)];
+  if (options.budgetMs !== undefined && tiers.size > 0) {
+    progress(budgetLine(options.budgetMs / 60_000, tiers));
+  }
+  return { routes: sequence, routeConfig, registry, nextVersion, parameters, settled, stopped, tiers };
 }
 
 /**
@@ -525,7 +582,7 @@ export async function runMeasurement(
     startedAt.toISOString().replace(/[:.]/g, "-")
   );
   await mkdir(workDir, { recursive: true });
-  const { routes, routeConfig, registry, nextVersion, parameters, settled, stopped } = await planRun(
+  const { routes, routeConfig, registry, nextVersion, parameters, settled, stopped, tiers } = await planRun(
     options,
     target,
     deps,
@@ -551,7 +608,7 @@ export async function runMeasurement(
       const partial: RouteReport =
         inProgress.status === "measured" ? { ...inProgress, incomplete: true } : inProgress;
       try {
-        await persist({ ...buildReport(), routes: [...reports, partial] });
+        await persist({ ...buildReport(), routes: byRoute([...reports, partial]) });
       } catch (cause) {
         // A checkpoint is insurance; failing to write one is not a reason to stop.
         progress(`could not save progress to run.json: ${cause instanceof Error ? cause.message : String(cause)}`);
@@ -590,7 +647,9 @@ export async function runMeasurement(
       memoryLimit
     ),
     parameters,
-    routes: reports,
+    // The order routes were measured in is the run's own; the report keeps the
+    // order it always had.
+    routes: byRoute(reports),
     bundle: { htmlReport: path.join(workDir, "report.html"), issues: [] },
   });
   // Written aside and renamed into place: a kill mid-write must leave the
@@ -611,6 +670,24 @@ export async function runMeasurement(
   );
   let measuredSeconds = 0;
   let measuredCount = 0;
+  let started = 0;
+  /** Set once the time budget ended: every route left is not selected. */
+  let cut = false;
+  const budgetMs = options.budgetMs;
+  // Counted from here, after the preflight: its single server start is not a route.
+  const endsAtMs = budgetMs === undefined ? undefined : clock() + budgetMs;
+  if (budgetMs !== undefined && endsAtMs !== undefined) {
+    context.timeBudget = { endsAtMs, minutes: budgetMs / 60_000 };
+  }
+  /** What one more route is expected to take: the pace so far, else the up-front estimate. */
+  const projectedRouteSeconds = (): number =>
+    measuredCount > 0 ? measuredSeconds / measuredCount : estimateRun(1, parameters).slowSeconds;
+  /**
+   * Whether the first pass of the next route fits in what is left. The first
+   * route is always measured: a run that measured nothing answers nothing.
+   */
+  const fitsBudget = (): boolean =>
+    endsAtMs === undefined || started === 0 || projectedRouteSeconds() * 1000 <= endsAtMs - clock();
   let diskFull: string | null = null;
   /** Why a route is not measured at all: the run was interrupted, or the disk has no room left. */
   const blocked = (index: number): string | null => {
@@ -647,13 +724,39 @@ export async function runMeasurement(
       await persist(buildReport());
       return;
     }
-    const started = clock();
+    if (willRun[index] === true && (cut || (budgetMs !== undefined && !fitsBudget()))) {
+      const tier = tiers.get(route.path);
+      if (!cut) {
+        cut = true;
+        const left = willRun.slice(index).filter(Boolean).length;
+        progress(
+          `the ${budgetMs! / 60_000} min time budget ended: ${plural(left, "route", "routes")} not selected — ` +
+            `--all measures every route`
+        );
+      }
+      reports.push({
+        route: route.path,
+        status: "not-selected",
+        reason: `the run's time budget (${budgetMs! / 60_000} min) ended first`,
+        ...(tier !== undefined && { tier }),
+      });
+      await persist(buildReport());
+      return;
+    }
+    if (willRun[index] === true) {
+      started += 1;
+    }
+    const routeStartedMs = clock();
     const report = await routeReportFor(context, route, index, routes.length);
     reports.push(report);
     if (report.status !== "skipped") {
-      measuredSeconds += (clock() - started) / 1000;
+      measuredSeconds += (clock() - routeStartedMs) / 1000;
       measuredCount += 1;
-      const left = willRun.slice(index + 1).filter(Boolean).length;
+      let left = willRun.slice(index + 1).filter(Boolean).length;
+      if (endsAtMs !== undefined) {
+        // Under a budget only the routes that fit in what is left are coming.
+        left = Math.min(left, Math.max(0, Math.floor((endsAtMs - clock()) / 1000 / (measuredSeconds / measuredCount))));
+      }
       if (left > 0) {
         progress(remainingNote(left, measuredSeconds / measuredCount, report));
       }
@@ -678,6 +781,11 @@ export async function runMeasurement(
     }
   }
   return report;
+}
+
+/** Reports in route order, as every run has reported them. */
+function byRoute(reports: readonly RouteReport[]): RouteReport[] {
+  return [...reports].sort((a, b) => a.route.localeCompare(b.route));
 }
 
 /** The heap of the last route measured: what the next snapshot will weigh. */
