@@ -197,7 +197,7 @@ export function discoverPagesRoutes(
  * Left as they were, the same page was three routes, none of them the one
  * `--routes /comments` asks for, and `/en/404` got past the internal list.
  */
-function withoutLocale(key: string, locales: readonly string[]): string {
+export function withoutLocale(key: string, locales: readonly string[]): string {
   const [, first = "", ...rest] = key.split("/");
   return locales.includes(first) ? `/${rest.join("/")}` : key;
 }

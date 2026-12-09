@@ -1,0 +1,129 @@
+{
+  "next": "16.5.0",
+  "appPaths": {
+    "/_global-error/page": "app/_global-error/page.js",
+    "/_not-found/page": "app/_not-found/page.js",
+    "/api/dynamic/route": "app/api/dynamic/route.js",
+    "/api/forcestatic/route": "app/api/forcestatic/route.js",
+    "/api/revalidated/route": "app/api/revalidated/route.js",
+    "/api/static/route": "app/api/static/route.js",
+    "/dyn-false/[id]/page": "app/dyn-false/[id]/page.js",
+    "/dyn-true/[id]/page": "app/dyn-true/[id]/page.js",
+    "/forced/page": "app/forced/page.js",
+    "/revalidated/page": "app/revalidated/page.js",
+    "/static/page": "app/static/page.js"
+  },
+  "pages": {
+    "/_app": "pages/_app.js",
+    "/_document": "pages/_document.js",
+    "/_error": "pages/_error.js",
+    "/blocking/[id]": "pages/blocking/[id].js",
+    "/gsp": "pages/gsp.js",
+    "/gsp-rev": "pages/gsp-rev.js",
+    "/gspaths/[id]": "pages/gspaths/[id].js",
+    "/plain": "pages/plain.html",
+    "/ssr": "pages/ssr.js",
+    "/404": "pages/404.html"
+  },
+  "prerender": {
+    "version": 4,
+    "routes": {
+      "/_not-found": {
+        "routeType": "page",
+        "compute": "static",
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/_not-found"
+      },
+      "/api/forcestatic": {
+        "routeType": "route",
+        "compute": "static",
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/api/forcestatic"
+      },
+      "/api/revalidated": {
+        "routeType": "route",
+        "compute": "static",
+        "initialRevalidateSeconds": 30,
+        "srcRoute": "/api/revalidated"
+      },
+      "/blocking/a": {
+        "routeType": "page",
+        "compute": "static",
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/blocking/[id]"
+      },
+      "/dyn-false/a": {
+        "routeType": "page",
+        "compute": "static",
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/dyn-false/[id]"
+      },
+      "/dyn-false/b": {
+        "routeType": "page",
+        "compute": "static",
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/dyn-false/[id]"
+      },
+      "/dyn-true/a": {
+        "routeType": "page",
+        "compute": "static",
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/dyn-true/[id]"
+      },
+      "/dyn-true/b": {
+        "routeType": "page",
+        "compute": "static",
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/dyn-true/[id]"
+      },
+      "/gsp": {
+        "routeType": "page",
+        "compute": "static",
+        "initialRevalidateSeconds": false,
+        "srcRoute": null
+      },
+      "/gsp-rev": {
+        "routeType": "page",
+        "compute": "static",
+        "initialRevalidateSeconds": 30,
+        "srcRoute": null
+      },
+      "/gspaths/a": {
+        "routeType": "page",
+        "compute": "static",
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/gspaths/[id]"
+      },
+      "/revalidated": {
+        "routeType": "page",
+        "compute": "static",
+        "initialRevalidateSeconds": 60,
+        "srcRoute": "/revalidated"
+      },
+      "/static": {
+        "routeType": "page",
+        "compute": "static",
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/static"
+      }
+    },
+    "dynamicRoutes": {
+      "/blocking/[id]": {
+        "routeType": "page",
+        "compute": "blocking",
+        "fallback": null
+      },
+      "/dyn-false/[id]": {
+        "fallback": false
+      },
+      "/dyn-true/[id]": {
+        "routeType": "page",
+        "compute": "blocking",
+        "fallback": null
+      },
+      "/gspaths/[id]": {
+        "fallback": false
+      }
+    }
+  }
+}
