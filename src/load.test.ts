@@ -424,7 +424,7 @@ describe("saturation is not the same as a broken route", () => {
     }).catch((error: unknown) => error);
 
     const message = (failure as LoadError).message;
-    expect(message).toContain("answered with errors under load");
+    expect(message).toContain("the route answers 500: it threw on the server");
     expect(message).not.toContain("--connections");
   });
 
@@ -496,7 +496,7 @@ describe("a closed param set is not a broken route", () => {
     }).catch((cause: unknown) => cause);
 
     const message = (failure as LoadError).message;
-    expect(message).toContain("fault in the route");
+    expect(message).toContain("the route answers 500: it threw on the server");
     expect(message).not.toContain("never prerendered");
   });
 
@@ -918,4 +918,83 @@ describe("a failed phase is explained with the request the load sent", () => {
     expect(posts.map((arrived) => arrived.url).sort()).toEqual(["/api/items/item-0", "/api/items/item-999999"]);
     expect(posts.every((arrived) => arrived.body === '{"v":"0"}' && arrived.headers["x-probe"] === "1")).toBe(true);
   }, 30_000);
+});
+
+// Measured: lobe-chat without KEY_VAULTS_SECRET answered 500 on 34 routes and
+// each failure said only that the route was at fault; supabase www and
+// ai-chatbot answered 500 for a service that was not configured.
+describe("a route that answers 5xx or 404 says what it answered", () => {
+  const fail = async (port: number, extra: object = {}) =>
+    (await runLoadPhase({ url: `http://127.0.0.1:${port}/api/x`, amount: 20, connections: 2, ...extra }).catch(
+      (cause: unknown) => cause
+    )) as LoadError;
+
+  it("quotes a JSON body and names the usual causes for a 500", async () => {
+    const port = await listen((_req, res) => {
+      res.statusCode = 500;
+      res.end('{"error":"API configuration error"}');
+    });
+    const failure = await fail(port);
+    expect(failure).toBeInstanceOf(LoadError);
+    expect(failure.message).toContain(
+      '— the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have'
+    );
+    expect(failure.message).toContain('. It said: {"error":"API configuration error"}');
+    expect(failure.message).not.toContain("fault in the route");
+    // A server error is a failure, never a quiet skip.
+    expect(failure.notAFault).toBeUndefined();
+  });
+
+  it("does not quote an HTML body", async () => {
+    const port = await listen((_req, res) => {
+      res.statusCode = 500;
+      res.end("<html><body>Internal Server Error</body></html>");
+    });
+    const failure = await fail(port);
+    expect(failure.message).toContain("the route answers 500");
+    expect(failure.message).not.toContain("It said");
+    expect(failure.message).not.toContain("<html>");
+  });
+
+  it("appends the last line the server logged", async () => {
+    const port = await listen((_req, res) => {
+      res.statusCode = 500;
+      res.end("{}");
+    });
+    const failure = await fail(port, {
+      serverLog: () => "boot ok\nError: KEY_VAULTS_SECRET is not set\n\n",
+    });
+    expect(failure.message).toContain(". The server logged: Error: KEY_VAULTS_SECRET is not set");
+    expect(failure.message).not.toContain("boot ok");
+  });
+
+  it("names the path a 404 was asked for and where to give it params", async () => {
+    const port = await listen((_req, res) => {
+      res.statusCode = 404;
+      res.end("not found");
+    });
+    const failure = await fail(port);
+    expect(failure.message).toContain("— the route answers 404 to /api/x: nothing is served at that path");
+    expect(failure.message).toContain('needs its path under "routes" in next-leak.config.json');
+    expect(failure.message).toContain(". It said: not found");
+    expect(failure.notAFault).toBeUndefined();
+  });
+
+  it("prefers the 5xx answer over --connections when the idle route fails alone", async () => {
+    // ai-chatbot: 0.3 s 500 when idle, timeouts under load. Here the first
+    // requests hang (load) and the later probe gets the 500.
+    let seen = 0;
+    const port = await listen((_req, res) => {
+      seen += 1;
+      if (seen <= 8) {
+        return; // never answers: a timeout
+      }
+      res.statusCode = 500;
+      res.end("db down");
+    });
+    const failure = await fail(port, { amount: 8, connections: 4 });
+    expect(failure.message).toContain("the route answers 500");
+    expect(failure.message).toContain(". It said: db down");
+    expect(failure.message).not.toContain("--connections");
+  }, 60_000);
 });
