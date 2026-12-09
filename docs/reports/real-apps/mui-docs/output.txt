@@ -1,0 +1,272 @@
+· module registry: 16855 modules · next 16.5.0
+· preflight: 522 of 522 routes answer 2xx
+· 522 routes discovered · estimated ≈ 3.8h–10.8h (one pass per route at 250 req/s; a route measured again, confirmed and settled can take 10× as long)
+· budget 30 min: 18 groups of static pages (522 pages)
+· measuring / (1/522)
+· 33 routes left · ≈ 29m at the pace so far
+· removed 150.7 MB of snapshots for / (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /about (2/522) as /about/
+· 30 routes left · ≈ 28m at the pace so far
+· removed 150.8 MB of snapshots for /about (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /blog (3/522) as /blog/
+· 30 routes left · ≈ 27m at the pace so far
+· removed 153.4 MB of snapshots for /blog (stable: never diffed; --keep-snapshots keeps them)
+· measuring /careers (4/522) as /careers/
+· diffing snapshots for /careers
+· 28 routes left · ≈ 26m at the pace so far
+· measuring /company/contact (5/522) as /company/contact/
+· diffing snapshots for /company/contact
+· 27 routes left · ≈ 25m at the pace so far
+· measuring /components (6/522) as /components/
+· diffing snapshots for /components
+· 26 routes left · ≈ 24m at the pace so far
+· measuring /core (7/522) as /core/
+· diffing snapshots for /core
+· 25 routes left · ≈ 23m at the pace so far
+· measuring /customers (8/522) as /customers/
+· 24 routes left · ≈ 22m at the pace so far
+· removed 153.2 MB of snapshots for /customers (stable: never diffed; --keep-snapshots keeps them)
+· measuring /design-kits (9/522) as /design-kits/
+· 23 routes left · ≈ 21m at the pace so far
+· removed 151.0 MB of snapshots for /design-kits (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /experiments (10/522) as /experiments/
+· 23 routes left · ≈ 20m at the pace so far
+· removed 153.1 MB of snapshots for /experiments (stable: never diffed; --keep-snapshots keeps them)
+· measuring /material-ui (11/522) as /material-ui/
+· 22 routes left · ≈ 20m at the pace so far
+· removed 150.7 MB of snapshots for /material-ui (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /performance/slider-emotion (12/522) as /performance/slider-emotion/
+· 21 routes left · ≈ 19m at the pace so far
+· removed 152.5 MB of snapshots for /performance/slider-emotion (stable: never diffed; --keep-snapshots keeps them)
+· measuring /premium-themes/onepirate (13/522) as /premium-themes/onepirate/
+· diffing snapshots for /premium-themes/onepirate
+· 20 routes left · ≈ 18m at the pace so far
+· measuring /pricing (14/522) as /pricing/
+· 18 routes left · ≈ 17m at the pace so far
+· removed 148.7 MB of snapshots for /pricing (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /production-error (15/522) as /production-error/
+· 17 routes left · ≈ 16m at the pace so far
+· removed 150.8 MB of snapshots for /production-error (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /system/api/box (16/522) as /system/api/box/
+· 16 routes left · ≈ 15m at the pace so far
+· removed 150.8 MB of snapshots for /system/api/box (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /templates (17/522) as /templates/
+· diffing snapshots for /templates
+· 15 routes left · ≈ 14m at the pace so far
+· measuring /x (18/522) as /x/
+· 14 routes left · ≈ 13m at the pace so far
+· removed 150.8 MB of snapshots for /x (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /blog/2019 (19/522) as /blog/2019/
+· 13 routes left · ≈ 12m at the pace so far
+· removed 150.7 MB of snapshots for /blog/2019 (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /careers/accessibility-engineer (20/522) as /careers/accessibility-engineer/
+· diffing snapshots for /careers/accessibility-engineer
+· 12 routes left · ≈ 11m at the pace so far
+· measuring /customers/athena (21/522) as /customers/athena/
+· diffing snapshots for /customers/athena
+· 11 routes left · ≈ 10m at the pace so far
+· measuring /experiments/autofocus (22/522) as /experiments/autofocus/
+· 10 routes left · ≈ 9m at the pace so far
+· removed 150.7 MB of snapshots for /experiments/autofocus (stable: never diffed; --keep-snapshots keeps them)
+· measuring /material-ui/about-the-lab (23/522) as /material-ui/about-the-lab/
+· diffing snapshots for /material-ui/about-the-lab
+· 9 routes left · ≈ 8m at the pace so far
+· measuring /performance/slider-jss (24/522) as /performance/slider-jss/
+· 8 routes left · ≈ 7m at the pace so far
+· removed 150.9 MB of snapshots for /performance/slider-jss (stable: never diffed; --keep-snapshots keeps them)
+· measuring /premium-themes/onepirate/forgot-password (25/522) as /premium-themes/onepirate/forgot-password/
+· diffing snapshots for /premium-themes/onepirate/forgot-password
+· 8 routes left · ≈ 7m at the pace so far
+· measuring /system/api/container (26/522) as /system/api/container/
+· diffing snapshots for /system/api/container
+· 6 routes left · ≈ 5m at the pace so far
+· measuring /blog/2019-developer-survey-results (27/522) as /blog/2019-developer-survey-results/
+· diffing snapshots for /blog/2019-developer-survey-results
+· 5 routes left · ≈ 5m at the pace so far
+· measuring /careers/account-executive (28/522) as /careers/account-executive/
+· diffing snapshots for /careers/account-executive
+· 4 routes left · ≈ 4m at the pace so far
+· measuring /customers/att (29/522) as /customers/att/
+· diffing snapshots for /customers/att
+· 3 routes left · ≈ 3m at the pace so far
+· measuring /experiments/blog/blog (30/522) as /experiments/blog/blog/
+· diffing snapshots for /experiments/blog/blog
+· 2 routes left · ≈ 2m at the pace so far
+· measuring /material-ui/all-components (31/522) as /material-ui/all-components/
+· 1 route left · ≈ 55s at the pace so far
+· removed 150.7 MB of snapshots for /material-ui/all-components (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /performance/system (32/522) as /performance/system/
+· removed 150.8 MB of snapshots for /performance/system (stable: never diffed; --keep-snapshots keeps them)
+· the 30 min time budget ended: 490 routes not selected — --all measures every route
+next-leak — /tmp/work/mui/docs
+
+  ▲ /  pressure  (+0.12 MB/1000 req)  heap 81.1 MB → 80.8 MB → 81.2 MB → 81.4 MB → 81.5 MB
+      what it retains between cycles grows by less each time and is levelling off, so the rate above is not the finding: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ▲ peak pressure: peaked at 669.5 MB rss under load while retaining 80.8 MB — a container sized on what it retains dies on what it reaches; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 8.56 MB of arrayBuffers between collections that a GC took back (8.6x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  ▲ /about  pressure  (+0.12 MB/1000 req)  heap 81.1 MB → 80.8 MB → 81.3 MB → 81.4 MB → 81.5 MB
+      what it retains between cycles grows by less each time and is levelling off, so the rate above is not the finding: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ▲ peak pressure: peaked at 671.8 MB rss under load while retaining 80.8 MB — a container sized on what it retains dies on what it reaches; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 5.84 MB of arrayBuffers between collections that a GC took back (5.8x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  ✔ /blog  stable  (+0.00 MB/1000 req)  heap 82.7 MB → 83.9 MB → 83.3 MB → 83.5 MB → 83.6 MB
+  ▲ /blog/2019  pressure  (+0.12 MB/1000 req)  heap 81.0 MB → 80.8 MB → 81.2 MB → 81.4 MB → 81.5 MB
+      what it retains between cycles grows by less each time and is levelling off, so the rate above is not the finding: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ▲ peak pressure: peaked at 667.4 MB rss under load while retaining 80.8 MB — a container sized on what it retains dies on what it reaches; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 9.00 MB of arrayBuffers between collections that a GC took back (9.0x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  ~ /blog/2019-developer-survey-results  saturating  (+0.12 MB/1000 req)  heap 81.1 MB → 80.8 MB → 81.2 MB → 81.4 MB → 81.5 MB
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      ▲ peak pressure: peaked at 660.9 MB rss under load while retaining 80.8 MB — a container sized on what it retains dies on what it reaches; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 9.88 MB of arrayBuffers between collections that a GC took back (9.9x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      ↳ new [code] (code) 0.6 MB in 96 objects — #code[.code]
+      ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
+      ↳ new [code]  0.0 MB — next (framework)
+  ~ /careers  saturating  (+0.12 MB/1000 req)  heap 81.0 MB → 80.8 MB → 81.3 MB → 81.4 MB → 81.5 MB
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      ▲ peak pressure: peaked at 661.7 MB rss under load while retaining 80.8 MB — a container sized on what it retains dies on what it reaches; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 8.51 MB of arrayBuffers between collections that a GC took back (8.5x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      culprit: next (framework)
+      ↳ new [code] (code) 0.5 MB in 91 objects — next (framework)
+      ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
+      ↳ new [code]  0.0 MB — next (framework)
+  ~ /careers/accessibility-engineer  saturating  (+0.12 MB/1000 req)  heap 81.0 MB → 80.8 MB → 81.3 MB → 81.4 MB → 81.5 MB
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      ▲ peak pressure: peaked at 658.3 MB rss under load while retaining 80.8 MB — a container sized on what it retains dies on what it reaches; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 5.34 MB of arrayBuffers between collections that a GC took back (5.3x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      culprit: next (framework)
+      ↳ new [code] (code) 0.6 MB in 98 objects — next (framework)
+      ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
+      ↳ new [code]  0.0 MB — next (framework)
+  ~ /careers/account-executive  saturating  (+0.12 MB/1000 req)  heap 81.1 MB → 80.8 MB → 81.2 MB → 81.4 MB → 81.5 MB
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      ▲ peak pressure: peaked at 653.0 MB rss under load while retaining 80.8 MB — a container sized on what it retains dies on what it reaches; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 10.73 MB of arrayBuffers between collections that a GC took back (10.7x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      culprit: next (Next server) (framework)
+      ↳ new [code] (code) 0.6 MB in 94 objects — next (Next server) (framework)
+      ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
+      ↳ new [code]  0.0 MB — next (framework)
+  ~ /company/contact  saturating  (+0.13 MB/1000 req)  heap 81.1 MB → 80.8 MB → 81.3 MB → 81.4 MB → 81.6 MB
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      ▲ peak pressure: peaked at 648.1 MB rss under load while retaining 80.8 MB — a container sized on what it retains dies on what it reaches; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 6.67 MB of arrayBuffers between collections that a GC took back (6.7x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      ↳ new [code] (code) 0.6 MB in 97 objects — #code[.code]
+      ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
+      ↳ new [code]  0.0 MB — (code)#code[.instruction_stream] <- system / CodeWrapper#hidden[.0] <- system / WeakArrayList#hidden[.262] <- system / Map#object shape[.dependent_code] <- Object#object[.map] <- EventEmitter#object[.__proto__] <- SecurePair#closure[.prototype]
+  ~ /components  saturating  (+0.11 MB/1000 req)  heap 81.1 MB → 80.8 MB → 81.2 MB → 81.4 MB → 81.5 MB
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      ▲ peak pressure: peaked at 670.3 MB rss under load while retaining 80.8 MB — a container sized on what it retains dies on what it reaches; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 6.63 MB of arrayBuffers between collections that a GC took back (6.6x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      ↳ new [code] (code) 0.5 MB in 92 objects — #code[.code]
+      ↳ grown [object] Object 0.1 MB — next (framework)
+      ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
+  ~ /core  saturating  (+0.11 MB/1000 req)  heap 81.1 MB → 80.8 MB → 81.3 MB → 81.4 MB → 81.4 MB
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      ▲ peak pressure: peaked at 653.5 MB rss under load while retaining 80.8 MB — a container sized on what it retains dies on what it reaches; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 7.33 MB of arrayBuffers between collections that a GC took back (7.3x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      culprit: next (Next server) (framework)
+      ↳ new [code] (code) 0.6 MB in 87 objects — next (Next server) (framework)
+      ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
+      ↳ new [code]  0.0 MB — next (framework)
+  ✔ /customers  stable  (+0.00 MB/1000 req)  heap 82.5 MB → 85.1 MB → 83.1 MB → 83.3 MB → 83.4 MB
+  ~ /customers/athena  saturating  (+0.12 MB/1000 req)  heap 81.1 MB → 80.8 MB → 81.3 MB → 81.4 MB → 81.5 MB
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      ▲ peak pressure: peaked at 653.8 MB rss under load while retaining 80.8 MB — a container sized on what it retains dies on what it reaches; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 15.18 MB of arrayBuffers between collections that a GC took back (15.2x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      ↳ new [code] (code) 0.6 MB in 95 objects — #code[.code]
+      ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
+      ↳ new [code]  0.0 MB — next (framework)
+  ~ /customers/att  saturating  (+0.11 MB/1000 req)  heap 81.1 MB → 80.8 MB → 81.3 MB → 81.4 MB → 81.5 MB
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      ▲ peak pressure: peaked at 684.4 MB rss under load while retaining 80.8 MB — a container sized on what it retains dies on what it reaches; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 6.38 MB of arrayBuffers between collections that a GC took back (6.4x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      culprit: next (Next server) (framework)
+      ↳ new [code] (code) 0.6 MB in 88 objects — next (Next server) (framework)
+      ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
+      ↳ new [code]  0.0 MB — next (Next server) (framework)
+  ▲ /design-kits  pressure  (+0.11 MB/1000 req)  heap 81.1 MB → 80.8 MB → 81.2 MB → 81.4 MB → 81.5 MB
+      what it retains between cycles grows by less each time and is levelling off, so the rate above is not the finding: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ▲ peak pressure: peaked at 673.3 MB rss under load while retaining 80.8 MB — a container sized on what it retains dies on what it reaches; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 6.15 MB of arrayBuffers between collections that a GC took back (6.2x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  ✔ /experiments  stable  (+0.00 MB/1000 req)  heap 82.2 MB → 84.8 MB → 84.1 MB → 83.2 MB → 83.1 MB
+  ✔ /experiments/autofocus  stable  (+0.00 MB/1000 req)  heap 81.0 MB → 83.4 MB → 81.6 MB → 81.6 MB → 81.5 MB
+      ▲ unreclaimed: held 4.47 MB of arrayBuffers between collections that a GC took back (4.5x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  ~ /experiments/blog/blog  saturating  (+0.11 MB/1000 req)  heap 81.1 MB → 80.8 MB → 81.2 MB → 81.4 MB → 81.4 MB
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      ▲ peak pressure: peaked at 661.8 MB rss under load while retaining 80.8 MB — a container sized on what it retains dies on what it reaches; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 9.20 MB of arrayBuffers between collections that a GC took back (9.2x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      ↳ new [code] (code) 0.6 MB in 88 objects — #code[.code]
+      ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
+      ↳ new [code]  0.0 MB — next (framework)
+  ▲ /material-ui  pressure  (+0.12 MB/1000 req)  heap 81.5 MB → 80.8 MB → 81.3 MB → 81.5 MB → 81.5 MB
+      what it retains between cycles grows by less each time and is levelling off, so the rate above is not the finding: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ▲ peak pressure: peaked at 696.8 MB rss under load while retaining 80.8 MB — a container sized on what it retains dies on what it reaches; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 6.41 MB of arrayBuffers between collections that a GC took back (6.4x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  ~ /material-ui/about-the-lab  saturating  (+0.12 MB/1000 req)  heap 81.1 MB → 80.8 MB → 81.3 MB → 81.4 MB → 81.5 MB
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      ▲ peak pressure: peaked at 659.0 MB rss under load while retaining 80.8 MB — a container sized on what it retains dies on what it reaches; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 4.33 MB of arrayBuffers between collections that a GC took back (4.3x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      ↳ new [code] (code) 0.7 MB in 100 objects — #code[.code]
+      ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
+      ↳ new [code]  0.0 MB — (code)#code[.instruction_stream] <- system / CodeWrapper#hidden[.0] <- system / WeakArrayList#hidden[.0] <- system / Map#object shape[.dependent_code] <- Object#object[.map] <- Module#object[.<symbol node:module_export>] <- (object properties)#array[.1549]
+  ▲ /material-ui/all-components  pressure  (+0.12 MB/1000 req)  heap 81.0 MB → 80.8 MB → 81.3 MB → 81.4 MB → 81.5 MB
+      what it retains between cycles grows by less each time and is levelling off, so the rate above is not the finding: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ▲ peak pressure: peaked at 670.5 MB rss under load while retaining 80.8 MB — a container sized on what it retains dies on what it reaches; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 6.03 MB of arrayBuffers between collections that a GC took back (6.0x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  ✔ /performance/slider-emotion  stable  (+0.00 MB/1000 req)  heap 81.0 MB → 83.5 MB → 82.6 MB → 81.8 MB → 81.7 MB
+      ▲ unreclaimed: held 2.08 MB of arrayBuffers between collections that a GC took back (2.1x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  ✔ /performance/slider-jss  stable  (+0.00 MB/1000 req)  heap 81.1 MB → 83.5 MB → 82.6 MB → 81.8 MB → 81.7 MB
+      ▲ unreclaimed: held 3.55 MB of arrayBuffers between collections that a GC took back (3.6x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  ✔ /performance/system  stable  (+0.00 MB/1000 req)  heap 81.0 MB → 83.5 MB → 81.7 MB → 81.6 MB → 81.5 MB
+      ▲ unreclaimed: held 3.80 MB of arrayBuffers between collections that a GC took back (3.8x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  ~ /premium-themes/onepirate  saturating  (+0.12 MB/1000 req)  heap 81.0 MB → 80.8 MB → 81.3 MB → 81.4 MB → 81.5 MB
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      ▲ peak pressure: peaked at 657.2 MB rss under load while retaining 80.8 MB — a container sized on what it retains dies on what it reaches; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 7.53 MB of arrayBuffers between collections that a GC took back (7.5x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      ↳ new [code] (code) 0.5 MB in 95 objects — #code[.code]
+      ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
+      ↳ new [code]  0.0 MB — next (framework)
+  ~ /premium-themes/onepirate/forgot-password  saturating  (+0.09 MB/1000 req)  heap 81.0 MB → 81.0 MB → 81.3 MB → 81.4 MB → 81.5 MB
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      ▲ peak pressure: peaked at 659.9 MB rss under load while retaining 81.0 MB — a container sized on what it retains dies on what it reaches; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 5.07 MB of arrayBuffers between collections that a GC took back (5.1x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      culprit: next (framework)
+      ↳ new [code] (code) 0.6 MB in 95 objects — next (framework)
+      ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
+      ↳ new [code]  0.0 MB — next (framework)
+  ▲ /pricing  pressure  (+0.12 MB/1000 req)  heap 76.9 MB → 80.8 MB → 81.2 MB → 81.4 MB → 81.5 MB
+      what it retains between cycles grows by less each time and is levelling off, so the rate above is not the finding: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ▲ peak pressure: peaked at 762.8 MB rss under load while retaining 80.8 MB — a container sized on what it retains dies on what it reaches; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 4.51 MB of arrayBuffers between collections that a GC took back (4.5x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  ▲ /production-error  pressure  (+0.12 MB/1000 req)  heap 81.1 MB → 80.8 MB → 81.3 MB → 81.4 MB → 81.5 MB
+      what it retains between cycles grows by less each time and is levelling off, so the rate above is not the finding: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ▲ peak pressure: peaked at 660.7 MB rss under load while retaining 80.8 MB — a container sized on what it retains dies on what it reaches; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 6.63 MB of arrayBuffers between collections that a GC took back (6.6x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  ▲ /system/api/box  pressure  (+0.12 MB/1000 req)  heap 81.1 MB → 80.8 MB → 81.2 MB → 81.4 MB → 81.5 MB
+      what it retains between cycles grows by less each time and is levelling off, so the rate above is not the finding: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ▲ peak pressure: peaked at 668.0 MB rss under load while retaining 80.8 MB — a container sized on what it retains dies on what it reaches; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 5.33 MB of arrayBuffers between collections that a GC took back (5.3x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  ~ /system/api/container  saturating  (+0.12 MB/1000 req)  heap 81.1 MB → 80.8 MB → 81.3 MB → 81.4 MB → 81.5 MB
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      ▲ peak pressure: peaked at 648.5 MB rss under load while retaining 80.8 MB — a container sized on what it retains dies on what it reaches; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 5.30 MB of arrayBuffers between collections that a GC took back (5.3x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      ↳ new [code] (code) 0.6 MB in 100 objects — #code[.code]
+      ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
+      ↳ new [code]  0.0 MB — next (framework)
+  ~ /templates  saturating  (+0.12 MB/1000 req)  heap 81.0 MB → 80.8 MB → 81.2 MB → 81.4 MB → 81.5 MB
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      ▲ peak pressure: peaked at 656.9 MB rss under load while retaining 80.8 MB — a container sized on what it retains dies on what it reaches; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 8.44 MB of arrayBuffers between collections that a GC took back (8.4x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      ↳ new [code] (code) 0.6 MB in 97 objects — #code[.code]
+      ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
+      ↳ new [code]  0.0 MB — next (framework)
+  ▲ /x  pressure  (+0.12 MB/1000 req)  heap 81.6 MB → 80.8 MB → 81.3 MB → 81.4 MB → 81.5 MB
+      what it retains between cycles grows by less each time and is levelling off, so the rate above is not the finding: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ▲ peak pressure: peaked at 680.1 MB rss under load while retaining 80.8 MB — a container sized on what it retains dies on what it reaches; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 11.75 MB of arrayBuffers between collections that a GC took back (11.7x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+
+note: 14 routes saturate along the same curve (about +0.12 MB/1000 req, ending near 81 MB: /blog/2019-developer-survey-results, /careers, /careers/accessibility-engineer, /careers/account-executive, /company/contact and 9 more): growth that does not change with the route is the server they share filling its own caches, one finding rather than 14
+
+measured 32 of 522 discovered route(s) — 490 not selected (budget): --all measures them; the rest is not a verdict about your app
+judged over 4 cycles × 2000 requests, growth gate 256 KiB/cycle (+0.13 MB/1000 req), heap cap 512 MB
+snapshots and run.json: /tmp/work/out-mui/2026-12-09T20-43-55-779Z
+report: /tmp/work/out-mui/2026-12-09T20-43-55-779Z/report.html
+· 30 heap snapshot(s) kept under /tmp/work/out-mui/2026-12-09T20-43-55-779Z: they hold what was in the process's memory (tokens, cookies, user data). Do not attach them to public issues; run.json is enough
