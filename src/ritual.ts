@@ -68,11 +68,53 @@ export type RitualOptions = {
   revalidationDriven?: boolean;
   /** Receives a line when the run decides something about its load or a phase runs long. */
   progress?: (message: string) => void;
+  /**
+   * Asked once, after the warm-up, with the rate the route answered at and what
+   * the cycles are about to do. Returns null to go on, or what to stop with:
+   * the server is closed and `PassDeferred` is thrown before any cycle.
+   */
+  afterWarmup?: (warmup: WarmupRate) => { projectedSeconds: number } | null;
   /** Emulate clients that disconnect before the response arrives. */
   abandonAfterMs?: number;
   /** Where that deadline starts. Defaults to `first-byte`. */
   abandonFrom?: AbandonOrigin;
 };
+
+/** What the warm-up showed, and what the cycles that follow would run at. */
+export type WarmupRate = {
+  /** Requests answered 2xx per second during the warm-up (which runs at 10 connections). */
+  requestsPerSecond: number;
+  /**
+   * Connections the cycles will use: 10 when a slow render moved them there, the
+   * run's own when it chose them, else the default of 100. The rate above is
+   * the warm-up's own either way: what 100 would do is not known before it runs.
+   */
+  cycleConnections: number;
+  cycles: number;
+  loadRequests: number;
+  idleMs: number;
+};
+
+/**
+ * Thrown after the warm-up when the caller asked to stop there: the pass was
+ * not run. Carries the rate and what the pass was projected to take.
+ */
+export class PassDeferred extends Error {
+  readonly requestsPerSecond: number;
+  readonly projectedSeconds: number;
+  /** Set when the pass would start at fewer connections than the default. */
+  readonly connections?: number;
+
+  constructor(requestsPerSecond: number, projectedSeconds: number, connections?: number) {
+    super(`pass deferred: ${requestsPerSecond.toFixed(1)} req/s, about ${Math.round(projectedSeconds)} s`);
+    this.name = "PassDeferred";
+    this.requestsPerSecond = requestsPerSecond;
+    this.projectedSeconds = projectedSeconds;
+    if (connections !== undefined) {
+      this.connections = connections;
+    }
+  }
+}
 
 export type PhaseTiming = {
   phase: string;
@@ -634,6 +676,19 @@ export async function runRitual(
         slowStart = slow;
       }
     }
+    if (options.afterWarmup !== undefined && warmup.ok2xx > 0 && warmup.durationSeconds > 0) {
+      const requestsPerSecond = warmup.ok2xx / warmup.durationSeconds;
+      const stop = options.afterWarmup({
+        requestsPerSecond,
+        cycleConnections: connections,
+        cycles,
+        loadRequests,
+        idleMs,
+      });
+      if (stop !== null) {
+        throw new PassDeferred(requestsPerSecond, stop.projectedSeconds, slowStart?.connections);
+      }
+    }
     const baseline = await timed("baseline snapshot", () =>
       requestSnapshot(control, "baseline", options.workDir)
     );
@@ -764,7 +819,7 @@ export async function runRitual(
       throw new Error(death.reason);
     }
     const missing = explainMissingStandaloneFile(app.stderr?.() ?? "");
-    if (missing !== null && cause instanceof Error && !(cause instanceof RenderRedirect)) {
+    if (missing !== null && cause instanceof Error && !(cause instanceof RenderRedirect) && !(cause instanceof PassDeferred)) {
       cause.message = `${cause.message} — ${missing}`;
     }
     throw cause;

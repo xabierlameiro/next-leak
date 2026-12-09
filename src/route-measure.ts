@@ -67,8 +67,10 @@ function nodePathOption(
   return nodePath === undefined ? {} : { nodePath };
 }
 
+type RitualOptions = Parameters<MeasurementContext["deps"]["ritual"]>[0];
+
 type Pass =
-  | { cycles?: number; dirSuffix: string; nodePath?: string; connections?: number; maxOldSpaceMb?: number }
+  | { cycles?: number; dirSuffix: string; nodePath?: string; connections?: number; maxOldSpaceMb?: number; afterWarmup?: RitualOptions["afterWarmup"] }
   | undefined;
 
 /**
@@ -179,6 +181,7 @@ async function ritualOptionsFor(
     ...(options.warmupRequests !== undefined && { warmupRequests: options.warmupRequests }),
     ...(options.loadRequests !== undefined && { loadRequests: options.loadRequests }),
     ...connectionsOption(options, pass?.connections),
+    ...(pass?.afterWarmup !== undefined && { afterWarmup: pass.afterWarmup }),
     ...(cycles !== undefined && { cycles }),
     ...(options.idleMs !== undefined && { idleMs: options.idleMs }),
     ...heapLimitOption(options, pass?.maxOldSpaceMb),
@@ -307,7 +310,6 @@ function messageOf(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
-type RitualOptions = Parameters<MeasurementContext["deps"]["ritual"]>[0];
 
 /**
  * The ritual, started once more on another port when the first one was taken.
