@@ -6,9 +6,9 @@ import { effectiveVerdict, resolveCycles, settleCycles, type WarningCode } from 
 import { paceNote, passSecondsAt } from "./eta.js";
 import type { DiscoveredRoute } from "./manifests.js";
 import type { NodeBinary } from "./node-binaries.js";
-import { HeapExhaustedError, RITUAL_DEFAULTS } from "./ritual.js";
+import { HeapExhaustedError, RITUAL_DEFAULTS, SLOW_ROUTE_CONNECTIONS } from "./ritual.js";
 import type { TrendVerdict } from "./trend.js";
-import { measureRoute } from "./route-measure.js";
+import { isRevalidationDriven, measureRoute } from "./route-measure.js";
 import type {
   MeasuredRoute,
   MeasurementContext,
@@ -872,7 +872,7 @@ async function measureWithResolution(
       });
     }
     if (roomier !== null || !timedOutUnderLoad(context, cause) || !retryFits("the 10-connection pass")) {
-      return unmeasured(cause);
+      return unmeasured(withProjection(context, route, requestPath, cause));
     }
     progress(
       `${label} timed out under ${RITUAL_DEFAULTS.connections} connections ` +
@@ -997,18 +997,6 @@ function roomierRetry(
 const MB = 1024 * 1024;
 
 /**
- * Connections a route is loaded with after it timed out at the run's default.
- *
- * The default of 100 assumes a route that answers in milliseconds. A page that
- * renders for tens of milliseconds of CPU queues behind itself instead: on
- * tailwindcss.com, `/docs/installation/framework-guides/[...slug]` answers in
- * 0.13–0.26 s alone and lost 80 of 2000 requests to autocannon's 10 s timeout at
- * 100 connections, and `/docs/[slug]` served 22.4 req/s. Ten is what warm-up
- * already uses, and every one of those routes passed warm-up.
- */
-const SLOW_ROUTE_CONNECTIONS = 10;
-
-/**
  * Whether a first pass failed only because requests timed out at a concurrency
  * the user did not choose. Error responses are the route's fault and are not
  * retried; a `--connections` the user set is theirs to lower.
@@ -1018,11 +1006,46 @@ function timedOutUnderLoad(context: MeasurementContext, cause: unknown): cause i
     cause instanceof LoadError &&
     cause.result.timeouts > 0 &&
     cause.result.non2xx === 0 &&
+    // A pass that already ran at 10 (the ritual started there) has nothing
+    // fewer to be retried with.
+    (cause.connections === undefined || cause.connections > SLOW_ROUTE_CONNECTIONS) &&
     context.options.connections === undefined &&
     context.routeConfig.abandonAfterMs === undefined &&
     context.options.signal?.aborted !== true &&
     slowPassSeconds(context, cause.result) <= SLOW_PASS_LIMIT_SECONDS
   );
+}
+
+/**
+ * Adds to the failure of a revalidation-driven route what the 10-connection
+ * pass would have cost, when that is the reason it was not started: the
+ * 30-minute limit. Fewer connections do not make a render faster (chakra-ui
+ * `/blog/[slug]`: 8000 renders at ~10 req/s), so the answer is fewer requests.
+ */
+export function withProjection(
+  context: MeasurementContext,
+  route: DiscoveredRoute,
+  requestPath: string,
+  cause: unknown
+): unknown {
+  if (
+    !(cause instanceof LoadError) ||
+    cause.result.timeouts === 0 ||
+    cause.result.non2xx !== 0 ||
+    context.options.connections !== undefined ||
+    !isRevalidationDriven(context, route, requestPath)
+  ) {
+    return cause;
+  }
+  const seconds = slowPassSeconds(context, cause.result);
+  if (!Number.isFinite(seconds) || seconds <= SLOW_PASS_LIMIT_SECONDS) {
+    return cause;
+  }
+  cause.message =
+    `${cause.message}. Measuring it again with ${SLOW_ROUTE_CONNECTIONS} connections was not started: at ` +
+    `the pace it answered the pass would take about ${Math.round(seconds / 60)} min, over the ` +
+    `${SLOW_PASS_LIMIT_SECONDS / 60} min limit — lower --requests`;
+  return cause;
 }
 
 /**
