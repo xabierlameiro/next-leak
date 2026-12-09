@@ -16,7 +16,15 @@ import {
 } from "./manifests.js";
 import { extractModuleRegistry } from "./module-registry.js";
 import { loadRouteConfig, mixesMarkers, requestFor, requestHeaders, resolveRoutePath, ROUTE_CONFIG_FILE, type RouteConfig } from "./route-config.js";
-import { describeGroups, groupByCause, judgeAnswers, noRouteServes, runPreflight, summarize } from "./preflight.js";
+import {
+  describeGroups,
+  groupByCause,
+  judgeAnswers,
+  noRouteServes,
+  runPreflight,
+  stoppedByPreflight,
+  summarize,
+} from "./preflight.js";
 import { prerenderedErrorStatus, prerenderedPathsFor, servedPath } from "./route-guidance.js";
 import { RITUAL_DEFAULTS, runRitual } from "./ritual.js";
 import { readNextVersion } from "./signatures.js";
@@ -855,6 +863,9 @@ export async function runMeasurement(
   }
 
   const report = buildReport();
+  if (stopped) {
+    stoppedByPreflight.add(report);
+  }
   await writeEvidenceBundle(report, workDir);
   await persist(report);
   if (options.keepRuns !== undefined) {

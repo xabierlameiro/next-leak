@@ -1,6 +1,6 @@
 import http from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
-import { describeServerError, describeUnprerenderedParams, lastLogged, LoadError, runLoadPhase, slowRouteNote } from "./load.js";
+import { describeServerError, describeUnprerenderedParams, lastLogged, LoadError, runLoadPhase, slowRouteNote, usefulLogLine } from "./load.js";
 
 let server: http.Server | undefined;
 
@@ -1030,5 +1030,20 @@ describe("a 5xx on a revalidation-driven request", () => {
     expect(message).toContain("x-prerender-revalidate");
     expect(message).toContain("prerendered copy");
     expect(describeServerError({ status: 500, body: "", location: null }, undefined)).not.toContain("prerendered copy");
+  });
+});
+
+describe("usefulLogLine on a printed error object", () => {
+  it("quotes the error, not the last property of the object", () => {
+    const log = "[auth][error] AdapterError: connect ECONNREFUSED 127.0.0.1:5432\n  at connect (pg.js:1:1)\n{\n  type: 'AdapterError',\n  provider: 'guest'\n}\n";
+    expect(usefulLogLine(log)).toBe("[auth][error] AdapterError: connect ECONNREFUSED 127.0.0.1:5432");
+  });
+
+  it("takes the first line of the last block when no line carries an error marker", () => {
+    expect(usefulLogLine("guest sign-in failed {\n  provider: 'guest'\n}\n")).toBe("guest sign-in failed {");
+  });
+
+  it("finds an error marker after a prefix", () => {
+    expect(usefulLogLine("⨯ [TypeError: fetch failed]\n  provider: 'guest'\n}")).toBe("[TypeError: fetch failed]");
   });
 });

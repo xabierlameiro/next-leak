@@ -219,3 +219,46 @@ describe("runPreflight", () => {
     expect(dead).toBeNull();
   });
 });
+
+describe("redirects to one destination (ai-chatbot)", () => {
+  const guest = (route: string) =>
+    answer(route, 307, { location: `/api/auth/guest?redirectUrl=${encodeURIComponent(route)}` });
+  const answers = [
+    guest("/api/chat"),
+    guest("/api/history"),
+    guest("/api/vote"),
+    guest("/api/files"),
+    answer("/api/auth/guest", 500, {}, "Error: connect ECONNREFUSED\n  provider: 'guest'\n}"),
+  ];
+
+  it("groups redirects whose Location differs only in its query into one cause, showing the path", () => {
+    const groups = groupByCause(judgeAnswers(answers));
+    expect(groups.map((g) => g.count)).toEqual([4, 1]);
+    const lines = describeGroups(groups, 5);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain("4 of 5 routes (/api/chat, /api/history, /api/vote, …)");
+    expect(lines[0]).toContain('to "/api/auth/guest"');
+    expect(lines[0]).not.toContain("redirectUrl");
+  });
+
+  it("does not say to measure a destination that was probed and answered 500; says what it answered", () => {
+    const [line] = describeGroups(groupByCause(judgeAnswers(answers)), 5);
+    expect(line).not.toContain("measure that route instead");
+    expect(line).toContain("every one of them redirects (307)");
+    expect(line).toContain("which answers 500 itself");
+    for (const verdict of judgeAnswers(answers).filter((v) => v.status3xxLocation !== null)) {
+      expect(verdict.reason).toContain("which answers 500 itself");
+    }
+  });
+
+  it("keeps today's advice when the destination was not probed", () => {
+    const lines = describeGroups(groupByCause(judgeAnswers([guest("/a"), guest("/b"), answer("/c", 200)])), 3);
+    expect(lines[0]).toContain('2 of 3 routes (/a, /b): the route redirects (307) to "/api/auth/guest" — measure that route instead');
+  });
+
+  it("names a single route without a count, and several with a capped list", () => {
+    const one = describeGroups(groupByCause(judgeAnswers(answers)), 5)[1];
+    expect(one?.startsWith("/api/auth/guest: the route answers 500")).toBe(true);
+    expect(one).toContain("The server logged: Error: connect ECONNREFUSED");
+  });
+});

@@ -21,6 +21,7 @@ import {
 import { warrantsIssueDraft } from "./confidence.js";
 import { minGrowthFor } from "./trend.js";
 import { failOnMatches } from "./fail-on.js";
+import { formatReport } from "./report.js";
 import { makeRunReport } from "./run-report.fixture.js";
 import type { TrendVerdict } from "./trend.js";
 
@@ -3929,6 +3930,20 @@ describe("preflight", () => {
     );
     return { report, events, progress, preflights: () => preflights };
   }
+
+  it("stops with a short report: the cause once, no judged-over line, no sample-params block", async () => {
+    const cause = "Error: `KEY_VAULTS_SECRET` is not set, please set it in your environment variables.";
+    const same = asked(500, { logged: cause });
+    const { report, progress } = await run(["/a", "/b", "/c", "/p/[id]"], { "/a": same, "/b": same, "/c": same });
+    const printed = formatReport(report);
+    expect(printed).not.toContain("judged over");
+    expect(printed).not.toContain("sample params");
+    expect(printed).toContain("3 routes (/a, /b, /c): the cause is printed above");
+    expect(printed.split("KEY_VAULTS_SECRET").length - 1).toBe(0);
+    expect(progress.join("\n").split("KEY_VAULTS_SECRET").length - 1).toBe(1);
+    // run.json keeps every route with its reason.
+    expect(report.routes.filter((r) => r.status === "failed" && r.reason.includes("KEY_VAULTS_SECRET"))).toHaveLength(3);
+  });
 
   it("stops with one grouped message and no pass when every route answers 500 with the same log line", async () => {
     const same = asked(500, { logged: "Error: KEY_VAULTS_SECRET is not set" });
