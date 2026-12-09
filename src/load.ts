@@ -25,6 +25,11 @@ export type LoadPhaseOptions = {
    * silently measure garbage. Default: 0.01 (1%).
    */
   maxErrorRatio?: number;
+  /**
+   * What the measured server has written to stderr so far. Read only when a
+   * route answers 5xx, to quote the line the app logged for it.
+   */
+  serverLog?: () => string;
 };
 
 export type LoadPhaseResult = {
@@ -65,9 +70,61 @@ function saying(body: string): string {
   return `. It said: ${shown}`;
 }
 
+/** The last non-empty line the server logged, bounded like a quoted body. */
+function lastLogged(serverLog: (() => string) | undefined): string {
+  const line = (serverLog?.() ?? "")
+    .split("\n")
+    .map((part) => part.trim())
+    .filter((part) => part !== "")
+    .pop();
+  if (line === undefined) {
+    return "";
+  }
+  const shown = line.length > QUOTED_BODY_LIMIT ? `${line.slice(0, QUOTED_BODY_LIMIT)}…` : line;
+  return `. The server logged: ${shown}`;
+}
+
+type Probe = { status: number; body: string; location: string | null };
+
+/** One request shaped like the load's own, redirects not followed. */
+async function probeRoute(
+  url: string,
+  headers: Record<string, string> | undefined,
+  request: RouteRequest | undefined
+): Promise<Probe | null> {
+  try {
+    const response = await fetch(url, {
+      redirect: "manual",
+      signal: AbortSignal.timeout(10_000),
+      ...probeInit(request),
+      ...(headers !== undefined && { headers }),
+    });
+    const body = await response.text().catch(() => "");
+    return { status: response.status, body, location: response.headers.get("location") };
+  } catch {
+    return null;
+  }
+}
+
 /**
- * What a route that answers no request with a 2xx is telling the client, when
- * that is not a fault in the route.
+ * A route that throws on the server. Measured: lobe-chat started without
+ * KEY_VAULTS_SECRET answered 500 on all 34 routes, supabase www answers 500
+ * `{"error":"API configuration error"}` on routes whose external service is not
+ * configured, and ai-chatbot's `/api/auth/guest` answers 500 in 0.3 s when
+ * Postgres is unreachable. In each the app said why and the run did not.
+ */
+function describeServerError(probe: Probe, serverLog: (() => string) | undefined): string {
+  return (
+    `the route answers ${probe.status}: it threw on the server, and the usual causes are an ` +
+    `environment variable or a service (a database, an API key) this run did not have — ` +
+    `next-leak starts the build with the environment it was launched from, so launch it with ` +
+    `what the route needs${saying(probe.body)}${lastLogged(serverLog)}`
+  );
+}
+
+/**
+ * What a route that answers no request with a 2xx is telling the client, and
+ * whether that is not a fault in the route.
  *
  * A localized app answers `/` with a 307 to `/es`. A product's API answers 401
  * until the request carries a session, and a handler that only exports `POST`
@@ -82,47 +139,65 @@ function saying(body: string): string {
 async function describeAnswer(
   url: string,
   headers: Record<string, string> | undefined,
-  request: RouteRequest | undefined
-): Promise<string | null> {
+  request: RouteRequest | undefined,
+  serverLog?: () => string
+): Promise<{ message: string; notAFault: boolean } | null> {
   const method = request?.method ?? "GET";
-  try {
-    const response = await fetch(url, {
-      redirect: "manual",
-      ...probeInit(request),
-      ...(headers !== undefined && { headers }),
-    });
-    const body = await response.text().catch(() => "");
-    const { status } = response;
-    const location = response.headers.get("location");
-    if (status >= 300 && status < 400 && location !== null) {
-      return `the route redirects (${status}) to "${location}" — measure that route instead`;
-    }
-    if (status === 401 || status === 403) {
-      return (
-        `the route answers ${status}: it wants credentials this run did not send — set the ` +
+  const probe = await probeRoute(url, headers, request);
+  if (probe === null) {
+    return null;
+  }
+  const { status, body, location } = probe;
+  const turnedAway = (message: string) => ({ message, notAFault: true });
+  if (status >= 300 && status < 400 && location !== null) {
+    return turnedAway(`the route redirects (${status}) to "${location}" — measure that route instead`);
+  }
+  if (status === 401 || status === 403) {
+    return turnedAway(
+      `the route answers ${status}: it wants credentials this run did not send — set the ` +
         `header it expects (a cookie, an authorization token) under "headers" in ${ROUTE_CONFIG_FILE}`
-      );
-    }
-    if (status === 400 || status === 422) {
-      // With a body configured, the body is what the route read and refused;
-      // pointing at "query" then has someone fixing the wrong key.
-      return request?.body === undefined
+    );
+  }
+  if (status === 400 || status === 422) {
+    // With a body configured, the body is what the route read and refused;
+    // pointing at "query" then has someone fixing the wrong key.
+    return turnedAway(
+      request?.body === undefined
         ? `the route answers ${status}: it rejects the request as sent, most often for a query ` +
             `string it requires — give it one under "query" in ${ROUTE_CONFIG_FILE}${saying(body)}`
         : `the route answers ${status}: it rejects the request as sent, most often for its body — ` +
             `check the "body" this route has under "requests" in ${ROUTE_CONFIG_FILE}, and the ` +
-            `content-type it expects under "headers"${saying(body)}`;
-    }
-    if (status === 405) {
-      return (
-        `the route answers 405 to ${method}: it has no ${method} handler to measure — name the ` +
-        `method it does export, and the body it reads, under "requests" in ${ROUTE_CONFIG_FILE}`
-      );
-    }
-    return null;
-  } catch {
-    return null;
+            `content-type it expects under "headers"${saying(body)}`
+    );
   }
+  if (status === 405) {
+    return turnedAway(
+      `the route answers 405 to ${method}: it has no ${method} handler to measure — name the ` +
+        `method it does export, and the body it reads, under "requests" in ${ROUTE_CONFIG_FILE}`
+    );
+  }
+  // Below here the route is at fault or the run is mis-aimed: not a reason to
+  // skip the route quietly, so these stay failures.
+  if (status >= 500) {
+    return { message: describeServerError(probe, serverLog), notAFault: false };
+  }
+  if (status === 404) {
+    let path = url;
+    try {
+      const parsed = new URL(url);
+      path = `${parsed.pathname}${parsed.search}`;
+    } catch {
+      // Keep the url as given.
+    }
+    return {
+      message:
+        `the route answers 404 to ${path}: nothing is served at that path — a route that only ` +
+        `exists for certain params or behind a rewrite needs its path under "routes" in ` +
+        `${ROUTE_CONFIG_FILE}${saying(body)}`,
+      notAFault: false,
+    };
+  }
+  return null;
 }
 
 /**
@@ -298,16 +373,26 @@ async function explainNon2xx(
   failures: number
 ): Promise<{ explained: string | null; notAFault: string | undefined }> {
   if (result.non2xx === 0) {
+    // ai-chatbot's `/api/auth/guest` answers 500 in 0.3 s with nobody asking,
+    // yet under load 186 of 200 requests timed out and the advice was to lower
+    // --connections. One idle request tells the two apart: a route that fails
+    // alone is not failing for traffic.
+    if (result.timeouts > 0) {
+      const probe = await probeRoute(options.url, options.headers, options.request);
+      if (probe !== null && probe.status >= 500) {
+        return { explained: describeServerError(probe, options.serverLog), notAFault: undefined };
+      }
+    }
     return { explained: null, notAFault: undefined };
   }
   const unprerendered = await describeUnprerenderedParams(options.url, options.request, options.headers);
   if (unprerendered !== null) {
     return { explained: unprerendered, notAFault: undefined };
   }
-  const answer = await describeAnswer(options.url, options.headers, options.request);
+  const answer = await describeAnswer(options.url, options.headers, options.request, options.serverLog);
   return {
-    explained: answer,
-    notAFault: answer !== null && result.non2xx === failures ? answer : undefined,
+    explained: answer?.message ?? null,
+    notAFault: answer?.notAFault === true && result.non2xx === failures ? answer.message : undefined,
   };
 }
 

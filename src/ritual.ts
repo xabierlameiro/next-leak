@@ -471,6 +471,7 @@ export async function runRitual(
         connections,
         ...shape,
         ...(paths !== undefined && { paths }),
+        ...(app.stderr !== undefined && { serverLog: app.stderr }),
       });
       loadOutcomes.push({
         phase,
@@ -550,6 +551,7 @@ export async function runRitual(
         connections: 10,
         ...shape,
         ...(paths !== undefined && { paths }),
+        ...(app.stderr !== undefined && { serverLog: app.stderr }),
       })
     );
     const baseline = await timed("baseline snapshot", () =>
