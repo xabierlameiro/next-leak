@@ -1,0 +1,452 @@
+{
+  "schemaVersion": 1,
+  "appDir": "/tmp/apps/chatbot",
+  "startedAt": "2026-12-09T22:07:47.079Z",
+  "workDir": "/tmp/out-chatbot/2026-12-09T22-07-47-079Z",
+  "prerender": {
+    "routes": {
+      "/": {
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/",
+        "renderingMode": "PARTIALLY_STATIC",
+        "experimentalPPR": true,
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          },
+          {
+            "type": "header",
+            "key": "user-agent",
+            "value": "[\\w-]+-Google|Google-[\\w-]+|Chrome-Lighthouse|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Yeti|googleweblight"
+          }
+        ],
+        "dataRoute": "/index.rsc",
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ]
+      },
+      "/_global-error": {
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/_global-error",
+        "renderingMode": "PARTIALLY_STATIC",
+        "experimentalPPR": true,
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          },
+          {
+            "type": "header",
+            "key": "user-agent",
+            "value": "[\\w-]+-Google|Google-[\\w-]+|Chrome-Lighthouse|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Yeti|googleweblight"
+          }
+        ],
+        "dataRoute": "/_global-error.rsc",
+        "prefetchDataRoute": "/_global-error.rsc",
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ],
+        "buildStatus": 500
+      },
+      "/_not-found": {
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/_not-found",
+        "initialStatus": 404,
+        "renderingMode": "PARTIALLY_STATIC",
+        "experimentalPPR": true,
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          },
+          {
+            "type": "header",
+            "key": "user-agent",
+            "value": "[\\w-]+-Google|Google-[\\w-]+|Chrome-Lighthouse|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Yeti|googleweblight"
+          }
+        ],
+        "dataRoute": "/_not-found.rsc",
+        "prefetchDataRoute": "/_not-found.rsc",
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ],
+        "buildStatus": 404
+      },
+      "/favicon.ico": {
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/favicon.ico",
+        "initialHeaders": {
+          "cache-control": "public, max-age=0, must-revalidate",
+          "content-type": "image/x-icon",
+          "x-next-cache-tags": "_N_T_/layout,_N_T_/favicon.ico/layout,_N_T_/favicon.ico/route,_N_T_/favicon.ico"
+        },
+        "renderingMode": "STATIC",
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "dataRoute": null,
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ],
+        "buildStatus": 200
+      },
+      "/login": {
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/login",
+        "renderingMode": "PARTIALLY_STATIC",
+        "experimentalPPR": true,
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          },
+          {
+            "type": "header",
+            "key": "user-agent",
+            "value": "[\\w-]+-Google|Google-[\\w-]+|Chrome-Lighthouse|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Yeti|googleweblight"
+          }
+        ],
+        "dataRoute": "/login.rsc",
+        "prefetchDataRoute": "/login.rsc",
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ],
+        "buildStatus": 200
+      },
+      "/opengraph-image-12cog0.png": {
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/opengraph-image-12cog0.png",
+        "initialHeaders": {
+          "cache-control": "public, max-age=0, must-revalidate",
+          "content-type": "image/png",
+          "x-next-cache-tags": "_N_T_/layout,_N_T_/(chat)/layout,_N_T_/(chat)/opengraph-image-12cog0.png/layout,_N_T_/(chat)/opengraph-image-12cog0.png/route,_N_T_/opengraph-image-12cog0.png"
+        },
+        "renderingMode": "STATIC",
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "dataRoute": null,
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ],
+        "buildStatus": 200
+      },
+      "/register": {
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/register",
+        "renderingMode": "PARTIALLY_STATIC",
+        "experimentalPPR": true,
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          },
+          {
+            "type": "header",
+            "key": "user-agent",
+            "value": "[\\w-]+-Google|Google-[\\w-]+|Chrome-Lighthouse|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Yeti|googleweblight"
+          }
+        ],
+        "dataRoute": "/register.rsc",
+        "prefetchDataRoute": "/register.rsc",
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ],
+        "buildStatus": 200
+      },
+      "/twitter-image-12cog0.png": {
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/twitter-image-12cog0.png",
+        "initialHeaders": {
+          "cache-control": "public, max-age=0, must-revalidate",
+          "content-type": "image/png",
+          "x-next-cache-tags": "_N_T_/layout,_N_T_/(chat)/layout,_N_T_/(chat)/twitter-image-12cog0.png/layout,_N_T_/(chat)/twitter-image-12cog0.png/route,_N_T_/twitter-image-12cog0.png"
+        },
+        "renderingMode": "STATIC",
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "dataRoute": null,
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ],
+        "buildStatus": 200
+      }
+    },
+    "dynamicRoutes": {
+      "/chat/[id]": {
+        "fallback": "/chat/[id]",
+        "experimentalPPR": true,
+        "renderingMode": "PARTIALLY_STATIC",
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          },
+          {
+            "type": "header",
+            "key": "user-agent",
+            "value": "[\\w-]+-Google|Google-[\\w-]+|Chrome-Lighthouse|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Yeti|googleweblight"
+          }
+        ],
+        "routeRegex": "^/chat/([^/]+?)(?:/)?$",
+        "dataRoute": "/chat/[id].rsc",
+        "fallbackRevalidate": false,
+        "fallbackRootParams": [],
+        "fallbackSourceRoute": "/chat/[id]",
+        "fallbackRouteParams": [
+          {
+            "paramName": "id",
+            "paramType": "dynamic"
+          }
+        ],
+        "dataRouteRegex": "^/chat/([^/]+?)\\.rsc$",
+        "prefetchDataRoute": null,
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ]
+      }
+    },
+    "preview": {
+      "previewModeId": "41984cb9553ce1347fde5cd19389bb6e",
+      "previewModeSigningKey": "5890855e45c324c9b151bea7f810563e38b5c3816740ca4fb8177477e83f290d",
+      "previewModeEncryptionKey": "4757de9a451837dafa03facd8c5aa0fae25c7c83089aef53b6c141e8b6f25e6c"
+    },
+    "version": 4,
+    "notFoundRoutes": []
+  },
+  "proxy": {
+    "runtime": "nodejs",
+    "matchers": [
+      "/",
+      "/chat/:id",
+      "/api/:path*",
+      "/login",
+      "/register",
+      "/((?!_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt).*)"
+    ]
+  },
+  "harness": {
+    "verified": false
+  },
+  "environment": {
+    "nodeVersion": "v22.23.5",
+    "platform": "linux",
+    "arch": "x64",
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "totalMemoryBytes": 16868741120,
+    "memoryLimitBytes": 14338428928,
+    "nextVersion": "16.2.10",
+    "nextLeakVersion": "0.33.2"
+  },
+  "parameters": {
+    "warmupRequests": 200,
+    "loadRequests": 2000,
+    "connections": 100,
+    "cycles": 4,
+    "idleMs": 8000,
+    "maxOldSpaceMb": 512,
+    "minGrowthPerCycle": 262144
+  },
+  "routes": [
+    {
+      "route": "/",
+      "status": "skipped",
+      "reason": "the route redirects (307) to \"/api/auth/guest?redirectUrl=%2F\", which answers 500 itself — there is nothing there to measure instead"
+    },
+    {
+      "route": "/149e9513-01fa-4fb0-aad4-566afd725d1b/2d206a39-8ed7-437e-a3be-862e0f06eea3/a-4-a/c.js",
+      "status": "skipped",
+      "reason": "rewrite to api.vercel.com — measuring it sends the run's load to that origin; pass --routes /149e9513-01fa-4fb0-aad4-566afd725d1b/2d206a39-8ed7-437e-a3be-862e0f06eea3/a-4-a/c.js to measure it"
+    },
+    {
+      "route": "/api/auth/[...nextauth]",
+      "status": "skipped",
+      "reason": "needs sample params for dynamic segments (next-leak.config.json)"
+    },
+    {
+      "route": "/api/auth/guest",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. The server logged: cause: Error: connect ECONNREFUSED 127.0.0.1:5432"
+    },
+    {
+      "route": "/api/chat",
+      "status": "skipped",
+      "reason": "the route redirects (307) to \"/api/auth/guest?redirectUrl=%2Fapi%2Fchat\", which answers 500 itself — there is nothing there to measure instead"
+    },
+    {
+      "route": "/api/chat/[id]/stream",
+      "status": "skipped",
+      "reason": "needs sample params for dynamic segments (next-leak.config.json)"
+    },
+    {
+      "route": "/api/document",
+      "status": "skipped",
+      "reason": "the route redirects (307) to \"/api/auth/guest?redirectUrl=%2Fapi%2Fdocument\", which answers 500 itself — there is nothing there to measure instead"
+    },
+    {
+      "route": "/api/files/upload",
+      "status": "skipped",
+      "reason": "the route redirects (307) to \"/api/auth/guest?redirectUrl=%2Fapi%2Ffiles%2Fupload\", which answers 500 itself — there is nothing there to measure instead"
+    },
+    {
+      "route": "/api/history",
+      "status": "skipped",
+      "reason": "the route redirects (307) to \"/api/auth/guest?redirectUrl=%2Fapi%2Fhistory\", which answers 500 itself — there is nothing there to measure instead"
+    },
+    {
+      "route": "/api/messages",
+      "status": "skipped",
+      "reason": "the route redirects (307) to \"/api/auth/guest?redirectUrl=%2Fapi%2Fmessages\", which answers 500 itself — there is nothing there to measure instead"
+    },
+    {
+      "route": "/api/models",
+      "status": "skipped",
+      "reason": "the route redirects (307) to \"/api/auth/guest?redirectUrl=%2Fapi%2Fmodels\", which answers 500 itself — there is nothing there to measure instead"
+    },
+    {
+      "route": "/api/suggestions",
+      "status": "skipped",
+      "reason": "the route redirects (307) to \"/api/auth/guest?redirectUrl=%2Fapi%2Fsuggestions\", which answers 500 itself — there is nothing there to measure instead"
+    },
+    {
+      "route": "/api/vote",
+      "status": "skipped",
+      "reason": "the route redirects (307) to \"/api/auth/guest?redirectUrl=%2Fapi%2Fvote\", which answers 500 itself — there is nothing there to measure instead"
+    },
+    {
+      "route": "/chat/[id]",
+      "status": "skipped",
+      "reason": "needs sample params for dynamic segments (next-leak.config.json)"
+    },
+    {
+      "route": "/favicon.ico",
+      "status": "skipped",
+      "reason": "static asset served by a generated handler — no user code to leak"
+    },
+    {
+      "route": "/login",
+      "status": "skipped",
+      "reason": "the route redirects (307) to \"/api/auth/guest?redirectUrl=%2Flogin\", which answers 500 itself — there is nothing there to measure instead"
+    },
+    {
+      "route": "/opengraph-image-12cog0.png",
+      "status": "skipped",
+      "reason": "the route redirects (307) to \"/api/auth/guest?redirectUrl=%2Fopengraph-image-12cog0.png\", which answers 500 itself — there is nothing there to measure instead"
+    },
+    {
+      "route": "/register",
+      "status": "skipped",
+      "reason": "the route redirects (307) to \"/api/auth/guest?redirectUrl=%2Fregister\", which answers 500 itself — there is nothing there to measure instead"
+    },
+    {
+      "route": "/twitter-image-12cog0.png",
+      "status": "skipped",
+      "reason": "the route redirects (307) to \"/api/auth/guest?redirectUrl=%2Ftwitter-image-12cog0.png\", which answers 500 itself — there is nothing there to measure instead"
+    }
+  ],
+  "bundle": {
+    "htmlReport": "/tmp/out-chatbot/2026-12-09T22-07-47-079Z/report.html",
+    "issues": []
+  }
+}

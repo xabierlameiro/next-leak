@@ -1,0 +1,98 @@
+· module registry: 3340 modules · next 16.5.1
+· preflight: 26 of 26 routes answer 2xx
+· found a path for 0 of 5 dynamic route(s) with no sample params
+· 32 routes discovered · 26 measurable · estimated ≈ 11m–32m (one pass per route at 250 req/s; a route measured again, confirmed and settled can take 10× as long)
+· budget 30 min: 8 routes run code per request, 18 groups of static pages (18 pages)
+· proxy on the edge runtime: it runs before every route it matches
+· skipping /api/example/[id] (1/32): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /api/theme/[...slug] (2/32): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /api/types/[component] (3/32): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /favicon.ico (4/32): static asset served by a generated handler — no user code to leak
+· skipping /llms-component/[component] (5/32): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /llms.txt/[...slug] (6/32): needs sample params for dynamic segments (next-leak.config.json)
+· measuring /api/search (7/32)
+· diffing snapshots for /api/search
+· 25 routes left · ≈ 25m at the pace so far
+· measuring /api/theme (8/32)
+· diffing snapshots for /api/theme
+· 24 routes left · ≈ 25m at the pace so far
+· /blog/[slug] has no sample params: requesting the 25 path(s) the build prerendered for it, in turn (params with "{n}" in next-leak.config.json reach the ones it did not)
+· measuring /blog/[slug] (9/32) as /blog/announcing-chakra-ui-mcp-server
+· cycle 1: 1417 of 2000 requests answered in 60s (23.6 req/s), about 1 min for the phase at that rate
+· /blog/[slug] (9/32) timed out under 100 connections (164 of 2000 requests): measuring it again with 10
+· cycle 1: 455 of 2000 requests answered in 60s (7.6 req/s), about 4 min for the phase at that rate
+· cycle 1: 888 of 2000 requests answered in 120s (7.4 req/s), about 5 min for the phase at that rate
+· cycle 1: 1303 of 2000 requests answered in 180s (7.2 req/s), about 5 min for the phase at that rate
+· cycle 1: 1730 of 2000 requests answered in 240s (7.2 req/s), about 5 min for the phase at that rate
+· cycle 2: 414 of 2000 requests answered in 60s (6.9 req/s), about 5 min for the phase at that rate
+· cycle 2: 865 of 2000 requests answered in 120s (7.2 req/s), about 5 min for the phase at that rate
+· cycle 2: 1330 of 2000 requests answered in 180s (7.4 req/s), about 5 min for the phase at that rate
+· cycle 2: 1780 of 2000 requests answered in 240s (7.4 req/s), about 4 min for the phase at that rate
+· cycle 3: 455 of 2000 requests answered in 60s (7.6 req/s), about 4 min for the phase at that rate
+· cycle 3: 915 of 2000 requests answered in 120s (7.6 req/s), about 4 min for the phase at that rate
+· cycle 3: 1355 of 2000 requests answered in 180s (7.5 req/s), about 4 min for the phase at that rate
+· cycle 3: 1792 of 2000 requests answered in 240s (7.5 req/s), about 4 min for the phase at that rate
+· cycle 4: 433 of 2000 requests answered in 60s (7.2 req/s), about 5 min for the phase at that rate
+· cycle 4: 880 of 2000 requests answered in 120s (7.3 req/s), about 5 min for the phase at that rate
+· cycle 4: 1355 of 2000 requests answered in 180s (7.5 req/s), about 4 min for the phase at that rate
+· cycle 4: 1809 of 2000 requests answered in 240s (7.5 req/s), about 4 min for the phase at that rate
+· diffing snapshots for /blog/[slug]
+· the 30 min time budget ended: 23 routes not selected — --all measures every route
+next-leak — /tmp/apps/chakra/apps/www
+
+  – /api/example/[id]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  ~ /api/search  saturating  (+0.29 MB/1000 req)  heap 89.8 MB → 74.9 MB → 75.9 MB → 76.3 MB → 76.6 MB
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      ▲ unreclaimed: held 2.33 MB of arrayBuffers between collections that a GC took back (2.3x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      ↳ new [code] (code) 1.8 MB in 269 objects — #code[.code]
+      ↳ grown [object] Object 0.1 MB — next (Next server) (framework)
+      ↳ grown [object] Server 0.1 MB — next (Next server) (framework)
+  ~ /api/theme  saturating  (+0.30 MB/1000 req)  heap 67.5 MB → 66.0 MB → 67.1 MB → 67.8 MB → 67.8 MB
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      culprit: next (framework)
+      ↳ new [code] (code) 2.1 MB in 303 objects — next (framework)
+      ↳ grown [object] Server 0.1 MB — system / Map#object shape[.prototype] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer]
+      ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
+  – /api/theme/[...slug]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  – /api/types/[component]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  ~ /blog/[slug]  saturating  (+0.68 MB/1000 req)  heap 187.1 MB → 195.8 MB → 198.3 MB → 199.2 MB → 199.9 MB
+      loaded with 10 connections: the run's own setting timed out on this route. Retained growth reads the same; peaks under load are lower than they would be at full concurrency
+      driven through ISR revalidation (caches each new key on its first request; without it the load would serve the cache) — this is Next's revalidation path, so a leak that only happens on the path your users take is not in this number
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      the load served keys this route had never cached, so some of this growth is cache residency; bound it with {n%N} in next-leak.config.json
+      on this route {n%N} does not isolate that: a bounded key set is served from the ISR cache, so the run would drive revalidation and measure a different path. Compare the two runs rather than trusting either number alone
+      ▲ unreclaimed: held 17.50 MB of arrayBuffers between collections that a GC took back (1.7x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      culprit: next (framework)
+      ↳ new [code] (code) 9.3 MB in 1199 objects — next (framework)
+      ↳ new [object] Object 6.3 MB in 7 objects — next (framework)
+      ↳ new [object] Object 5.2 MB in 8 objects — next (framework)
+  – /favicon.ico  skipped: static asset served by a generated handler — no user code to leak
+  – /llms-component/[component]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  – /llms.txt/[...slug]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+
+5 route(s) need sample params. Write this to next-leak.config.json in the app directory: Replace each REPLACE-ME with the shape of a value that exists in your app, and keep the `-{n}` after it: a fixed value measures one cache entry and reads as flat whatever the route retains.
+  {
+    "routes": {
+      "/api/example/[id]": {
+        "id": "REPLACE-ME-{n}"
+      },
+      "/api/theme/[...slug]": {
+        "slug": "REPLACE-ME-{n}"
+      },
+      "/api/types/[component]": {
+        "component": "REPLACE-ME-{n}"
+      },
+      "/llms-component/[component]": {
+        "component": "REPLACE-ME-{n}"
+      },
+      "/llms.txt/[...slug]": {
+        "slug": "REPLACE-ME-{n}"
+      }
+    }
+  }
+
+measured 3 of 32 discovered route(s) — 6 skipped, 23 not selected (budget): --all measures them; the rest is not a verdict about your app
+judged over 4 cycles × 2000 requests, growth gate 256 KiB/cycle (+0.13 MB/1000 req), heap cap 512 MB
+snapshots and run.json: /tmp/out-chakra/2026-12-09T21-17-52-940Z
+report: /tmp/out-chakra/2026-12-09T21-17-52-940Z/report.html
+· 7 heap snapshot(s) kept under /tmp/out-chakra/2026-12-09T21-17-52-940Z: they hold what was in the process's memory (tokens, cookies, user data). Do not attach them to public issues; run.json is enough
