@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatReport } from "./report.js";
+import { coverageLine, formatReport } from "./report.js";
 import { makeRunReport, wrappedStoreFindings } from "./run-report.fixture.js";
 
 const MB = 1024 * 1024;
@@ -1100,5 +1100,47 @@ describe("culprit shared across routes", () => {
     );
     expect(output).toContain("note: this app has a proxy on the nodejs runtime, matching /:path*");
     expect(formatReport(base)).not.toContain("note: ");
+  });
+});
+
+describe("routes a run did not select", () => {
+  const notSelected = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      route: `/page-${index}`,
+      status: "not-selected" as const,
+      reason: "time budget ended before this route",
+    }));
+
+  it("keeps the coverage line as it was when every route was reached", () => {
+    expect(coverageLine(makeRunReport())).toBe(
+      "measured 2 of 4 discovered route(s) — 1 skipped, 1 failed; the rest is not a verdict about your app"
+    );
+  });
+
+  it("counts them in the coverage line and prints no line for them", () => {
+    const base = makeRunReport();
+    const report = { ...base, routes: [...base.routes, ...notSelected(498)] };
+    expect(coverageLine(report)).toBe(
+      "measured 2 of 502 discovered route(s) — 1 skipped, 1 failed, 498 not selected (budget): --all measures them; the rest is not a verdict about your app"
+    );
+    const output = formatReport(report);
+    expect(output).not.toContain("/page-0");
+    expect(output).toContain("498 not selected (budget): --all measures them");
+  });
+
+  it("says only the not-selected count when nothing else was left out", () => {
+    const base = makeRunReport();
+    const report = { ...base, routes: [...base.routes.slice(0, 2), ...notSelected(3)] };
+    expect(coverageLine(report)).toBe(
+      "measured 2 of 5 discovered route(s) — 3 not selected (budget): --all measures them; the rest is not a verdict about your app"
+    );
+  });
+
+  it("shows the verdict of an unconfirmed route followed by the reason", () => {
+    const report = makeRunReport();
+    const route = report.routes.find((entry) => entry.route === "/leaky");
+    if (route?.status !== "measured") throw new Error("fixture should measure /leaky");
+    route.unconfirmed = "second repetition did not run";
+    expect(formatReport(report)).toContain("✖ /leaky  leak unconfirmed: second repetition did not run  (+0.54 MB/1000 req)");
   });
 });

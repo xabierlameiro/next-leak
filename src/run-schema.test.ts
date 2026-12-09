@@ -61,3 +61,43 @@ describe("routeVerdict", () => {
     expect(routeVerdict({ route: "/", status: "failed", reason: "500" })).toBeNull();
   });
 });
+
+describe("routes a run did not select", () => {
+  const run = (routes: unknown[]) => ({
+    appDir: "/app",
+    startedAt: "2026-12-09T00:00:00Z",
+    harness: { verified: false },
+    environment: { nodeVersion: "v24", nextVersion: null, nextLeakVersion: "0.0.0" },
+    parameters: {
+      warmupRequests: 1,
+      loadRequests: 1,
+      connections: 1,
+      cycles: 1,
+      idleMs: 0,
+      maxOldSpaceMb: 512,
+      minGrowthPerCycle: 1,
+    },
+    routes,
+  });
+
+  it("parses a not-selected route and has no verdict for it", () => {
+    const parsed = parseRun(run([{ route: "/a", status: "not-selected", reason: "budget", tier: "history" }]));
+    expect(parsed.routes[0]?.status).toBe("not-selected");
+    expect(routeVerdict(parsed.routes[0] as RunRoute)).toBeNull();
+  });
+
+  it("still parses a run written without the new status", () => {
+    expect(parseRun(run([{ route: "/a", status: "skipped", reason: "x" }])).routes).toHaveLength(1);
+  });
+
+  it("has no verdict for a route whose verdict is unconfirmed", () => {
+    const route: RunRoute = {
+      route: "/",
+      status: "measured",
+      unconfirmed: "repetition 2 did not run",
+      trend: { verdict: "leak", growthPerCycle: 1, deltas: [1, 1, 1] },
+    };
+    expect(routeVerdict(route)).toBeNull();
+    expect(routeVerdict({ ...route, unconfirmed: undefined })).toBe("leak");
+  });
+});

@@ -430,6 +430,11 @@ function securityStopLines(reason: string): string[] {
   ];
 }
 
+/** What follows a verdict whose confirming repetition did not run. */
+export function unconfirmedSuffix(route: { unconfirmed?: string | undefined }): string {
+  return route.unconfirmed === undefined ? "" : ` unconfirmed: ${route.unconfirmed}`;
+}
+
 function routeLines(route: RouteReport, parameters: RunParameters): string[] {
   if (route.status === "skipped") {
     return [`  – ${route.route}  skipped: ${route.reason}`];
@@ -441,6 +446,11 @@ function routeLines(route: RouteReport, parameters: RunParameters): string[] {
   // the flat curve it would have produced says nothing about the app.
   if (route.status === "not-exercised") {
     return [`  – ${route.route}  not exercised: ${route.reason}`];
+  }
+  // Counted in the coverage line instead: at hundreds of routes a line each
+  // would bury the ones that were measured.
+  if (route.status === "not-selected") {
+    return [];
   }
   // A process that could not survive its own load leaked, and says so with the
   // same word as any other leak. The curve is shown truncated because it is:
@@ -465,7 +475,7 @@ function routeLines(route: RouteReport, parameters: RunParameters): string[] {
       ? ""
       : `  (resolved at ${route.resolvedWithCycles} cycles)`;
   return [
-    `  ${VERDICT_ICON[verdict]} ${route.route}  ${verdict}  (${formatGrowth(
+    `  ${VERDICT_ICON[verdict]} ${route.route}  ${verdict}${unconfirmedSuffix(route)}  (${formatGrowth(
       route.growthPer1000Requests
     )})  heap ${curve}${resolved}`,
     ...repetitionLines(route),
@@ -538,7 +548,7 @@ export function coverageLine(report: RunReport): string {
   if (measured === total) {
     return `measured all ${total} discovered route(s)`;
   }
-  const breakdown = (["skipped", "not-exercised", "failed"] as const)
+  const breakdown = (["skipped", "not-exercised", "failed", "not-selected"] as const)
     .map((status) => ({
       status,
       count: report.routes.filter((route) => route.status === status).length,
@@ -546,7 +556,12 @@ export function coverageLine(report: RunReport): string {
     .filter((entry) => entry.count > 0)
     .map((entry) => `${entry.count} ${entry.status.replace("-", " ")}`)
     .join(", ");
-  return `measured ${measured} of ${total} discovered route(s) — ${breakdown}; the rest is not a verdict about your app`;
+  // Routes the run chose not to reach are not a failure to measure them, and
+  // the way to get a verdict for them is a flag, so the line says which.
+  const budget = report.routes.some((route) => route.status === "not-selected")
+    ? " (budget): --all measures them"
+    : "";
+  return `measured ${measured} of ${total} discovered route(s) — ${breakdown}${budget}; the rest is not a verdict about your app`;
 }
 
 /**
