@@ -463,6 +463,13 @@ export type MeasurementContext = {
   confirmBudget: { remainingMs: number };
   /** The run's time budget, when one applies. */
   timeBudget?: { endsAtMs: number; minutes: number };
+  /**
+   * Set while first passes may be put after the other routes (a time budget,
+   * routes still waiting): answers whether another route still waits for its first pass.
+   */
+  deferSlowPasses?: { othersWaiting: () => boolean };
+  /** Connections a route deferred from its 10-connection retry starts at, by route path. */
+  startConnections?: ReadonlyMap<string, number>;
   /** Saves the route's best result so far, before a further pass starts. */
   checkpoint?: (inProgress: RouteReport) => Promise<void>;
 };

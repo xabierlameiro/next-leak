@@ -5,8 +5,10 @@ import { LoadError } from "./load.js";
 import { effectiveVerdict, resolveCycles, settleCycles, type WarningCode } from "./confidence.js";
 import { paceNote, passSecondsAt } from "./eta.js";
 import type { DiscoveredRoute } from "./manifests.js";
+import { resolveRoutePath } from "./route-config.js";
+import { prerenderedPathsFor } from "./route-guidance.js";
 import type { NodeBinary } from "./node-binaries.js";
-import { HeapExhaustedError, RITUAL_DEFAULTS, SLOW_ROUTE_CONNECTIONS } from "./ritual.js";
+import { HeapExhaustedError, PassDeferred, RITUAL_DEFAULTS, SLOW_ROUTE_CONNECTIONS, type WarmupRate } from "./ritual.js";
 import type { TrendVerdict } from "./trend.js";
 import { isRevalidationDriven, measureRoute } from "./route-measure.js";
 import type {
@@ -46,6 +48,53 @@ function unconfirmedFor(report: RouteReport, what: string): RouteReport {
 
 function budgetMinutes(context: MeasurementContext): number {
   return context.timeBudget?.minutes ?? 0;
+}
+
+/**
+ * Under a time budget, the share of it one route's first pass may take while
+ * other routes still wait for theirs: one fifth, 6 min of 30. Measured
+ * 2026-12-09 with `--ci`: chakra-ui www `/blog/[slug]` took 1271 s of 1402 and
+ * left 23 of 26 routes unmeasured, nodejs.org `/[locale]/[...path]` about
+ * 1500 s and left 6 of 7, against a mean first pass of 50.5 s (38-85 s) on the
+ * 32 routes mui docs measured in 1762 s. A pass over a fifth of the budget is
+ * put after the other routes; it runs then if it fits in what is left. The
+ * route pays its server start and its warm-up twice.
+ */
+export const SLOW_FIRST_PASS_SHARE = 1 / 5;
+
+/** Seconds of the budget one first pass may take while other routes wait. */
+function slowFirstPassLimitSeconds(context: MeasurementContext): number {
+  return budgetMinutes(context) * 60 * SLOW_FIRST_PASS_SHARE;
+}
+
+/** Seconds a pass spends idle between and after its cycles. */
+function idleSeconds(context: MeasurementContext): number {
+  const { options } = context;
+  return ((options.cycles ?? RITUAL_DEFAULTS.cycles) * (options.idleMs ?? RITUAL_DEFAULTS.idleMs)) / 1000;
+}
+
+/** Whether this first pass may be put after the others: a budget, and routes still waiting. */
+function mayDeferPass(context: MeasurementContext, suffix: string, nodePath: string | undefined): boolean {
+  return (
+    context.timeBudget !== undefined &&
+    context.deferSlowPasses?.othersWaiting() === true &&
+    suffix === "" &&
+    nodePath === undefined &&
+    context.options.signal?.aborted !== true
+  );
+}
+
+/**
+ * What the ritual asks after the warm-up: the pass projected at the rate the
+ * warm-up answered (cycles x requests per cycle / rate, plus the idle time),
+ * stopped when it is over the share of the budget a first pass may take.
+ */
+function projectAfterWarmup(context: MeasurementContext): (warmup: WarmupRate) => { projectedSeconds: number } | null {
+  return (warmup) => {
+    const projectedSeconds =
+      (warmup.cycles * warmup.loadRequests) / warmup.requestsPerSecond + (warmup.cycles * warmup.idleMs) / 1000;
+    return projectedSeconds > slowFirstPassLimitSeconds(context) ? { projectedSeconds } : null;
+  };
 }
 
 /**
@@ -529,6 +578,18 @@ function heapLimitMb(context: MeasurementContext): number {
   return context.options.maxOldSpaceMb ?? RITUAL_DEFAULTS.maxOldSpaceMb;
 }
 
+/**
+ * Whether the route is measured at a path the running app showed, a case the
+ * runner announces with the source of the path before the pass starts.
+ */
+function pathAnnounced(context: MeasurementContext, route: DiscoveredRoute): boolean {
+  return (
+    resolveRoutePath(route.path, context.routeConfig) === null &&
+    prerenderedPathsFor(context.target.prerender, route.path).length === 0 &&
+    context.found?.get(route.path) !== undefined
+  );
+}
+
 function isAborted(context: MeasurementContext): boolean {
   return context.options.signal?.aborted === true;
 }
@@ -613,6 +674,12 @@ async function settleDisagreement(
       ...(pass.nodePath !== undefined && { nodePath: pass.nodePath }),
     });
   } catch (cause) {
+    if (cause instanceof HeapExhaustedError && cause.evidence.cyclesCompleted === 0) {
+      // No cycle finished, so there is nothing to say about growth: the verdict
+      // in hand stands.
+      context.progress(`settling ${label} ran out of heap before the first cycle finished — keeping the disagreement`);
+      return judged;
+    }
     if (cause instanceof HeapExhaustedError) {
       // The longer look ran out of heap: stronger than either short pass.
       context.progress(`leak ${label}: ${cause.message}`);
@@ -704,12 +771,18 @@ export function aggregateRepetitions(passes: readonly RouteReport[]): RouteRepor
 /** The first pass of a measurement: the defaults unless it is a repetition or on a chosen Node. */
 function firstPass(
   suffix: string,
-  nodePath: string | undefined
-): { dirSuffix: string; nodePath?: string } | undefined {
-  if (suffix === "" && nodePath === undefined) {
+  nodePath: string | undefined,
+  extra: { connections?: number; afterWarmup?: (warmup: WarmupRate) => { projectedSeconds: number } | null } = {}
+): { dirSuffix: string; nodePath?: string; connections?: number; afterWarmup?: (warmup: WarmupRate) => { projectedSeconds: number } | null } | undefined {
+  if (suffix === "" && nodePath === undefined && extra.connections === undefined && extra.afterWarmup === undefined) {
     return undefined;
   }
-  return { dirSuffix: suffix, ...(nodePath !== undefined && { nodePath }) };
+  return {
+    dirSuffix: suffix,
+    ...(nodePath !== undefined && { nodePath }),
+    ...(extra.connections !== undefined && { connections: extra.connections }),
+    ...(extra.afterWarmup !== undefined && { afterWarmup: extra.afterWarmup }),
+  };
 }
 
 function diedOfHeap(
@@ -827,17 +900,29 @@ async function measureWithResolution(
   const elapsedMs = () => clock(context)() - startedMs;
   try {
     const asPath = requestPath === route.path ? "" : ` as ${requestPath}`;
-    progress(`measuring ${label}${asPath}`);
+    // A path the running app showed was already announced, with its source, by
+    // the line that says where it came from.
+    if (!(repetitionSuffix === "" && pathAnnounced(context, route))) {
+      progress(`measuring ${label}${asPath}`);
+    }
+    const deferrable = mayDeferPass(context, repetitionSuffix, nodePath);
+    const startAt = repetitionSuffix === "" ? context.startConnections?.get(route.path) : undefined;
     const first = await measureRoute(
       context,
       route,
       requestPath,
       index,
-      firstPass(repetitionSuffix, nodePath),
+      firstPass(repetitionSuffix, nodePath, {
+        ...(startAt !== undefined && { connections: startAt }),
+        ...(deferrable && { afterWarmup: projectAfterWarmup(context) }),
+      }),
       checkpointFor(context, repetitionSuffix)
     );
     return await resolveFurther(context, route, requestPath, index, label, first, repetitionSuffix, nodePath, elapsedMs(), queue);
   } catch (cause) {
+    if (cause instanceof PassDeferred) {
+      throw cause;
+    }
     const unmeasured = (why: unknown) => unmeasuredReport(route, requestPath, label, why, progress, isAborted(context), heapLimitMb(context));
     // The slower pass can be the first one to get far enough to run out of
     // heap: cal.com's /event-types timed out at 100 connections (541 of 2000)
@@ -878,6 +963,14 @@ async function measureWithResolution(
     if (roomier !== null || !timedOutUnderLoad(context, cause) || !retryFits("the 10-connection pass")) {
       return unmeasured(withProjection(context, route, requestPath, cause));
     }
+    // The same check as after the warm-up, on the rate the load phase managed
+    // while it timed out: a pass over the share goes after the other routes.
+    if (mayDeferPass(context, repetitionSuffix, nodePath)) {
+      const projectedSeconds = slowPassSeconds(context, cause.result) + idleSeconds(context);
+      if (projectedSeconds > slowFirstPassLimitSeconds(context)) {
+        throw new PassDeferred(cause.result.ok2xx / cause.result.durationSeconds, projectedSeconds, SLOW_ROUTE_CONNECTIONS);
+      }
+    }
     progress(
       `${label} timed out under ${RITUAL_DEFAULTS.connections} connections ` +
         `(${cause.result.timeouts} of ${cause.result.sent} requests): measuring it again with ` +
@@ -908,8 +1001,8 @@ async function measureWithRoomierHeap(
   retry: {
     label: string;
     roomierMb: number;
-    /** The heap the route held before any load, in bytes. */
-    baseline: number;
+    /** The heap the route held before any load, in bytes; null when no sample was taken. */
+    baseline: number | null;
     dirSuffix: string;
     nodePath: string | undefined;
     /** Set when the route already timed out at the default: the pass starts there. */
@@ -920,7 +1013,8 @@ async function measureWithRoomierHeap(
   const { label, roomierMb, dirSuffix, nodePath } = retry;
   const limitMb = RITUAL_DEFAULTS.maxOldSpaceMb;
   progress(
-    `${label} ran out of heap at ${limitMb} MB with a baseline already over half of it: ` +
+    `${label} ran out of heap at ${limitMb} MB ` +
+      (retry.baseline === null ? "before any sample was taken: " : "with a baseline already over half of it: ") +
       `measuring it again with ${roomierMb} MB`
   );
   const pass = (suffix: string, connections?: number) =>
@@ -951,10 +1045,12 @@ async function measureWithRoomierHeap(
     // leaks. cal.com's /settings/my-account/general died at 512 MB from a
     // 272.2 MB baseline and timed out at 2048 MB (1873 of 2000 requests).
     const why = cause instanceof Error ? cause.message : String(cause);
-    const baselineMb = (retry.baseline / MB).toFixed(1);
     const reason =
-      `ran out of heap at ${limitMb} MB with a baseline of ${baselineMb} MB, already over half of it, ` +
-      `and the ${roomierMb} MB pass did not measure (${why}). Neither is a verdict about the route: ` +
+      `ran out of heap at ${limitMb} MB ` +
+      (retry.baseline === null
+        ? "before any sample was taken"
+        : `with a baseline of ${(retry.baseline / MB).toFixed(1)} MB, already over half of it`) +
+      `, and the ${roomierMb} MB pass did not measure (${why}). Neither is a verdict about the route: ` +
       `pass --max-old-space <mb> to match your deployment`;
     progress(`failed ${label}: ${reason}`);
     return { route: route.path, status: "failed", reason };
@@ -978,7 +1074,7 @@ const ROOMIER_HEAP_FACTOR = 4;
 function roomierRetry(
   context: MeasurementContext,
   cause: unknown
-): { roomierMb: number; baseline: number } | null {
+): { roomierMb: number; baseline: number | null } | null {
   const { options, deps } = context;
   if (
     !(cause instanceof HeapExhaustedError) ||
@@ -990,12 +1086,14 @@ function roomierRetry(
   }
   const limitMb = RITUAL_DEFAULTS.maxOldSpaceMb;
   const baseline = cause.evidence.memorySamples[0]?.heapUsed;
-  if (baseline === undefined || baseline <= (limitMb * MB) / 2) {
+  // With no sample the baseline cannot be known, and a death before the first
+  // cycle says the app may not fit: the roomier pass is what finds out.
+  if (baseline === undefined ? cause.evidence.cyclesCompleted !== 0 : baseline <= (limitMb * MB) / 2) {
     return null;
   }
   const roomierMb = limitMb * ROOMIER_HEAP_FACTOR;
   const machineBytes = (deps.memoryLimit ?? memoryLimitBytes)() ?? os.totalmem();
-  return (roomierMb + HEADROOM_PER_PROCESS_MB) * MB <= machineBytes ? { roomierMb, baseline } : null;
+  return (roomierMb + HEADROOM_PER_PROCESS_MB) * MB <= machineBytes ? { roomierMb, baseline: baseline ?? null } : null;
 }
 
 const MB = 1024 * 1024;
@@ -1088,21 +1186,16 @@ function unmeasuredReport(
 ): RouteReport {
   // Measured on heroui docs: the heap starts at about 371 MB, the run caps it
   // at 512 MB, and `/[lang]/docs/[[...slug]]` was reported `leak` with `ran out
-  // of heap after 0 of 4 cycles`. With no completed cycle there is no growth
-  // series, so it is not evidence of a leak: the app does not fit in the heap
-  // the run gave it. `skipped` carries the reason; there is no status for it.
-  const baseline = cause instanceof HeapExhaustedError ? cause.evidence.memorySamples[0]?.heapUsed : undefined;
-  if (
-    cause instanceof HeapExhaustedError &&
-    cause.limit === "heap" &&
-    cause.evidence.cyclesCompleted === 0 &&
-    baseline !== undefined &&
-    baseline > (limitMb * MB) / 2
-  ) {
+  // of heap after 0 of 4 cycles`; run again it had no sample at all. With no
+  // completed cycle there is no growth series, so it is not evidence of a
+  // leak, whatever the baseline: the app did not fit in the heap the run gave
+  // it. `skipped` carries the reason; there is no status for it.
+  if (cause instanceof HeapExhaustedError && cause.limit === "heap" && cause.evidence.cyclesCompleted === 0) {
+    const baseline = cause.evidence.memorySamples[0]?.heapUsed;
     const reason =
-      `the baseline heap of ${(baseline / MB).toFixed(1)} MB nearly fills the ${limitMb} MB limit, ` +
-      `and the process ran out of heap before the first cycle finished, so there is no growth ` +
-      `to judge — not measured. Pass --max-old-space <mb> to match your deployment`;
+      `the process ran out of heap at ${limitMb} MB before the first cycle finished, ` +
+      (baseline === undefined ? "and no heap sample was taken" : `with a baseline of ${(baseline / MB).toFixed(1)} MB`) +
+      `, so there is no growth to judge — not measured. Pass --max-old-space <mb> to match your deployment`;
     progress(`skipping ${label}: ${reason}`);
     return { route: route.path, status: "skipped", reason };
   }

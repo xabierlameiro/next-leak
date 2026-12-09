@@ -27,7 +27,7 @@ import {
 } from "./preflight.js";
 import { prerenderedErrorStatus, prerenderedPathsFor, servedPath } from "./route-guidance.js";
 import type { FoundPath } from "./sample-paths.js";
-import { RITUAL_DEFAULTS, runRitual } from "./ritual.js";
+import { PassDeferred, RITUAL_DEFAULTS, runRitual } from "./ritual.js";
 import { readNextVersion } from "./signatures.js";
 import { validateTarget, type ValidatedTarget } from "./target.js";
 import { validateDevTarget } from "./dev-target.js";
@@ -703,8 +703,11 @@ export async function runMeasurement(
   }
 
   const reports: RouteReport[] = [];
+  /** Routes whose first pass was put after the others, and where each starts when it runs. */
+  const deferred: Array<{ route: DiscoveredRoute; index: number; cause: PassDeferred }> = [];
+  const startConnections = new Map<string, number>();
   const context: MeasurementContext = {
-    deps, options, target, workDir, routeConfig, registry, nextVersion, progress, found,
+    deps, options, target, workDir, routeConfig, registry, nextVersion, progress, found, startConnections,
     confirmBudget: { remainingMs: options.confirmBudgetMs ?? DEFAULT_CONFIRM_BUDGET_MS },
     checkpoint: async (inProgress) => {
       const partial: RouteReport =
@@ -788,13 +791,17 @@ export async function runMeasurement(
    */
   const queue: PendingRepetition[] = [];
   const queueRepetition: DeferRepetition | undefined = options.budgetMs === undefined ? undefined : (pending) => queue.push(pending);
-  /** Set once the time budget ended: every route left is not selected. */
+  /** Set once the loop stopped for the budget: every route left is not selected. */
   let cut = false;
+  let cutReason = "";
+  /** Index of the route whose first pass is running: the routes after it are the ones waiting. */
+  let currentIndex = -1;
   const budgetMs = options.budgetMs;
   // Counted from here, after the preflight: its single server start is not a route.
   const endsAtMs = budgetMs === undefined ? undefined : clock() + budgetMs;
   if (budgetMs !== undefined && endsAtMs !== undefined) {
     context.timeBudget = { endsAtMs, minutes: budgetMs / 60_000 };
+    context.deferSlowPasses = { othersWaiting: () => !cut && willRun.slice(currentIndex + 1).some(Boolean) };
   }
   /** What one more route is expected to take: the pace so far, else the up-front estimate. */
   const projectedRouteSeconds = (): number =>
@@ -852,22 +859,65 @@ export async function runMeasurement(
       if (!cut) {
         cut = true;
         const left = willRun.slice(index).filter(Boolean).length;
-        progress(
-          `the ${budgetMs! / 60_000} min time budget ended: ${plural(left, "route", "routes")} not selected — ` +
-            `--all measures every route`
-        );
+        const leftMs = endsAtMs! - clock();
+        const total = budgetMs! / 60_000;
+        // Measured 2026-12-09 (chakra-ui www, nodejs.org): "ended" was printed
+        // 22-23 min into a 30 min budget, when the next route did not fit in
+        // what was left. Say which of the two it is.
+        const leftText = spanOf(leftMs / 1000);
+        let stop: string;
+        if (leftMs <= 0) {
+          stop = `the ${total} min time budget ended`;
+          cutReason = `the run's time budget (${total} min) ended first`;
+        } else if (fitsBudget()) {
+          stop = `${leftText} of the ${total} min budget are left, kept for the repetitions already queued`;
+          cutReason = `only ${leftText} of the ${total} min budget were left, kept for the repetitions already queued`;
+        } else {
+          const needs = spanOf(projectedRouteSeconds());
+          stop = `${leftText} of the ${total} min budget are left and the next route needs about ${needs}`;
+          cutReason = `the next route needed about ${needs} and only ${leftText} of the ${total} min budget were left`;
+        }
+        progress(`${stop}: ${plural(left, "route", "routes")} not selected — --all measures every route`);
       }
       reports.push({
         route: route.path,
         status: "not-selected",
-        reason: `the run's time budget (${budgetMs! / 60_000} min) ended first`,
+        reason: cutReason,
         ...(tier !== undefined && { tier }),
       });
       await persist(buildReport());
       return;
     }
     const routeStartedMs = clock();
-    const report = await routeReportFor(context, route, index, routes.length, queueRepetition);
+    currentIndex = index;
+    let report: RouteReport;
+    try {
+      report = await routeReportFor(context, route, index, routes.length, queueRepetition);
+    } catch (cause) {
+      if (!(cause instanceof PassDeferred)) {
+        throw cause;
+      }
+      // Put after the other routes: the pass is not run now. The report stands
+      // in until it runs, and is what the route keeps if the run ends first.
+      deferred.push({ route, index, cause });
+      if (cause.connections !== undefined) {
+        startConnections.set(route.path, cause.connections);
+      }
+      progress(
+        `deferring ${route.path} (${index + 1}/${routes.length}): it answers ${cause.requestsPerSecond.toFixed(1)} req/s, ` +
+          `so its pass would take about ${Math.round(cause.projectedSeconds / 60)} min of the ${budgetMs! / 60_000} min budget — ` +
+          `measuring it after the other routes`
+      );
+      const tier = tiers.get(route.path);
+      reports.push({
+        route: route.path,
+        status: "not-selected",
+        reason: deferredReason(cause, budgetMs! / 60_000, null),
+        ...(tier !== undefined && { tier }),
+      });
+      await persist(buildReport());
+      return;
+    }
     reports.push(report);
     // Only a route a pass was started for sets the pace: one the preflight or
     // the plan turned away in ~0 s would lower every projection.
@@ -896,6 +946,34 @@ export async function runMeasurement(
     (previous, route, index) => previous.then(() => step(route, index)),
     Promise.resolve()
   );
+
+  // The routes put after the others, shortest projection first, each only if
+  // it fits in what is left: a first pass matters more than a second, so the
+  // share kept for repetitions does not apply.
+  delete context.deferSlowPasses;
+  const byProjection = [...deferred].sort(
+    (a, b) => a.cause.projectedSeconds - b.cause.projectedSeconds || a.index - b.index
+  );
+  for (const { route, index, cause } of byProjection) {
+    const at = reports.findIndex((existing) => existing.route === route.path);
+    const tier = tiers.get(route.path);
+    const stopped = blocked(index);
+    const leftMs = endsAtMs! - clock();
+    if (stopped !== null) {
+      reports[at] = { route: route.path, status: "skipped", reason: stopped };
+    } else if (cause.projectedSeconds * 1000 > leftMs) {
+      const reason = deferredReason(cause, budgetMs! / 60_000, Math.max(0, leftMs) / 1000);
+      progress(`not measuring ${route.path} (${index + 1}/${routes.length}): ${reason}`);
+      reports[at] = { route: route.path, status: "not-selected", reason, ...(tier !== undefined && { tier }) };
+    } else {
+      progress(`measuring the deferred ${route.path} (${index + 1}/${routes.length}): ${spanOf(leftMs / 1000)} of the budget are left`);
+      reports[at] = await routeReportFor(context, route, index, routes.length, queueRepetition);
+      if (!isPendingRepetition(reports[at]!)) {
+        await dropUnusedSnapshots(reports, index, workDir, options, progress);
+      }
+    }
+    await persist(buildReport());
+  }
 
   // Phase two: the repetitions phase one queued, most serious first, with the
   // time left. Each runs the steps a run without a budget takes after its
@@ -942,6 +1020,24 @@ export async function runMeasurement(
     }
   }
   return report;
+}
+
+/** A span as a person reads it in a budget line: "40s", "22 min". */
+function spanOf(seconds: number): string {
+  return seconds < 90 ? `${Math.round(seconds)}s` : `${Math.round(seconds / 60)} min`;
+}
+
+/**
+ * Why a route whose first pass was put after the others has no measurement:
+ * what its pass was projected to take, and what was left when its turn came
+ * (null while it still waits).
+ */
+function deferredReason(cause: PassDeferred, budgetMinutes: number, leftSeconds: number | null): string {
+  const needs = `its first pass would take about ${spanOf(cause.projectedSeconds)} at ${cause.requestsPerSecond.toFixed(1)} req/s`;
+  return leftSeconds === null
+    ? `${needs}, over a fifth of the ${budgetMinutes} min budget: measured after the other routes if it fits`
+    : `${needs} and ${spanOf(leftSeconds)} of the ${budgetMinutes} min budget were left after the other routes — ` +
+        `--requests lowers it, --all measures every route without a budget`;
 }
 
 /** Reports in route order, as every run has reported them. */
