@@ -938,4 +938,70 @@ describe("method and body reach every request the ritual sends", () => {
     expect(sent).toHaveLength(10);
     expect(sent.every((options) => !("request" in options))).toBe(true);
   });
+  describe("a revalidation-driven route that renders slowly", () => {
+    /** Warm-up answers `ok` requests in `seconds`; the cycles are recorded with their connections. */
+    async function drive(
+      warmup: { ok2xx: number; durationSeconds: number },
+      extra: { connections?: number; revalidationDriven?: boolean } = { revalidationDriven: true }
+    ) {
+      harness = await makeHarness([29 * MB, 29 * MB, 29 * MB, 29 * MB, 29 * MB]);
+      const seen: Array<{ amount: number; connections: number; renderMs?: number; driven?: boolean }> = [];
+      const lines: string[] = [];
+      const deps: RitualDeps = {
+        ...harness.deps,
+        load: async (options) => {
+          seen.push({
+            amount: options.amount,
+            connections: options.connections,
+            ...(options.renderMs !== undefined && { renderMs: options.renderMs }),
+            ...(options.revalidationDriven !== undefined && { driven: options.revalidationDriven }),
+          });
+          const result = await harness!.deps.load(options);
+          return options.amount === 200 ? { ...result, sent: 200, ...warmup } : result;
+        },
+      };
+      const result = await runRitual(
+        { ...(await baseOptions()), progress: (line) => lines.push(line), ...extra },
+        deps
+      );
+      return { seen, lines, result };
+    }
+
+    it("starts the cycles at 10 connections from a 230 ms render, and says so once", async () => {
+      // 200 requests at 10 connections in 46 s: 230 ms each on one thread.
+      const { seen, lines, result } = await drive({ ok2xx: 200, durationSeconds: 46 });
+      expect(seen.filter((call) => call.amount === 5000).map((call) => call.connections)).toEqual([10, 10, 10, 10]);
+      expect(seen[0]?.connections).toBe(10);
+      expect(lines).toEqual([
+        "/leaky is driven through revalidation and one render took 230 ms: 100 connections would " +
+          "queue each request about 23s, over the 10s request timeout — loading it with 10",
+      ]);
+      expect(result.slowStart).toEqual({ connections: 10, renderMs: 230 });
+      expect(seen.at(-1)?.renderMs).toBe(230);
+    });
+
+    it("leaves a 5 ms render at 100 connections", async () => {
+      const { seen, lines, result } = await drive({ ok2xx: 200, durationSeconds: 1 });
+      expect(seen.filter((call) => call.amount === 5000).map((call) => call.connections)).toEqual([100, 100, 100, 100]);
+      expect(lines).toEqual([]);
+      expect(result.slowStart).toBeUndefined();
+    });
+
+    it("does nothing when --connections was given", async () => {
+      const { seen, lines, result } = await drive(
+        { ok2xx: 200, durationSeconds: 46 },
+        { revalidationDriven: true, connections: 100 }
+      );
+      expect(seen.filter((call) => call.amount === 5000).map((call) => call.connections)).toEqual([100, 100, 100, 100]);
+      expect(lines).toEqual([]);
+      expect(result.slowStart).toBeUndefined();
+    });
+
+    it("does nothing for a route that is not driven, however slow", async () => {
+      const { seen, lines } = await drive({ ok2xx: 200, durationSeconds: 46 }, {});
+      expect(seen.filter((call) => call.amount === 5000).map((call) => call.connections)).toEqual([100, 100, 100, 100]);
+      expect(lines).toEqual([]);
+    });
+  });
+
 });

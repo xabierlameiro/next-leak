@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { WarningCode } from "./confidence.js";
-import { confirmationFor } from "./route-passes.js";
+import { LoadError } from "./load.js";
+import type { DiscoveredRoute } from "./manifests.js";
+import type { MeasurementContext } from "./run-types.js";
+import { confirmationFor, withProjection } from "./route-passes.js";
 import { makeRunReport } from "./run-report.fixture.js";
 import type { MeasuredRoute } from "./run-types.js";
 import type { TrendVerdict } from "./trend.js";
@@ -68,5 +71,54 @@ describe("confirmationFor", () => {
   it("does not confirm a clean verdict", () => {
     expect(confirmationFor(measured("leak", []))).toBeNull();
     expect(confirmationFor(measured("stable", []))).toBeNull();
+  });
+});
+
+describe("withProjection", () => {
+  // Measured on chakra-ui apps/www `/blog/[slug]`: 26 of 2000 answered in 30 s
+  // at 100 connections; a whole pass at that pace is hours.
+  const failed = (ok2xx: number) =>
+    new LoadError("2000 of 2000 requests failed", {
+      sent: 2000,
+      ok2xx,
+      non2xx: 0,
+      errors: 2000 - ok2xx,
+      timeouts: 2000 - ok2xx,
+      durationSeconds: 30,
+    });
+  const context = (connections?: number, driven = true): MeasurementContext =>
+    ({
+      options: { ...(connections !== undefined && { connections }) },
+      routeConfig: {},
+      target: {
+        prerender: {
+          version: 4,
+          routes: {},
+          dynamicRoutes: { "/blog/[slug]": { fallback: driven ? null : false } },
+          preview: { previewModeId: "id" },
+        },
+      },
+    }) as unknown as MeasurementContext;
+  const route = { path: "/blog/[slug]" } as DiscoveredRoute;
+
+  it("names the projected duration when the limit stopped a driven route's retry", () => {
+    const error = failed(26);
+    expect(withProjection(context(), route, "/blog/a", error)).toBe(error);
+    expect(error.message).toContain(
+      "Measuring it again with 10 connections was not started: at the pace it answered the pass would " +
+        "take about 385 min, over the 30 min limit — lower --requests"
+    );
+  });
+
+  it("leaves a pass that fits, a route not driven and a --connections the user set alone", () => {
+    for (const [ctx, error] of [
+      [context(), failed(2000 - 1)],
+      [context(undefined, false), failed(26)],
+      [context(100), failed(26)],
+    ] as const) {
+      const before = error.message;
+      withProjection(ctx, route, "/blog/a", error);
+      expect(error.message).toBe(before);
+    }
   });
 });

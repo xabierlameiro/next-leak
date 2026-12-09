@@ -60,6 +60,14 @@ export type RitualOptions = {
    * for disclosure; it does not change how the verdict is reached.
    */
   cacheDriven?: boolean;
+  /**
+   * The load carries the build's revalidation header, so each request
+   * re-renders the page. Changes what a load failure says and lets a slow
+   * render start the cycles at fewer connections; the requests are the same.
+   */
+  revalidationDriven?: boolean;
+  /** Receives a line when the run decides something about its load or a phase runs long. */
+  progress?: (message: string) => void;
   /** Emulate clients that disconnect before the response arrives. */
   abandonAfterMs?: number;
   /** Where that deadline starts. Defaults to `first-byte`. */
@@ -207,6 +215,11 @@ export type RitualResult = {
    * verdict used, and so the report can print what it measured against.
    */
   minGrowthPerCycle: number;
+  /**
+   * Set when the cycles started at fewer connections than the default because
+   * one driven render took `renderMs` — see `slowStartFor`.
+   */
+  slowStart?: { connections: number; renderMs: number };
 };
 
 /** Injectable seams for unit tests; production uses the real implementations. */
@@ -241,6 +254,46 @@ const BUILT_BUT_NOT_SERVED =
   "The build prerendered this path, so the app found it then and does not now: most often it " +
   'reads a file at request time that the standalone output lacks ("outputFileTracingIncludes" ' +
   "in next.config adds it)";
+
+/**
+ * Connections a route is loaded with when 100 would queue its requests past the
+ * request timeout. The default of 100 assumes a route that answers in
+ * milliseconds. A page that renders for tens of milliseconds of CPU queues
+ * behind itself instead: on tailwindcss.com,
+ * `/docs/installation/framework-guides/[...slug]` answers in 0.13–0.26 s alone
+ * and lost 80 of 2000 requests to autocannon's 10 s timeout at 100
+ * connections, and `/docs/[slug]` served 22.4 req/s. Ten is what warm-up
+ * already uses, and every one of those routes passed warm-up.
+ */
+export const SLOW_ROUTE_CONNECTIONS = 10;
+
+/** autocannon's default request timeout, which a queued request runs into. */
+const REQUEST_TIMEOUT_MS = 10_000;
+
+/**
+ * The connections to start at, when a revalidation-driven route renders too
+ * slowly for the default, or null to keep the default.
+ *
+ * Measured 2026-12-09 on chakra-ui apps/www: with the header one request takes
+ * 50-250 ms (230 ms for `/docs/charts/area-chart`, 665 KB) against 5 ms
+ * without, and a render occupies the one thread. 100 connections then wait
+ * 10-25 s each, over the 10 s timeout: 255 of 300 docs requests timed out and
+ * the server kept rendering the abandoned ones (170% CPU, ~1 GB RSS). The
+ * render time comes from the warm-up that already ran at 10 connections: a
+ * saturated thread answers one request per render, so duration / answered.
+ */
+export function slowStartFor(
+  warmup: { ok2xx: number; durationSeconds: number },
+  connections: number
+): { connections: number; renderMs: number } | null {
+  if (warmup.ok2xx <= 0 || warmup.durationSeconds <= 0 || connections <= SLOW_ROUTE_CONNECTIONS) {
+    return null;
+  }
+  const renderMs = (warmup.durationSeconds * 1000) / warmup.ok2xx;
+  return connections * renderMs > REQUEST_TIMEOUT_MS
+    ? { connections: SLOW_ROUTE_CONNECTIONS, renderMs }
+    : null;
+}
 
 const SETTLE_POLL_MS = 2000;
 const SETTLE_TOLERANCE = 0.01;
@@ -403,7 +456,8 @@ export async function runRitual(
 ): Promise<RitualResult> {
   const warmupRequests = options.warmupRequests ?? RITUAL_DEFAULTS.warmupRequests;
   const loadRequests = options.loadRequests ?? RITUAL_DEFAULTS.loadRequests;
-  const connections = options.connections ?? RITUAL_DEFAULTS.connections;
+  let connections = options.connections ?? RITUAL_DEFAULTS.connections;
+  let slowStart: { connections: number; renderMs: number } | undefined;
   const cycles = options.cycles ?? RITUAL_DEFAULTS.cycles;
   const idleMs = options.idleMs ?? RITUAL_DEFAULTS.idleMs;
   if (cycles < 3) {
@@ -463,6 +517,16 @@ export async function runRitual(
     ...(options.headers !== undefined && { headers: options.headers }),
     ...(options.request !== undefined && { request: options.request }),
   };
+  /** What a load phase needs to explain itself and to report on a long run. */
+  const drivenLoad = (phase: string) => ({
+    label: phase,
+    ...(options.revalidationDriven === true && {
+      revalidationDriven: true,
+      ...(renderMs !== undefined && { renderMs }),
+    }),
+    ...(options.progress !== undefined && { onProgress: options.progress }),
+  });
+  let renderMs: number | undefined;
   const loadCycle = async (phase: string, amount: number): Promise<void> => {
     if (abandonAfterMs === undefined) {
       const outcome = await deps.load({
@@ -472,6 +536,7 @@ export async function runRitual(
         ...shape,
         ...(paths !== undefined && { paths }),
         ...(app.stderr !== undefined && { serverLog: app.stderr }),
+        ...drivenLoad(phase),
       });
       loadOutcomes.push({
         phase,
@@ -544,7 +609,7 @@ export async function runRitual(
       throw new Error(paths === undefined ? renderFailure : `${renderFailure}. ${BUILT_BUT_NOT_SERVED}`);
     }
 
-    await timed("warm-up", () =>
+    const warmup = await timed("warm-up", () =>
       deps.load({
         url: routeUrl,
         amount: warmupRequests,
@@ -552,8 +617,23 @@ export async function runRitual(
         ...shape,
         ...(paths !== undefined && { paths }),
         ...(app.stderr !== undefined && { serverLog: app.stderr }),
+        ...drivenLoad("warm-up"),
       })
     );
+    if (options.revalidationDriven === true && warmup.ok2xx > 0 && warmup.durationSeconds > 0) {
+      renderMs = (warmup.durationSeconds * 1000) / warmup.ok2xx;
+      const slow = options.connections === undefined ? slowStartFor(warmup, connections) : null;
+      if (slow !== null) {
+        const queueSeconds = Math.round((connections * slow.renderMs) / 1000);
+        options.progress?.(
+          `${options.route} is driven through revalidation and one render took ${Math.round(slow.renderMs)} ms: ` +
+            `${connections} connections would queue each request about ${queueSeconds}s, over the ` +
+            `${REQUEST_TIMEOUT_MS / 1000}s request timeout — loading it with ${slow.connections}`
+        );
+        connections = slow.connections;
+        slowStart = slow;
+      }
+    }
     const baseline = await timed("baseline snapshot", () =>
       requestSnapshot(control, "baseline", options.workDir)
     );
@@ -658,6 +738,7 @@ export async function runRitual(
       }),
       requestsPerCycle: loadRequests,
       minGrowthPerCycle,
+      ...(slowStart !== undefined && { slowStart }),
     };
   } catch (cause) {
     // A dead child makes every later call fail with "fetch failed", which
