@@ -1,4 +1,14 @@
-import { describeProbe, lastLogged, probeRoute, saying, type Probe } from "./load.js";
+import {
+  describeProbe,
+  isNotServing,
+  lastLogged,
+  probeRoute,
+  redirectPath,
+  redirectsToItself,
+  redirectTargetStatus,
+  saying,
+  type Probe,
+} from "./load.js";
 import { launchInstrumented, type LaunchedApp, type LaunchOptions } from "./launcher.js";
 import { probeRequestPath, ROUTE_CONFIG_FILE, requestHeaders, type RouteRequest } from "./route-config.js";
 
@@ -41,6 +51,8 @@ export type PreflightVerdict = {
   /** What distinguishes this cause from another: status, location or body, log line. */
   cause: string;
   status3xxLocation: string | null;
+  /** Where a redirect leads (path only, no query) and what that path answered, when it was asked too. */
+  redirect: { status: number; path: string; answered: number | undefined } | null;
 };
 
 const is2xx = (probe: Probe): boolean => probe.status >= 200 && probe.status < 300;
@@ -55,7 +67,13 @@ export function judgeAnswers(answers: readonly PreflightAnswer[]): PreflightVerd
   const statusByPath = new Map<string, number>();
   for (const answer of answers) {
     if (answer.probe !== null) {
-      statusByPath.set(answer.requestPath, answer.probe.status);
+      // Looked up by path with or without the query a redirect adds, and a 2xx
+      // on either spelling is the answer that counts.
+      for (const key of new Set([answer.requestPath, answer.requestPath.replace(/[?#].*$/, "")])) {
+        if (!is2xx({ ...answer.probe, status: statusByPath.get(key) ?? 0 })) {
+          statusByPath.set(key, answer.probe.status);
+        }
+      }
     }
   }
   const verdicts: PreflightVerdict[] = [];
@@ -64,32 +82,61 @@ export function judgeAnswers(answers: readonly PreflightAnswer[]): PreflightVerd
     if (probe === null || is2xx(probe)) {
       continue;
     }
-    const described = describeProbe(probe, {
+    const context = {
       url: answer.url,
       request: answer.request,
       serverLog: () => answer.logged,
-      statusOf: (path) => statusByPath.get(path),
-    });
+      statusOf: (path: string) => statusByPath.get(path),
+    };
+    const described = describeProbe(probe, context);
     if (described === null) {
       continue;
     }
     const redirect = probe.status >= 300 && probe.status < 400 && probe.location !== null;
+    const path = redirect && probe.location !== null ? redirectPath(probe.location, answer.url) : null;
+    const leadsAway = redirect && probe.location !== null && path !== null && !redirectsToItself(probe.location, answer.url);
+    // ai-chatbot: twelve routes redirect to `/api/auth/guest?redirectUrl=<route>`.
+    // The query is the route itself, so the cause is the status and the path.
+    const where =
+      leadsAway && probe.location !== null
+        ? { status: probe.status, path: path ?? "", answered: redirectTargetStatus(probe.location, context) }
+        : null;
     verdicts.push({
       route: answer.route,
       status: described.notAFault ? "skipped" : "failed",
       reason: described.message,
-      // The redirect advice differs per route (itself, a target that errors,
-      // a target to measure), so it is part of what makes two causes the same.
-      cause: redirect
-        ? `${probe.status}|${probe.location}|${described.message.replace(/"[^"]*"/g, "")}`
-        : `${probe.status}|${saying(probe.body)}|${lastLogged(() => answer.logged)}`,
+      cause:
+        where !== null
+          ? `${probe.status}|${where.path}|${where.answered ?? ""}`
+          : redirect
+            ? `${probe.status}|${probe.location}|${described.message.replace(/"[^"]*"/g, "")}`
+            : `${probe.status}|${saying(probe.body)}|${lastLogged(() => answer.logged)}`,
       status3xxLocation: redirect ? probe.location : null,
+      redirect: where,
     });
   }
   return verdicts;
 }
 
-export type CauseGroup = { count: number; examples: string[]; reason: string; location: string | null };
+export type CauseGroup = {
+  count: number;
+  examples: string[];
+  reason: string;
+  location: string | null;
+  /** Set when the group is routes leading to one path (the query is left out of `reason`). */
+  redirect?: { status: number; path: string; answered: number | undefined };
+};
+
+/** The cause of a group of redirects to one path, said once with the path and no query. */
+function redirectReason(redirect: { status: number; path: string; answered: number | undefined }, count: number): string {
+  if (redirect.answered !== undefined && isNotServing(redirect.answered)) {
+    return (
+      `${count === 1 ? "the route redirects" : "every one of them redirects"} (${redirect.status}) to "${redirect.path}", ` +
+      `which answers ${redirect.answered} itself — there is nothing there to measure instead`
+    );
+  }
+  return `the route redirects (${redirect.status}) to "${redirect.path}" — measure that route instead`;
+}
 
 /** Verdicts grouped by cause, most common first. */
 export function groupByCause(verdicts: readonly PreflightVerdict[]): CauseGroup[] {
@@ -102,6 +149,7 @@ export function groupByCause(verdicts: readonly PreflightVerdict[]): CauseGroup[
         examples: [verdict.route],
         reason: verdict.reason,
         location: verdict.status3xxLocation,
+        ...(verdict.redirect !== null && { redirect: verdict.redirect }),
       });
     } else {
       group.count += 1;
@@ -117,10 +165,12 @@ export function groupByCause(verdicts: readonly PreflightVerdict[]): CauseGroup[
 export function describeGroups(groups: readonly CauseGroup[], total: number): string[] {
   const lines = groups.map((group) => {
     const who =
-      group.count === total && groups.length === 1
-        ? `every one of the ${total} routes`
-        : `${group.count} of ${total} routes (${group.examples.join(", ")}${group.count > group.examples.length ? ", …" : ""})`;
-    return `${who}: ${group.reason}`;
+      group.count === 1
+        ? group.examples.join("")
+        : group.count === total && groups.length === 1
+          ? `every one of the ${total} routes`
+          : `${group.count} of ${total} routes (${group.examples.join(", ")}${group.count > group.examples.length ? ", …" : ""})`;
+    return `${who}: ${group.redirect === undefined ? group.reason : redirectReason(group.redirect, group.count)}`;
   });
   const only = groups.length === 1 ? groups[0] : undefined;
   if (only !== undefined && only.location !== null && only.count === total) {
@@ -145,6 +195,13 @@ export function noRouteServes(answers: readonly PreflightAnswer[], verdicts: rea
     !answers.some((answer) => answer.probe !== null && is2xx(answer.probe))
   );
 }
+
+/**
+ * Reports whose run the preflight stopped because no route answers 2xx. Kept
+ * out of the report itself so run.json keeps its shape; the console report
+ * reads it to stay short.
+ */
+export const stoppedByPreflight = new WeakSet<object>();
 
 /** `· preflight: N of M routes answer 2xx` */
 export function summarize(answers: readonly PreflightAnswer[]): string {

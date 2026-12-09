@@ -6,6 +6,7 @@ import type { HeapSample } from "./control-server.js";
 import { classifyTrend, type TrendResult, type TrendVerdict } from "./trend.js";
 import { alikeNote, enclosingNote, shownFindings } from "./finding-selection.js";
 import { nodeComparisonText } from "./node-comparison.js";
+import { stoppedByPreflight } from "./preflight.js";
 import { stoppedForSecurityUpgrade } from "./security-stop.js";
 import {
   effectiveVerdict,
@@ -637,7 +638,48 @@ function harnessLine(report: RunReport): string[] {
   ];
 }
 
+const STOPPED_ROUTES_SHOWN = 3;
+
+/**
+ * The console report of a run the preflight stopped because no route answers.
+ * Measured 2026-12-09 on lobe-chat without KEY_VAULTS_SECRET: the cause was
+ * printed once, then 34 lines repeated its ~400 characters, a `judged over`
+ * line for a run that judged nothing and a sample-params block for routes that
+ * would not answer either way. The causes are already printed above; this is
+ * how many routes each one covers. run.json and the reports keep every route.
+ */
+function stoppedLines(report: RunReport): string[] {
+  const groups = new Map<string, string[]>();
+  for (const route of report.routes) {
+    if (route.status === "failed" || (route.status === "skipped" && route.reason.startsWith("the route "))) {
+      // Redirects differ only by the query they carry: group them by the rest.
+      const key = route.reason.replace(/"[^"]*"/g, "");
+      groups.set(key, [...(groups.get(key) ?? []), route.route]);
+    }
+  }
+  const lines = [...groups.values()]
+    .sort((a, b) => b.length - a.length)
+    .map(
+      (routes) =>
+        `${routes.length === 1 ? "1 route" : `${routes.length} routes`} (${routes.slice(0, STOPPED_ROUTES_SHOWN).join(", ")}` +
+        `${routes.length > STOPPED_ROUTES_SHOWN ? ", …" : ""}): the cause is printed above`
+    );
+  return [
+    `next-leak — ${report.appDir}${report.server === "dev" ? " · next dev" : ""}`,
+    "",
+    "no route answers 2xx, so nothing was measured",
+    ...lines,
+    "",
+    coverageLine(report),
+    `snapshots and run.json: ${report.workDir}`,
+    `report: ${report.bundle.htmlReport}`,
+  ];
+}
+
 export function formatReport(report: RunReport): string {
+  if (stoppedByPreflight.has(report)) {
+    return terminalSafe(stoppedLines(report).join("\n"));
+  }
   const lines = [
     `next-leak — ${report.appDir}${report.server === "dev" ? " · next dev" : ""}`,
     ...(report.server === "dev"
