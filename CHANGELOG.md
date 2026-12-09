@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.33.2](https://github.com/xabierlameiro/next-leak/compare/v0.33.1...v0.33.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **analyze:** name no owner without --app instead of calling every finding framework ([#228](https://github.com/xabierlameiro/next-leak/issues/228)) ([1693bd8](https://github.com/xabierlameiro/next-leak/commit/1693bd8fb3e1ca4933d9f1a5efe713f8c405e01f))
+* **trend:** do not read a noise dip as a stop that growth resumes after ([#229](https://github.com/xabierlameiro/next-leak/issues/229)) ([d9cc41f](https://github.com/xabierlameiro/next-leak/commit/d9cc41f1d34d5b5388928637e8816f702c8285c6))
+
 ## [0.33.1](https://github.com/xabierlameiro/next-leak/compare/v0.33.0...v0.33.1) (2026-12-08)
 
 
