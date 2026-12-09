@@ -251,6 +251,11 @@ export type RouteReport =
        */
       connections?: number;
       /**
+       * Set when the route was started at fewer connections because one
+       * revalidation-driven render took this many ms, with no timeout first.
+       */
+      slowStartRenderMs?: number;
+      /**
        * Heap limit this route was measured under, when it ran out of heap at
        * the run's own and its baseline already filled more than half of that:
        * an app that large needs more room before growth can be told from size.

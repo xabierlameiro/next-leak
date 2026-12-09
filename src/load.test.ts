@@ -1,6 +1,6 @@
 import http from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
-import { describeServerError, describeUnprerenderedParams, lastLogged, LoadError, runLoadPhase, slowRouteNote, usefulLogLine } from "./load.js";
+import { createLoadProgress, diagnoseFailure, describeServerError, describeUnprerenderedParams, lastLogged, LoadError, runLoadPhase, slowRouteNote, usefulLogLine } from "./load.js";
 
 let server: http.Server | undefined;
 
@@ -1045,5 +1045,62 @@ describe("usefulLogLine on a printed error object", () => {
 
   it("finds an error marker after a prefix", () => {
     expect(usefulLogLine("⨯ [TypeError: fetch failed]\n  provider: 'guest'\n}")).toBe("[TypeError: fetch failed]");
+  });
+});
+
+describe("diagnoseFailure on timeouts", () => {
+  const timedOut = { sent: 2000, ok2xx: 0, non2xx: 0, errors: 2000, timeouts: 2000, durationSeconds: 30 };
+
+  it("explains a revalidation-driven route by its renders, not by the app", () => {
+    const text = diagnoseFailure(timedOut, {
+      url: "http://x/docs/a",
+      amount: 2000,
+      connections: 100,
+      revalidationDriven: true,
+      renderMs: 230,
+    });
+    expect(text).toBe(
+      " — the failures are timeouts, and this route is driven through revalidation: every request " +
+        "carries x-prerender-revalidate and re-renders the page (one such render took 230 ms), which is " +
+        "what is measured and not a fault of the app. Lower --connections (currently 100; 10 usually " +
+        "fits) or --requests"
+    );
+  });
+
+  it("leaves the existing advice for a route that is not driven", () => {
+    const text = diagnoseFailure(timedOut, { url: "http://x/a", amount: 2000, connections: 100 });
+    expect(text).toContain("so the load may simply be more than the app or something it calls can serve");
+    expect(text).not.toContain("revalidation");
+  });
+});
+
+describe("createLoadProgress", () => {
+  const make = (amount: number) => {
+    let nowMs = 1_000_000;
+    const lines: string[] = [];
+    const progress = createLoadProgress({ label: "cycle 1 load", amount, now: () => nowMs, emit: (m) => lines.push(m) });
+    return { lines, progress, at: (ms: number) => (nowMs = 1_000_000 + ms) };
+  };
+
+  it("prints nothing for a phase shorter than a minute", () => {
+    const { lines, progress, at } = make(5000);
+    for (let second = 1; second < 60; second += 1) {
+      at(second * 1000);
+      progress.tick(second * 100);
+    }
+    expect(lines).toEqual([]);
+  });
+
+  it("prints with the rate and the projection, at most once a minute", () => {
+    const { lines, progress, at } = make(8000);
+    for (let second = 1; second <= 180; second += 1) {
+      at(second * 1000);
+      progress.tick(second * 10);
+    }
+    expect(lines).toEqual([
+      "cycle 1 load: 600 of 8000 requests answered in 60s (10.0 req/s), about 13 min for the phase at that rate",
+      "cycle 1 load: 1200 of 8000 requests answered in 120s (10.0 req/s), about 13 min for the phase at that rate",
+      "cycle 1 load: 1800 of 8000 requests answered in 180s (10.0 req/s), about 13 min for the phase at that rate",
+    ]);
   });
 });

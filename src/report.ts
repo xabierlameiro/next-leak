@@ -96,6 +96,14 @@ function roomierHeapLines(route: MeasuredRouteView, runLimitMb: number): string[
 
 /** Says when a route got less concurrency than the rest of the run, and what that costs. */
 function slowRouteLines(route: MeasuredRouteView): string[] {
+  if (route.connections !== undefined && route.slowStartRenderMs !== undefined) {
+    return [
+      `      loaded with ${route.connections} connections: one revalidation-driven render took ` +
+        `${route.slowStartRenderMs} ms, so 100 would queue each request past the 10 s request ` +
+        `timeout. Retained growth reads the same; peaks under load are lower than they would be ` +
+        `at full concurrency`,
+    ];
+  }
   return route.connections === undefined
     ? []
     : [

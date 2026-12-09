@@ -127,6 +127,15 @@ function cachePlan(context: MeasurementContext, route: DiscoveredRoute, requestP
   };
 }
 
+/** Whether the load of this route carries the revalidation header. */
+export function isRevalidationDriven(
+  context: MeasurementContext,
+  route: DiscoveredRoute,
+  requestPath: string
+): boolean {
+  return cachePlan(context, route, requestPath).plan.kind === "drive";
+}
+
 function connectionsOption(options: RunOptions, passConnections: number | undefined) {
   const connections = passConnections ?? options.connections;
   return connections === undefined ? {} : { connections };
@@ -165,6 +174,8 @@ async function ritualOptionsFor(
     appPort: await deps.freePort(),
     ...nodePathOption(options, pass?.nodePath),
     ...(cache.cacheDriven && { cacheDriven: true }),
+    ...(cache.plan.kind === "drive" && { revalidationDriven: true }),
+    progress: context.progress,
     ...(options.warmupRequests !== undefined && { warmupRequests: options.warmupRequests }),
     ...(options.loadRequests !== undefined && { loadRequests: options.loadRequests }),
     ...connectionsOption(options, pass?.connections),
@@ -360,6 +371,10 @@ export async function measureRoute(
     ...pathFromField(context, route),
     ...(pass?.cycles !== undefined && { resolvedWithCycles: pass.cycles }),
     ...(pass?.connections !== undefined && { connections: pass.connections }),
+    ...(result.slowStart !== undefined && {
+      connections: result.slowStart.connections,
+      slowStartRenderMs: Math.round(result.slowStart.renderMs),
+    }),
     ...(pass?.maxOldSpaceMb !== undefined && { maxOldSpaceMb: pass.maxOldSpaceMb }),
     samples: result.samples,
     memorySamples: result.memorySamples,

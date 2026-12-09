@@ -31,6 +31,20 @@ export type LoadPhaseOptions = {
    * route answers 5xx, to quote the line the app logged for it.
    */
   serverLog?: () => string;
+  /**
+   * The load is driven through revalidation: every request carries the build's
+   * revalidation header and re-renders the page. Only changes what a failure by
+   * timeouts says, never what is sent.
+   */
+  revalidationDriven?: boolean;
+  /** What one driven render took, in ms, when known from an earlier phase. */
+  renderMs?: number;
+  /** Names the phase in progress lines ("cycle 2 load"). */
+  label?: string;
+  /** Receives a line at most once a minute while the phase runs long. */
+  onProgress?: (message: string) => void;
+  /** Clock for the progress lines, in ms. Default: Date.now. */
+  now?: () => number;
 };
 
 export type LoadPhaseResult = {
@@ -50,12 +64,15 @@ export class LoadError extends Error {
    * the method sent).
    */
   readonly notAFault: string | undefined;
+  /** The connections the failed phase ran with. */
+  readonly connections: number | undefined;
 
-  constructor(message: string, result: LoadPhaseResult, notAFault?: string) {
+  constructor(message: string, result: LoadPhaseResult, notAFault?: string, connections?: number) {
     super(message);
     this.name = "LoadError";
     this.result = result;
     this.notAFault = notAFault;
+    this.connections = connections;
   }
 }
 
@@ -479,7 +496,11 @@ export function slowRouteNote(result: LoadPhaseResult): string {
  * file a bug against their own app; reading it as saturation sends them to
  * lower the load, which is what actually gets a measurement.
  */
-function diagnoseFailure(result: LoadPhaseResult, connections: number): string {
+export function diagnoseFailure(result: LoadPhaseResult, options: LoadPhaseOptions): string {
+  const connections = options.connections;
+  if (result.timeouts > result.non2xx && options.revalidationDriven === true) {
+    return drivenTimeouts(result, options);
+  }
   if (result.timeouts > result.non2xx) {
     return (
       ` — the failures are timeouts rather than error responses, so the load may ` +
@@ -495,6 +516,59 @@ function diagnoseFailure(result: LoadPhaseResult, connections: number): string {
     );
   }
   return "";
+}
+
+/**
+ * What timeouts mean on a route driven through revalidation. Measured
+ * 2026-12-09 on chakra-ui apps/www: `/docs/[...slug]` answers in 5 ms from the
+ * cache and in 50-250 ms with the header (230 ms for a 665 KB page), so 100
+ * connections queue each request 10-25 s behind one thread, over autocannon's
+ * 10 s request timeout. The generic advice blames the app; here the renders
+ * are the measurement.
+ */
+function drivenTimeouts(result: LoadPhaseResult, options: LoadPhaseOptions): string {
+  const render =
+    options.renderMs === undefined ? "" : ` (one such render took ${Math.round(options.renderMs)} ms)`;
+  return (
+    ` — the failures are timeouts, and this route is driven through revalidation: every request ` +
+    `carries ${REVALIDATE_HEADER} and re-renders the page${render}, which is what is measured and ` +
+    `not a fault of the app. Lower --connections (currently ${options.connections}; 10 usually ` +
+    `fits) or --requests${slowRouteNote(result)}`
+  );
+}
+
+/**
+ * Progress for a phase that runs long: how many requests answered, at what
+ * rate, and how long the whole phase takes at that rate. The first line comes
+ * after a minute, then at most one a minute. A 10-connection pass of 8000
+ * renders at ~10 req/s is 13 minutes, which printed nothing before.
+ */
+export const LOAD_PROGRESS_INTERVAL_MS = 60_000;
+
+export function createLoadProgress(config: {
+  label: string;
+  amount: number;
+  now: () => number;
+  emit: (message: string) => void;
+}): { tick: (answered: number) => void } {
+  const startedMs = config.now();
+  let lastMs = startedMs;
+  return {
+    tick(answered) {
+      const nowMs = config.now();
+      if (nowMs - lastMs < LOAD_PROGRESS_INTERVAL_MS || answered <= 0) {
+        return;
+      }
+      lastMs = nowMs;
+      const seconds = (nowMs - startedMs) / 1000;
+      const rate = answered / seconds;
+      const minutes = config.amount / rate / 60;
+      config.emit(
+        `${config.label}: ${answered} of ${config.amount} requests answered in ${Math.round(seconds)}s ` +
+          `(${rate.toFixed(1)} req/s), about ${minutes < 1 ? "<1" : Math.round(minutes)} min for the phase at that rate`
+      );
+    },
+  };
 }
 
 /**
@@ -554,7 +628,7 @@ export async function runLoadPhase(options: LoadPhaseOptions): Promise<LoadPhase
   const listed = options.paths !== undefined && options.paths.length > 0 ? options.paths : undefined;
   const sequence = requestSequence(url, listed, sentBody);
 
-  const raw = await autocannon({
+  const run = autocannon({
     url: sequence === undefined ? url : sequence.origin,
     amount: options.amount,
     connections: options.connections,
@@ -564,6 +638,24 @@ export async function runLoadPhase(options: LoadPhaseOptions): Promise<LoadPhase
     ...(unique && { idReplacement: true }),
     ...(sequence !== undefined && { requests: sequence.requests }),
   });
+  // Driven by autocannon's own once-a-second tick, which stops with the phase:
+  // no timer of ours outlives it.
+  if (options.onProgress !== undefined) {
+    const progress = createLoadProgress({
+      label: options.label ?? "load",
+      amount: options.amount,
+      now: options.now ?? Date.now,
+      emit: options.onProgress,
+    });
+    // The promise autocannon returns is also its emitter; the typings omit it.
+    const emitter = run as unknown as { on: (event: string, listener: () => void) => void };
+    let answered = 0;
+    emitter.on("response", () => {
+      answered += 1;
+    });
+    emitter.on("tick", () => progress.tick(answered));
+  }
+  const raw = await run;
 
   const result: LoadPhaseResult = {
     sent: raw.requests.sent,
@@ -597,9 +689,10 @@ export async function runLoadPhase(options: LoadPhaseOptions): Promise<LoadPhase
         `(${result.non2xx} non-2xx, ${result.errors} errors, ${result.timeouts} timeouts` +
         (unanswered > 0 ? `, ${unanswered} with no recorded response` : "") +
         ")" +
-        (explained === null ? diagnoseFailure(result, options.connections) : ` — ${explained}`),
+        (explained === null ? diagnoseFailure(result, options) : ` — ${explained}`),
       result,
-      notAFault
+      notAFault,
+      options.connections
     );
   }
   return result;
