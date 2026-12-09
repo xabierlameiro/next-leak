@@ -3888,3 +3888,112 @@ describe("a route measured with the method and body its config names", () => {
     expect(routes.get("/api/items")).not.toHaveProperty("method");
   });
 });
+
+describe("preflight", () => {
+  const asked = (status: number, extra: { location?: string; body?: string; logged?: string } = {}) => ({
+    probe: { status, body: extra.body ?? "", location: extra.location ?? null },
+    logged: extra.logged ?? "",
+  });
+
+  /** A run whose preflight answers per request path, recording passes and progress. */
+  async function run(
+    paths: string[],
+    answers: Record<string, ReturnType<typeof asked> | null>,
+    routeFilter?: string[]
+  ) {
+    const appDir = await makeAppDir(Object.fromEntries(paths.map((p) => [`${p}/page`, `app${p}/page.js`])));
+    const events: string[] = [];
+    const progress: string[] = [];
+    let preflights = 0;
+    const deps: RunnerDeps = {
+      ...makeDeps(events),
+      preflight: async (input) => {
+        preflights += 1;
+        return input.routes.map((planned) => {
+          const answer = answers[planned.route] ?? null;
+          return {
+            route: planned.route,
+            requestPath: planned.requestPath,
+            url: `http://127.0.0.1:1${planned.requestPath}`,
+            request: planned.request,
+            probe: answer?.probe ?? null,
+            logged: answer?.logged ?? "",
+          };
+        });
+      },
+    };
+    const report = await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js", onProgress: (m) => progress.push(m), ...(routeFilter && { routeFilter }) },
+      deps
+    );
+    return { report, events, progress, preflights: () => preflights };
+  }
+
+  it("stops with one grouped message and no pass when every route answers 500 with the same log line", async () => {
+    const same = asked(500, { logged: "Error: KEY_VAULTS_SECRET is not set" });
+    const { report, events, progress, preflights } = await run(["/a", "/b", "/c", "/d"], {
+      "/a": same, "/b": same, "/c": same, "/d": same,
+    });
+    expect(preflights()).toBe(1);
+    expect(events.filter((e) => e.startsWith("ritual"))).toEqual([]);
+    expect(progress).toContain("preflight: 0 of 4 routes answer 2xx");
+    const causes = progress.filter((m) => m.includes("The server logged"));
+    expect(causes).toHaveLength(1);
+    expect(causes[0]).toContain("every one of the 4 routes: the route answers 500");
+    expect(causes[0]).toContain("The server logged: Error: KEY_VAULTS_SECRET is not set");
+    expect(progress.some((m) => m.startsWith("failed /a"))).toBe(false);
+    expect(report.routes.map((r) => [r.route, r.status])).toEqual([
+      ["/a", "failed"], ["/b", "failed"], ["/c", "failed"], ["/d", "failed"],
+    ]);
+    expect(report.routes.every((r) => r.status === "failed" && r.reason.includes("answers 500"))).toBe(true);
+    expect(progress.find((m) => m.includes("routes discovered"))).toContain("0 measurable");
+  });
+
+  it("settles the routes that do not answer 2xx without a pass and measures the rest", async () => {
+    const { report, events, progress } = await run(["/a", "/b", "/c", "/d"], {
+      "/a": asked(200),
+      "/b": asked(405),
+      "/c": asked(500, { body: "boom" }),
+      "/d": null,
+    });
+    expect(events.filter((e) => e.startsWith("ritual")).sort()).toEqual(["ritual:/a", "ritual:/d"]);
+    const byRoute = new Map(report.routes.map((r) => [r.route, r]));
+    expect(byRoute.get("/a")?.status).toBe("measured");
+    expect(byRoute.get("/d")?.status).toBe("measured");
+    expect(byRoute.get("/b")?.status).toBe("skipped");
+    expect(byRoute.get("/c")?.status).toBe("failed");
+    expect(progress).toContain("preflight: 1 of 4 routes answer 2xx");
+    expect(progress.some((m) => m.startsWith("skipping /b (2/4): the route answers 405"))).toBe(true);
+    expect(progress.some((m) => m.startsWith("failed /c (3/4): the route answers 500"))).toBe(true);
+    expect(progress.find((m) => m.includes("routes discovered"))).toContain("2 measurable");
+  });
+
+  it("says once, with the headers block, that every route redirects to the same location", async () => {
+    const guest = asked(307, { location: "/api/auth/guest" });
+    const { report, events, progress } = await run(["/a", "/b", "/c"], { "/a": guest, "/b": guest, "/c": guest });
+    expect(events.filter((e) => e.startsWith("ritual"))).toEqual([]);
+    const lines = progress.filter((m) => m.includes("/api/auth/guest"));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('every one of the 3 routes: the route redirects (307) to "/api/auth/guest" — measure that route instead');
+    expect(progress.some((m) => m.includes('{ "headers": {'))).toBe(true);
+    expect(report.routes.map((r) => r.status)).toEqual(["skipped", "skipped", "skipped"]);
+  });
+
+  it("says a route that redirects to its own path redirects to itself, and does not advise measuring it", async () => {
+    const { report, progress } = await run(["/icon", "/other"], {
+      "/icon": asked(307, { location: "/icon" }),
+      "/other": asked(200),
+    });
+    const icon = report.routes.find((r) => r.route === "/icon");
+    expect(icon?.status).toBe("skipped");
+    expect(icon?.status === "skipped" && icon.reason).toContain("redirects (307) to itself");
+    expect(icon?.status === "skipped" && icon.reason).not.toContain("measure that route instead");
+    expect(progress.some((m) => m.startsWith("skipping /icon"))).toBe(true);
+  });
+
+  it("does not run for a single route", async () => {
+    const { events, preflights } = await run(["/a", "/b"], { "/a": asked(500), "/b": asked(500) }, ["/a"]);
+    expect(preflights()).toBe(0);
+    expect(events).toContain("ritual:/a");
+  });
+});

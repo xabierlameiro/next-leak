@@ -1,5 +1,5 @@
 import { RUN_SCHEMA_VERSION } from "./run-schema.js";
-import { mkdir, rename, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import path from "node:path";
 import { effectiveVerdict, resolveCycles, settleCycles, warrantsIssueDraft } from "./confidence.js";
@@ -15,7 +15,8 @@ import {
   type PrerenderManifest,
 } from "./manifests.js";
 import { extractModuleRegistry } from "./module-registry.js";
-import { loadRouteConfig, mixesMarkers, resolveRoutePath, ROUTE_CONFIG_FILE, type RouteConfig } from "./route-config.js";
+import { loadRouteConfig, mixesMarkers, requestFor, requestHeaders, resolveRoutePath, ROUTE_CONFIG_FILE, type RouteConfig } from "./route-config.js";
+import { describeGroups, groupByCause, judgeAnswers, noRouteServes, runPreflight, summarize } from "./preflight.js";
 import { prerenderedErrorStatus, prerenderedPathsFor, servedPath } from "./route-guidance.js";
 import { RITUAL_DEFAULTS, runRitual } from "./ritual.js";
 import { readNextVersion } from "./signatures.js";
@@ -287,14 +288,114 @@ type RunPlan = {
   registry: Awaited<ReturnType<typeof extractModuleRegistry>>;
   nextVersion: string | null;
   parameters: RunParameters;
+  /** Whether the preflight found no route that serves, and said why once. */
+  stopped: boolean;
+  /** Routes the preflight settled without a pass, by route path. */
+  settled: Map<string, RouteReport>;
 };
+
+/**
+ * The routes a measurement would start a server for, with the path each is
+ * requested at. The same decisions `routeReportFor` takes before a pass.
+ */
+function plannedRoutes(
+  routes: DiscoveredRoute[],
+  routeConfig: RouteConfig,
+  target: ValidatedTarget
+): Array<{ route: DiscoveredRoute; requestPath: string }> {
+  const planned: Array<{ route: DiscoveredRoute; requestPath: string }> = [];
+  for (const route of routes) {
+    const named = requestPathFor(route, routeConfig, target.prerender);
+    const requestPath = named === null ? null : servedPath(named, target);
+    if (requestPath === null || skipReason(route, requestPath, target.prerender) !== null) {
+      continue;
+    }
+    if (planRevalidation(target.prerender, route.path, routeConfig.headers, requestPath).kind === "cannot-drive") {
+      continue;
+    }
+    planned.push({ route, requestPath });
+  }
+  return planned;
+}
+
+/**
+ * One request per planned route from a single server, before any pass.
+ * Measured 2026-12-09: lobe-chat without its env var answered 500 on 34 routes
+ * after 325 s of passes, ai-chatbot redirected 19 routes to a guest login that
+ * answers 500 after 357 s, supabase www paid a server start for each of a dozen
+ * 405/400/500 routes. Returns the routes it settled, and whether none serves.
+ */
+async function preflightRoutes(
+  options: RunOptions,
+  target: ValidatedTarget,
+  deps: RunnerDeps,
+  routes: DiscoveredRoute[],
+  routeConfig: RouteConfig,
+  workDir: string,
+  progress: ProgressFn
+): Promise<{ settled: Map<string, RouteReport>; stopped: boolean }> {
+  const settled = new Map<string, RouteReport>();
+  const planned = plannedRoutes(routes, routeConfig, target);
+  if (planned.length < 2 || options.signal?.aborted === true) {
+    return { settled, stopped: false };
+  }
+  const dir = path.join(workDir, "preflight");
+  await mkdir(dir, { recursive: true });
+  const nodePath = options.nodeBinaries?.[0]?.path;
+  const answers = await (deps.preflight ?? ((input) => runPreflight(input)))({
+    routes: planned.map(({ route, requestPath }) => {
+      const request = requestFor(route.path, routeConfig);
+      const listed =
+        resolveRoutePath(route.path, routeConfig) === null
+          ? prerenderedPathsFor(target.prerender, route.path).map((path) => servedPath(path, target))
+          : [];
+      return {
+        route: route.path,
+        requestPath,
+        headers: requestHeaders(routeConfig.headers, request),
+        request,
+        ...(listed.length > 1 && { paths: listed }),
+      };
+    }),
+    appPort: await deps.freePort(),
+    launch: {
+      serverPath: target.standaloneServer,
+      workDir: dir,
+      bootstrapPath: options.bootstrapPath,
+      ...(nodePath !== undefined && { nodePath }),
+      ...(options.dev === true && {
+        dev: { appDir: target.appDir, ...(options.devArgs !== undefined && { args: options.devArgs }) },
+      }),
+      ...(target.serverCwd !== undefined && { cwd: target.serverCwd }),
+      ...(options.maxOldSpaceMb !== undefined && { maxOldSpaceMb: options.maxOldSpaceMb }),
+      ...(options.readyTimeoutMs !== undefined && { readyTimeoutMs: options.readyTimeoutMs }),
+    },
+  });
+  await rm(dir, { recursive: true, force: true });
+  if (answers === null) {
+    return { settled, stopped: false };
+  }
+  progress(summarize(answers));
+  const verdicts = judgeAnswers(answers);
+  const stopped = noRouteServes(answers, verdicts);
+  for (const verdict of verdicts) {
+    settled.set(verdict.route, { route: verdict.route, status: verdict.status, reason: verdict.reason });
+  }
+  if (stopped) {
+    for (const line of describeGroups(groupByCause(verdicts), verdicts.length)) {
+      progress(line);
+    }
+  }
+  return { settled, stopped };
+}
 
 /** Route discovery, config and the duration estimate, announced up front. */
 async function planRun(
   options: RunOptions,
   target: ValidatedTarget,
   deps: RunnerDeps,
-  progress: ProgressFn
+  progress: ProgressFn,
+  workDir: string
 ): Promise<RunPlan> {
   // Both routers can leak, and an app may ship both. Pages entries come
   // second so an App Router route wins any path collision.
@@ -333,8 +434,10 @@ async function planRun(
   // Only routes the runner will actually launch a process for: skipped ones
   // (dynamic without sample params, intercepting, static assets) were
   // inflating the one number whose whole job is to be believable.
+  const { settled, stopped } = await preflightRoutes(options, target, deps, routes, routeConfig, workDir, progress);
   const measurable = routes.filter(
-    (route) => skipReason(route, requestPathFor(route, routeConfig, target.prerender)) === null
+    (route) =>
+      skipReason(route, requestPathFor(route, routeConfig, target.prerender)) === null && !settled.has(route.path)
   ).length;
   const estimate = estimateRun(measurable, parameters);
   progress(
@@ -354,7 +457,7 @@ async function planRun(
         ? " — use --quick for the fast validated preset, or narrow with --routes"
         : "")
   );
-  return { routes, routeConfig, registry, nextVersion, parameters };
+  return { routes, routeConfig, registry, nextVersion, parameters, settled, stopped };
 }
 
 /**
@@ -416,11 +519,18 @@ export async function runMeasurement(
   if (options.server !== undefined) {
     progress(`custom server: ${options.server}, started in ${target.appDir}`);
   }
-  const { routes, routeConfig, registry, nextVersion, parameters } = await planRun(
+  const startedAt = new Date();
+  const workDir = path.join(
+    options.outputDir ?? path.join(target.appDir, ".next-leak"),
+    startedAt.toISOString().replace(/[:.]/g, "-")
+  );
+  await mkdir(workDir, { recursive: true });
+  const { routes, routeConfig, registry, nextVersion, parameters, settled, stopped } = await planRun(
     options,
     target,
     deps,
-    progress
+    progress,
+    workDir
   );
 
   const memoryLimit = (deps.memoryLimit ?? (() => memoryLimitBytes()))();
@@ -432,13 +542,6 @@ export async function runMeasurement(
   if (limitWarning !== null) {
     progress(`warning: ${limitWarning}`);
   }
-
-  const startedAt = new Date();
-  const workDir = path.join(
-    options.outputDir ?? path.join(target.appDir, ".next-leak"),
-    startedAt.toISOString().replace(/[:.]/g, "-")
-  );
-  await mkdir(workDir, { recursive: true });
 
   const reports: RouteReport[] = [];
   const context: MeasurementContext = {
@@ -503,7 +606,8 @@ export async function runMeasurement(
   // Paced on the routes that ran, priced on the routes that will: a skipped
   // route costs nothing, and counting it either way skews the estimate.
   const willRun = routes.map(
-    (route) => skipReason(route, requestPathFor(route, routeConfig, target.prerender)) === null
+    (route) =>
+      skipReason(route, requestPathFor(route, routeConfig, target.prerender)) === null && !settled.has(route.path)
   );
   let measuredSeconds = 0;
   let measuredCount = 0;
@@ -530,6 +634,17 @@ export async function runMeasurement(
     const reason = blocked(index);
     if (reason !== null) {
       reports.push({ route: route.path, status: "skipped", reason });
+      return;
+    }
+    const answered = settled.get(route.path);
+    if (answered !== undefined) {
+      // Settled by the preflight: one line per route unless a single cause was already said for all.
+      if (!stopped) {
+        const why = answered.status === "failed" || answered.status === "skipped" ? answered.reason : "";
+        progress(`${answered.status === "failed" ? "failed" : "skipping"} ${route.path} (${index + 1}/${routes.length}): ${why}`);
+      }
+      reports.push(answered);
+      await persist(buildReport());
       return;
     }
     const started = clock();
