@@ -73,26 +73,40 @@ export function saying(body: string): string {
 
 const ANSI = /\u001b\[[0-9;]*[A-Za-z]/g;
 const ERROR_LINE = /^\s*(?:⨯\s*)?(?:[A-Za-z]*Error|Uncaught [A-Za-z]*Error)\b.*:/;
+// An error marker anywhere in the line: `[auth][error] ...`, `[Error: ...]`,
+// `TypeError: ...` after a prefix, `Error [AuthError]: ...`.
+const ERROR_MARKER = /\[error\]|\b[A-Za-z]*Error\b(?:\s*\[[^\]]*\])?\s*:|\bError\s*\[/i;
 const STACK_FRAME = /^at\s/;
 const ONLY_PUNCTUATION = /^[\s{}[\]()<>,;:.'"`|\\/-]*$/;
 
 /**
  * The line of a captured stderr worth quoting: the last one that reads as an
- * error message, else the last that is neither only punctuation nor a stack
- * frame; "" when nothing qualifies. Measured 2026-12-09 on turborepo docs
- * `/feed.xml` without OG_IMAGE_SECRET: Next prints a multi-line error object,
- * so the last line was `}` and the useful `Error: OG_IMAGE_SECRET is not
- * configured` sat eight lines above it.
+ * error message, else the first line of the last error block (a line at the
+ * left margin, before the indented properties of a printed object), else the
+ * last that is neither only punctuation nor a stack frame; "" when nothing
+ * qualifies. Measured 2026-12-09 on turborepo docs `/feed.xml` without
+ * OG_IMAGE_SECRET: Next prints a multi-line error object, so the last line was
+ * `}` and the useful `Error: OG_IMAGE_SECRET is not configured` sat eight lines
+ * above it. On ai-chatbot `/api/auth/guest` the object ended in
+ * `provider: 'guest'`, a property of the error and not the error.
  */
 export function usefulLogLine(log: string): string {
-  const lines = log
+  const raw = log
     .replace(ANSI, "")
     .split("\n")
-    .map((part) => part.trim())
-    .filter((part) => part !== "");
+    .map((part) => part.replace(/\s+$/, ""))
+    .filter((part) => part.trim() !== "");
+  const lines = raw.map((part) => part.trim());
   for (let i = lines.length - 1; i >= 0; i -= 1) {
-    if (ERROR_LINE.test(lines[i] ?? "")) {
-      return (lines[i] ?? "").replace(/^⨯\s*/, "");
+    const line = lines[i] ?? "";
+    if (!STACK_FRAME.test(line) && (ERROR_LINE.test(line) || ERROR_MARKER.test(line))) {
+      return line.replace(/^⨯\s*/, "");
+    }
+  }
+  for (let i = raw.length - 1; i >= 0; i -= 1) {
+    const line = lines[i] ?? "";
+    if (!/^\s/.test(raw[i] ?? "") && !ONLY_PUNCTUATION.test(line) && !STACK_FRAME.test(line)) {
+      return line;
     }
   }
   for (let i = lines.length - 1; i >= 0; i -= 1) {
@@ -212,6 +226,32 @@ function sameHostPath(location: string, url: string): string | null {
   }
 }
 
+/** The path (no query) a redirect leads to on the same host as `url`, or null when it leaves it. */
+export function redirectPath(location: string, url: string): string | null {
+  const target = sameHostPath(location, url);
+  return target === null ? null : target.replace(/[?#].*$/, "");
+}
+
+/** Whether a redirect leads back to the very URL that was asked. */
+export function redirectsToItself(location: string, url: string): boolean {
+  const target = sameHostPath(location, url);
+  return target !== null && target === sameHostPath(url, url);
+}
+
+/** The status a redirect's target answered when it was asked too, or undefined. */
+export function redirectTargetStatus(location: string, context: ProbeContext): number | undefined {
+  const target = sameHostPath(location, context.url);
+  if (target === null) {
+    return undefined;
+  }
+  // ai-chatbot redirects to `/api/auth/guest?redirectUrl=<the route>`: the
+  // query differs per route, the destination that answered 500 is one path.
+  return context.statusOf?.(target) ?? context.statusOf?.(target.replace(/[?#].*$/, ""));
+}
+
+/** Whether a status is an answer that leaves nothing to measure at the target. */
+export const isNotServing = (status: number): boolean => status < 200 || status >= 300;
+
 /**
  * The advice for a redirect. `measure that route instead` is only true when
  * the target is another path that serves: turborepo's docs skipped `/icon.png`
@@ -219,17 +259,15 @@ function sameHostPath(location: string, url: string): string | null {
  * every route to `/api/auth/guest`, which answers 500.
  */
 function describeRedirect(status: number, location: string, context: ProbeContext): string {
-  const asked = sameHostPath(context.url, context.url);
-  const target = sameHostPath(location, context.url);
-  if (target !== null && target === asked) {
+  if (redirectsToItself(location, context.url)) {
     return (
       `the route redirects (${status}) to itself ("${location}") for this request — the answer ` +
       `most often depends on a header such as Accept or Host, so there is no other route to ` +
       `measure instead; set the header it wants under "headers" in ${ROUTE_CONFIG_FILE}`
     );
   }
-  const answered = target === null ? undefined : context.statusOf?.(target);
-  if (answered !== undefined && (answered < 200 || answered >= 300)) {
+  const answered = redirectTargetStatus(location, context);
+  if (answered !== undefined && isNotServing(answered)) {
     return `the route redirects (${status}) to "${location}", which answers ${answered} itself — there is nothing there to measure instead`;
   }
   return `the route redirects (${status}) to "${location}" — measure that route instead`;
