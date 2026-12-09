@@ -1,0 +1,68 @@
+· module registry: 1665 modules · next 16.4.6
+· preflight: 5 of 5 routes answer 2xx
+· found a path for 2 of 4 dynamic route(s) with no sample params
+· 9 routes discovered · 7 measurable · estimated ≈ 3m–9m (one pass per route at 250 req/s; a route measured again, confirmed and settled can take 10× as long)
+· budget 30 min: 4 routes run code per request, 3 groups of static pages (3 pages)
+· proxy on the edge runtime: it runs before every route it matches
+· skipping /[locale] (1/9): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /[locale]/download/archive/[version] (2/9): needs sample params for dynamic segments (next-leak.config.json)
+· measuring /[locale]/[...path] (3/9) as /en/download/current (from sitemap.xml), 10 paths in turn
+· measuring /[locale]/[...path] (3/9) as /en/download/current
+· /en/download/current is driven through revalidation and one render took 105 ms: 100 connections would queue each request about 11s, over the 10s request timeout — loading it with 10
+· cycle 1: 295 of 2000 requests answered in 60s (4.9 req/s), about 7 min for the phase at that rate
+· cycle 1: 611 of 2000 requests answered in 120s (5.1 req/s), about 7 min for the phase at that rate
+· cycle 1: 913 of 2000 requests answered in 180s (5.1 req/s), about 7 min for the phase at that rate
+· cycle 1: 1247 of 2000 requests answered in 240s (5.2 req/s), about 6 min for the phase at that rate
+· cycle 1: 1551 of 2000 requests answered in 300s (5.2 req/s), about 6 min for the phase at that rate
+· cycle 1: 1849 of 2000 requests answered in 360s (5.1 req/s), about 6 min for the phase at that rate
+· cycle 2: 337 of 2000 requests answered in 60s (5.6 req/s), about 6 min for the phase at that rate
+· cycle 2: 673 of 2000 requests answered in 120s (5.6 req/s), about 6 min for the phase at that rate
+· cycle 2: 1019 of 2000 requests answered in 180s (5.7 req/s), about 6 min for the phase at that rate
+· cycle 2: 1343 of 2000 requests answered in 240s (5.6 req/s), about 6 min for the phase at that rate
+· cycle 2: 1658 of 2000 requests answered in 300s (5.5 req/s), about 6 min for the phase at that rate
+· cycle 2: 1930 of 2000 requests answered in 360s (5.4 req/s), about 6 min for the phase at that rate
+· cycle 3: 277 of 2000 requests answered in 60s (4.6 req/s), about 7 min for the phase at that rate
+· cycle 3: 570 of 2000 requests answered in 120s (4.7 req/s), about 7 min for the phase at that rate
+· cycle 3: 882 of 2000 requests answered in 180s (4.9 req/s), about 7 min for the phase at that rate
+· cycle 3: 1205 of 2000 requests answered in 240s (5.0 req/s), about 7 min for the phase at that rate
+· cycle 3: 1490 of 2000 requests answered in 300s (5.0 req/s), about 7 min for the phase at that rate
+· cycle 3: 1818 of 2000 requests answered in 360s (5.0 req/s), about 7 min for the phase at that rate
+· cycle 4: 308 of 2000 requests answered in 60s (5.1 req/s), about 6 min for the phase at that rate
+· cycle 4: 613 of 2000 requests answered in 120s (5.1 req/s), about 7 min for the phase at that rate
+· cycle 4: 929 of 2000 requests answered in 180s (5.2 req/s), about 6 min for the phase at that rate
+· cycle 4: 1239 of 2000 requests answered in 240s (5.2 req/s), about 6 min for the phase at that rate
+· cycle 4: 1577 of 2000 requests answered in 300s (5.3 req/s), about 6 min for the phase at that rate
+· cycle 4: 1885 of 2000 requests answered in 360s (5.2 req/s), about 6 min for the phase at that rate
+· removed 465.5 MB of snapshots for /[locale]/[...path] (pressure: never diffed; --keep-snapshots keeps them)
+· the 30 min time budget ended: 6 routes not selected — --all measures every route
+next-leak — /tmp/apps/nodejs.org/apps/site
+
+  – /[locale]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  ▲ /[locale]/[...path]  pressure  (+1.08 MB/1000 req)  heap 262.9 MB → 259.0 MB → 262.6 MB → 264.1 MB → 265.5 MB
+      loaded with 10 connections: one revalidation-driven render took 105 ms, so 100 would queue each request past the 10 s request timeout. Retained growth reads the same; peaks under load are lower than they would be at full concurrency
+      measured at /en/download/current (from sitemap.xml): no config or prerender entry named a path for it
+      driven through ISR revalidation (caches each new key on its first request; without it the load would serve the cache) — this is Next's revalidation path, so a leak that only happens on the path your users take is not in this number
+      the load served keys this route had never cached, so some of this growth is cache residency; bound it with {n%N} in next-leak.config.json
+      on this route {n%N} does not isolate that: a bounded key set is served from the ISR cache, so the run would drive revalidation and measure a different path. Compare the two runs rather than trusting either number alone
+      what it retains between cycles grows by less each time and is levelling off, so the rate above is not the finding: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ▲ peak pressure: peaked at 432.2 MB heap under load against a 512.0 MB limit (retains 259.0 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 9.51 MB of arrayBuffers between collections that a GC took back (3.4x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  – /[locale]/download/archive/[version]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+
+2 route(s) need sample params. Write this to next-leak.config.json in the app directory: Replace each REPLACE-ME with the shape of a value that exists in your app, and keep the `-{n}` after it: a fixed value measures one cache entry and reads as flat whatever the route retains.
+  {
+    "routes": {
+      "/[locale]": {
+        "locale": "REPLACE-ME-{n}"
+      },
+      "/[locale]/download/archive/[version]": {
+        "locale": "REPLACE-ME-{n}",
+        "version": "REPLACE-ME-{n}"
+      }
+    }
+  }
+
+measured 1 of 9 discovered route(s) — 2 skipped, 6 not selected (budget): --all measures them; the rest is not a verdict about your app
+judged over 4 cycles × 2000 requests, growth gate 256 KiB/cycle (+0.13 MB/1000 req), heap cap 512 MB
+snapshots and run.json: /tmp/out_3/2026-12-09T21-08-21-368Z
+report: /tmp/out_3/2026-12-09T21-08-21-368Z/report.html

@@ -1,0 +1,912 @@
+{
+  "schemaVersion": 1,
+  "appDir": "/tmp/apps/nodejs.org/apps/site",
+  "startedAt": "2026-12-09T21:08:21.368Z",
+  "workDir": "/tmp/out_3/2026-12-09T21-08-21-368Z",
+  "prerender": {
+    "routes": {
+      "/_global-error": {
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/_global-error",
+        "routeType": "page",
+        "response": "complete",
+        "compute": "static",
+        "htmlSize": 8901,
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "dataRoute": "/_global-error.rsc",
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ],
+        "buildStatus": 500
+      },
+      "/_not-found": {
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/_not-found",
+        "initialStatus": 404,
+        "routeType": "page",
+        "response": "complete",
+        "compute": "static",
+        "htmlSize": 6992,
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "dataRoute": "/_not-found.rsc",
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ],
+        "buildStatus": 404
+      },
+      "/en/feed/blog.xml": {
+        "initialRevalidateSeconds": 300,
+        "srcRoute": "/[locale]/feed/[feed]",
+        "initialHeaders": {
+          "content-type": "application/xml",
+          "x-next-cache-tags": "_N_T_/layout,_N_T_/[locale]/layout,_N_T_/[locale]/feed/layout,_N_T_/[locale]/feed/[feed]/layout,_N_T_/[locale]/feed/[feed]/route,_N_T_/en/feed/blog.xml"
+        },
+        "routeType": "route",
+        "response": "complete",
+        "compute": "static",
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "initialExpireSeconds": 31536000,
+        "dataRoute": null,
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ],
+        "buildStatus": 200
+      },
+      "/en/feed/releases.xml": {
+        "initialRevalidateSeconds": 300,
+        "srcRoute": "/[locale]/feed/[feed]",
+        "initialHeaders": {
+          "content-type": "application/xml",
+          "x-next-cache-tags": "_N_T_/layout,_N_T_/[locale]/layout,_N_T_/[locale]/feed/layout,_N_T_/[locale]/feed/[feed]/layout,_N_T_/[locale]/feed/[feed]/route,_N_T_/en/feed/releases.xml"
+        },
+        "routeType": "route",
+        "response": "complete",
+        "compute": "static",
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "initialExpireSeconds": 31536000,
+        "dataRoute": null,
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ],
+        "buildStatus": 200
+      },
+      "/en/feed/vulnerability.xml": {
+        "initialRevalidateSeconds": 300,
+        "srcRoute": "/[locale]/feed/[feed]",
+        "initialHeaders": {
+          "content-type": "application/xml",
+          "x-next-cache-tags": "_N_T_/layout,_N_T_/[locale]/layout,_N_T_/[locale]/feed/layout,_N_T_/[locale]/feed/[feed]/layout,_N_T_/[locale]/feed/[feed]/route,_N_T_/en/feed/vulnerability.xml"
+        },
+        "routeType": "route",
+        "response": "complete",
+        "compute": "static",
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "initialExpireSeconds": 31536000,
+        "dataRoute": null,
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ],
+        "buildStatus": 200
+      },
+      "/en/next-data/og/announcement/Run JavaScript Everywhere": {
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/[locale]/next-data/og/[category]/[title]",
+        "initialHeaders": {
+          "cache-control": "public, max-age=0, must-revalidate",
+          "content-type": "image/png",
+          "x-next-cache-tags": "_N_T_/layout,_N_T_/[locale]/layout,_N_T_/[locale]/next-data/layout,_N_T_/[locale]/next-data/og/layout,_N_T_/[locale]/next-data/og/[category]/layout,_N_T_/[locale]/next-data/og/[category]/[title]/layout,_N_T_/[locale]/next-data/og/[category]/[title]/route,_N_T_/en/next-data/og/announcement/Run%20JavaScript%20Everywhere"
+        },
+        "routeType": "route",
+        "response": "complete",
+        "compute": "static",
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "dataRoute": null,
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ],
+        "buildStatus": 200
+      },
+      "/robots.txt": {
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/robots.txt",
+        "initialHeaders": {
+          "cache-control": "public, max-age=0, must-revalidate",
+          "content-type": "text/plain",
+          "x-next-cache-tags": "_N_T_/layout,_N_T_/robots.txt/layout,_N_T_/robots.txt/route,_N_T_/robots.txt"
+        },
+        "routeType": "route",
+        "response": "complete",
+        "compute": "static",
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "dataRoute": null,
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ],
+        "buildStatus": 200
+      },
+      "/site.json": {
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/site.json",
+        "initialHeaders": {
+          "cache-control": "public, max-age=300, stale-while-revalidate=3600",
+          "content-type": "application/json",
+          "x-next-cache-tags": "_N_T_/layout,_N_T_/site.json/layout,_N_T_/site.json/route,_N_T_/site.json"
+        },
+        "routeType": "route",
+        "response": "complete",
+        "compute": "static",
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "dataRoute": null,
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ],
+        "buildStatus": 200
+      },
+      "/sitemap.xml": {
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/sitemap.xml",
+        "initialHeaders": {
+          "cache-control": "public, max-age=0, must-revalidate",
+          "content-type": "application/xml",
+          "x-next-cache-tags": "_N_T_/layout,_N_T_/sitemap.xml/layout,_N_T_/sitemap.xml/route,_N_T_/sitemap.xml"
+        },
+        "routeType": "route",
+        "response": "complete",
+        "compute": "static",
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "dataRoute": null,
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ],
+        "buildStatus": 200
+      }
+    },
+    "dynamicRoutes": {
+      "/[locale]": {
+        "fallback": null,
+        "routeType": "page",
+        "response": "empty",
+        "compute": "blocking",
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "routeRegex": "^/([^/]+?)(?:/)?$",
+        "dataRoute": "/[locale].rsc",
+        "fallbackRootParams": [],
+        "fallbackRouteParams": [],
+        "dataRouteRegex": "^/([^/]+?)\\.rsc$",
+        "prefetchDataRoute": null,
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ]
+      },
+      "/[locale]/blog/[...path]": {
+        "fallback": null,
+        "routeType": "page",
+        "response": "empty",
+        "compute": "blocking",
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "routeRegex": "^/([^/]+?)/blog/(.+?)(?:/)?$",
+        "dataRoute": "/[locale]/blog/[...path].rsc",
+        "fallbackRootParams": [],
+        "fallbackRouteParams": [],
+        "dataRouteRegex": "^/([^/]+?)/blog/(.+?)\\.rsc$",
+        "prefetchDataRoute": null,
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ]
+      },
+      "/[locale]/download/archive/[version]": {
+        "fallback": null,
+        "routeType": "page",
+        "response": "empty",
+        "compute": "blocking",
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "routeRegex": "^/([^/]+?)/download/archive/([^/]+?)(?:/)?$",
+        "dataRoute": "/[locale]/download/archive/[version].rsc",
+        "fallbackRootParams": [],
+        "fallbackRouteParams": [],
+        "dataRouteRegex": "^/([^/]+?)/download/archive/([^/]+?)\\.rsc$",
+        "prefetchDataRoute": null,
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ]
+      },
+      "/[locale]/feed/[feed]": {
+        "fallback": false,
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "routeRegex": "^/([^/]+?)/feed/([^/]+?)(?:/)?$",
+        "dataRoute": null,
+        "fallbackRootParams": [],
+        "fallbackRouteParams": [],
+        "dataRouteRegex": null,
+        "prefetchDataRoute": null,
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ]
+      },
+      "/[locale]/next-data/og/[category]/[title]": {
+        "fallback": null,
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "routeRegex": "^/([^/]+?)/next\\-data/og/([^/]+?)/([^/]+?)(?:/)?$",
+        "dataRoute": null,
+        "fallbackRootParams": [],
+        "fallbackRouteParams": [],
+        "dataRouteRegex": null,
+        "prefetchDataRoute": null,
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ]
+      },
+      "/[locale]/[...path]": {
+        "fallback": null,
+        "routeType": "page",
+        "response": "empty",
+        "compute": "blocking",
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "routeRegex": "^/([^/]+?)/(.+?)(?:/)?$",
+        "dataRoute": "/[locale]/[...path].rsc",
+        "fallbackRootParams": [],
+        "fallbackRouteParams": [],
+        "dataRouteRegex": "^/([^/]+?)/(.+?)\\.rsc$",
+        "prefetchDataRoute": null,
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ]
+      }
+    },
+    "preview": {
+      "previewModeId": "bec1a95d1398f2fe2e47830811e2d557",
+      "previewModeSigningKey": "f268f3fada0056e3d531c7edffb96fa53a5efcb0e12c734fd73eee631961fbe4",
+      "previewModeEncryptionKey": "8d0aec92d5e69be26ed77248943d5739000defa51711dc83bfd9dc5388dc4a6d"
+    },
+    "version": 4,
+    "notFoundRoutes": []
+  },
+  "proxy": {
+    "runtime": "edge",
+    "matchers": [
+      "/"
+    ]
+  },
+  "harness": {
+    "verified": false
+  },
+  "environment": {
+    "nodeVersion": "v22.23.5",
+    "platform": "linux",
+    "arch": "x64",
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "totalMemoryBytes": 16868741120,
+    "memoryLimitBytes": 14338428928,
+    "nextVersion": "16.4.6",
+    "nextLeakVersion": "0.33.2"
+  },
+  "parameters": {
+    "warmupRequests": 200,
+    "loadRequests": 2000,
+    "connections": 100,
+    "cycles": 4,
+    "idleMs": 8000,
+    "maxOldSpaceMb": 512,
+    "minGrowthPerCycle": 262144
+  },
+  "routes": [
+    {
+      "route": "/[locale]",
+      "status": "skipped",
+      "reason": "needs sample params for dynamic segments (next-leak.config.json)"
+    },
+    {
+      "route": "/[locale]/[...path]",
+      "status": "measured",
+      "requestPath": "/en/download/current",
+      "requestPathFrom": "from sitemap.xml",
+      "connections": 10,
+      "slowStartRenderMs": 105,
+      "samples": [
+        275660216,
+        271582464,
+        275385112,
+        276905200,
+        278391136
+      ],
+      "memorySamples": [
+        {
+          "gcExposed": true,
+          "heapUsed": 275660216,
+          "rss": 647753728,
+          "external": 52448175,
+          "arrayBuffers": 5321257,
+          "pid": 2840,
+          "ppid": 2815,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site",
+          "servedRequests": 212
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 271582464,
+          "rss": 1485807616,
+          "external": 48876474,
+          "arrayBuffers": 2949178,
+          "pid": 2840,
+          "ppid": 2815,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site",
+          "servedRequests": 2212
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 275385112,
+          "rss": 1498595328,
+          "external": 48886602,
+          "arrayBuffers": 2959306,
+          "pid": 2840,
+          "ppid": 2815,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site",
+          "servedRequests": 4212
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 276905200,
+          "rss": 1519071232,
+          "external": 48866880,
+          "arrayBuffers": 2939584,
+          "pid": 2840,
+          "ppid": 2815,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site",
+          "servedRequests": 6212
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 278391136,
+          "rss": 1519112192,
+          "external": 48871142,
+          "arrayBuffers": 2943846,
+          "pid": 2840,
+          "ppid": 2815,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site",
+          "servedRequests": 8212
+        }
+      ],
+      "peaks": [
+        {
+          "phase": "cycle 1",
+          "heapUsed": 431987080,
+          "external": 74937889,
+          "arrayBuffers": 29008009,
+          "rss": 1515835392,
+          "polls": 806
+        },
+        {
+          "phase": "cycle 2",
+          "heapUsed": 433134976,
+          "external": 73232065,
+          "arrayBuffers": 27304769,
+          "rss": 1527250944,
+          "polls": 834
+        },
+        {
+          "phase": "cycle 3",
+          "heapUsed": 453241800,
+          "external": 77022668,
+          "arrayBuffers": 31095459,
+          "rss": 1549926400,
+          "polls": 837
+        },
+        {
+          "phase": "cycle 4",
+          "heapUsed": 429999224,
+          "external": 72941356,
+          "arrayBuffers": 27014475,
+          "rss": 1545871360,
+          "polls": 833
+        }
+      ],
+      "servedFromIsrCache": true,
+      "revalidationDriven": true,
+      "unreclaimedSamples": [
+        {
+          "gcExposed": true,
+          "heapUsed": 385108248,
+          "rss": 1498472448,
+          "external": 57767804,
+          "arrayBuffers": 11840488,
+          "pid": 2840,
+          "ppid": 2815,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site",
+          "servedRequests": 2212
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 338844688,
+          "rss": 1507774464,
+          "external": 54558278,
+          "arrayBuffers": 8630982,
+          "pid": 2840,
+          "ppid": 2815,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site",
+          "servedRequests": 4212
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 387689104,
+          "rss": 1533300736,
+          "external": 58842633,
+          "arrayBuffers": 12915297,
+          "pid": 2840,
+          "ppid": 2815,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site",
+          "servedRequests": 6212
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 340411408,
+          "rss": 1527947264,
+          "external": 54841413,
+          "arrayBuffers": 8914117,
+          "pid": 2840,
+          "ppid": 2815,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site",
+          "servedRequests": 8212
+        }
+      ],
+      "unreclaimedTrend": {
+        "verdict": "stable",
+        "growthPerCycle": 783360,
+        "deltas": [
+          48844416,
+          -47277696
+        ],
+        "source": "heap",
+        "cacheDriven": true
+      },
+      "requestsPerCycle": 2000,
+      "timings": [
+        {
+          "phase": "warm-up",
+          "seconds": 21
+        },
+        {
+          "phase": "baseline snapshot",
+          "seconds": 10.2
+        },
+        {
+          "phase": "cycle 1 load",
+          "seconds": 397.4
+        },
+        {
+          "phase": "cycle 1 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 1 settle",
+          "seconds": 6.3
+        },
+        {
+          "phase": "cycle 2 load",
+          "seconds": 385.1
+        },
+        {
+          "phase": "cycle 2 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 2 settle",
+          "seconds": 6.3
+        },
+        {
+          "phase": "cycle 3 load",
+          "seconds": 407.4
+        },
+        {
+          "phase": "cycle 3 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 3 settle",
+          "seconds": 6.3
+        },
+        {
+          "phase": "cycle 4 load",
+          "seconds": 396.4
+        },
+        {
+          "phase": "cycle 4 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 4 settle",
+          "seconds": 6.3
+        },
+        {
+          "phase": "after snapshot",
+          "seconds": 10.9
+        }
+      ],
+      "loadOutcomes": [
+        {
+          "phase": "cycle 1",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 2",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 3",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 4",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        }
+      ],
+      "settleOutcomes": [
+        {
+          "phase": "cycle 1",
+          "status": "settled",
+          "polls": 3
+        },
+        {
+          "phase": "cycle 2",
+          "status": "settled",
+          "polls": 3
+        },
+        {
+          "phase": "cycle 3",
+          "status": "settled",
+          "polls": 3
+        },
+        {
+          "phase": "cycle 4",
+          "status": "settled",
+          "polls": 3
+        }
+      ],
+      "confidence": {
+        "level": "high",
+        "warnings": []
+      },
+      "trend": {
+        "verdict": "pressure",
+        "growthPerCycle": 2269557.3333333335,
+        "deltas": [
+          3802648,
+          1520088,
+          1485936
+        ],
+        "source": "heap",
+        "cacheDriven": true,
+        "promotedFrom": "saturating"
+      },
+      "growthPer1000Requests": 1134778.6666666667,
+      "rssPer1000Requests": 5550762.666666667,
+      "baselineSnapshot": "/tmp/out_3/2026-12-09T21-08-21-368Z/03-locale_path-37f55a/baseline.heapsnapshot",
+      "afterSnapshot": "/tmp/out_3/2026-12-09T21-08-21-368Z/03-locale_path-37f55a/after.heapsnapshot",
+      "diff": null,
+      "attribution": null,
+      "signatures": [],
+      "snapshotsRemoved": true
+    },
+    {
+      "route": "/[locale]/blog/[...path]",
+      "status": "not-selected",
+      "reason": "the run's time budget (30 min) ended first",
+      "tier": "per-request"
+    },
+    {
+      "route": "/[locale]/download/archive/[version]",
+      "status": "skipped",
+      "reason": "needs sample params for dynamic segments (next-leak.config.json)"
+    },
+    {
+      "route": "/[locale]/feed/[feed]",
+      "status": "not-selected",
+      "reason": "the run's time budget (30 min) ended first",
+      "tier": "per-request"
+    },
+    {
+      "route": "/[locale]/next-data/og/[category]/[title]",
+      "status": "not-selected",
+      "reason": "the run's time budget (30 min) ended first",
+      "tier": "per-request"
+    },
+    {
+      "route": "/robots.txt",
+      "status": "not-selected",
+      "reason": "the run's time budget (30 min) ended first",
+      "tier": "static-representative"
+    },
+    {
+      "route": "/site.json",
+      "status": "not-selected",
+      "reason": "the run's time budget (30 min) ended first",
+      "tier": "static-representative"
+    },
+    {
+      "route": "/sitemap.xml",
+      "status": "not-selected",
+      "reason": "the run's time budget (30 min) ended first",
+      "tier": "static-representative"
+    }
+  ],
+  "bundle": {
+    "htmlReport": "/tmp/out_3/2026-12-09T21-08-21-368Z/report.html",
+    "issues": []
+  }
+}

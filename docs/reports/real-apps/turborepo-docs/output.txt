@@ -1,0 +1,186 @@
+· module registry: 1900 modules · next 16.4.5
+· preflight: 16 of 22 routes answer 2xx
+· found a path for 4 of 7 dynamic route(s) with no sample params
+· 30 routes discovered · 20 measurable · estimated ≈ 9m–25m (one pass per route at 250 req/s; a route measured again, confirmed and settled can take 10× as long)
+· budget 30 min: 18 routes run code per request, 2 groups of static pages (2 pages)
+· proxy on the nodejs runtime: it runs before every route it matches
+· skipping /[lang]/llms.mdx/[[...slug]] (1/30): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /[lang]/og/[...slug] (2/30): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /[lang]/openapi.mdx/[[...slug]] (3/30): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /api/chat (4/30): the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+· skipping /api/mcp (5/30): the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+· skipping /api/og (6/30): the route answers 401: it wants credentials this run did not send — set the header it expects (a cookie, an authorization token) under "headers" in next-leak.config.json
+· failed /api/remote-cache-minutes-saved (7/30): the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. The server logged: [Error: An error occurred in the Server Components render. The specific message is omitted in production builds to avoid leaking sensitive details. A digest pro…
+· skipping /apple-icon.png (8/30): the route redirects (307) to itself ("/apple-icon.png") for this request — the answer most often depends on a header such as Accept or Host, so there is no other route to measure instead; set the header it wants under "headers" in next-leak.config.json
+· skipping /favicon.ico (9/30): static asset served by a generated handler — no user code to leak
+· skipping /icon.png (10/30): the route redirects (307) to itself ("/icon.png") for this request — the answer most often depends on a header such as Accept or Host, so there is no other route to measure instead; set the header it wants under "headers" in next-leak.config.json
+· /[lang] has no sample params: requesting the 2 path(s) the build prerendered for it, in turn (params with "{n}" in next-leak.config.json reach the ones it did not)
+· measuring /[lang] (11/30) as /cn
+· failed /[lang] (11/30): the route answers 200 but its render failed: a server component threw and Next served the error fallback (React digest 327290911). Measuring it would describe the error page, not the route — find digest 327290911 in the app's server output, fix the cause (often a missing environment variable or an unreachable upstream), and run again. The build prerendered this path, so the app found it then and does not now: most often it reads a file at request time that the standalone output lacks ("outputFileTracingIncludes" in next.config adds it)
+· 19 routes left · ≈ 2m at the pace so far
+· measuring /[lang]/agents.md (12/30) as /cn/agents.md (param "lang" from /[lang])
+· measuring /[lang]/agents.md (12/30) as /cn/agents.md
+· diffing snapshots for /[lang]/agents.md
+· 18 routes left · ≈ 10m at the pace so far
+· /[lang]/blog has no sample params: requesting the 2 path(s) the build prerendered for it, in turn (params with "{n}" in next-leak.config.json reach the ones it did not)
+· measuring /[lang]/blog (13/30) as /cn/blog
+· failed /[lang]/blog (13/30): the route answers 200 but its render failed: a server component threw and Next served the error fallback (React digest 1341124499). Measuring it would describe the error page, not the route — find digest 1341124499 in the app's server output, fix the cause (often a missing environment variable or an unreachable upstream), and run again. The build prerendered this path, so the app found it then and does not now: most often it reads a file at request time that the standalone output lacks ("outputFileTracingIncludes" in next.config adds it)
+· 17 routes left · ≈ 7m at the pace so far
+· /[lang]/blog/[...slug] has no sample params: requesting the 50 path(s) the build prerendered for it, in turn (params with "{n}" in next-leak.config.json reach the ones it did not)
+· measuring /[lang]/blog/[...slug] (14/30) as /cn/blog/2-10
+· failed /[lang]/blog/[...slug] (14/30): the route answers 200 but its render failed: a server component threw and Next served the error fallback (React digest 88911021). Measuring it would describe the error page, not the route — find digest 88911021 in the app's server output, fix the cause (often a missing environment variable or an unreachable upstream), and run again. The build prerendered this path, so the app found it then and does not now: most often it reads a file at request time that the standalone output lacks ("outputFileTracingIncludes" in next.config adds it)
+· 16 routes left · ≈ 5m at the pace so far
+· /[lang]/devtools has no sample params: requesting the 2 path(s) the build prerendered for it, in turn (params with "{n}" in next-leak.config.json reach the ones it did not)
+· measuring /[lang]/devtools (15/30) as /cn/devtools
+· failed /[lang]/devtools (15/30): the route answers 200 but its render failed: a server component threw and Next served the error fallback (React digest 477532026). Measuring it would describe the error page, not the route — find digest 477532026 in the app's server output, fix the cause (often a missing environment variable or an unreachable upstream), and run again. The build prerendered this path, so the app found it then and does not now: most often it reads a file at request time that the standalone output lacks ("outputFileTracingIncludes" in next.config adds it)
+· 15 routes left · ≈ 4m at the pace so far
+· /[lang]/docs/[[...slug]] has no sample params: requesting the 50 path(s) the build prerendered for it, in turn (params with "{n}" in next-leak.config.json reach the ones it did not)
+· measuring /[lang]/docs/[[...slug]] (16/30) as /cn/docs
+· failed /[lang]/docs/[[...slug]] (16/30): the route answers 200 but its render failed: a server component threw and Next served the error fallback (React digest 3671203186). Measuring it would describe the error page, not the route — find digest 3671203186 in the app's server output, fix the cause (often a missing environment variable or an unreachable upstream), and run again. The build prerendered this path, so the app found it then and does not now: most often it reads a file at request time that the standalone output lacks ("outputFileTracingIncludes" in next.config adds it)
+· 14 routes left · ≈ 4m at the pace so far
+· /[lang]/docs/openapi/[[...slug]] has no sample params: requesting the 16 path(s) the build prerendered for it, in turn (params with "{n}" in next-leak.config.json reach the ones it did not)
+· measuring /[lang]/docs/openapi/[[...slug]] (17/30) as /cn/docs/openapi
+· failed /[lang]/docs/openapi/[[...slug]] (17/30): the route answers 200 but its render failed: a server component threw and Next served the error fallback (React digest 3043851064). Measuring it would describe the error page, not the route — find digest 3043851064 in the app's server output, fix the cause (often a missing environment variable or an unreachable upstream), and run again. The build prerendered this path, so the app found it then and does not now: most often it reads a file at request time that the standalone output lacks ("outputFileTracingIncludes" in next.config adds it)
+· 13 routes left · ≈ 3m at the pace so far
+· /[lang]/governance has no sample params: requesting the 2 path(s) the build prerendered for it, in turn (params with "{n}" in next-leak.config.json reach the ones it did not)
+· measuring /[lang]/governance (18/30) as /cn/governance
+· failed /[lang]/governance (18/30): the route answers 200 but its render failed: a server component threw and Next served the error fallback (React digest 471082209). Measuring it would describe the error page, not the route — find digest 471082209 in the app's server output, fix the cause (often a missing environment variable or an unreachable upstream), and run again. The build prerendered this path, so the app found it then and does not now: most often it reads a file at request time that the standalone output lacks ("outputFileTracingIncludes" in next.config adds it)
+· 12 routes left · ≈ 3m at the pace so far
+· measuring /[lang]/llms-full.txt (19/30) as /cn/llms-full.txt (param "lang" from /[lang])
+· measuring /[lang]/llms-full.txt (19/30) as /cn/llms-full.txt
+· cycle 1: 1954 of 2000 requests answered in 60s (32.6 req/s), about 1 min for the phase at that rate
+· cycle 1: 1954 of 2000 requests answered in 120s (16.3 req/s), about 2 min for the phase at that rate
+· /[lang]/llms-full.txt (19/30) timed out under 100 connections (27 of 2000 requests): measuring it again with 10
+· diffing snapshots for /[lang]/llms-full.txt
+· 11 routes left · ≈ 7m at the pace so far
+· measuring /[lang]/llms.txt (20/30) as /cn/llms.txt (param "lang" from /[lang])
+· measuring /[lang]/llms.txt (20/30) as /cn/llms.txt
+· withdrawing /[lang]/llms.txt verdict: evidence does not support it
+· diffing snapshots for /[lang]/llms.txt
+· queued the re-measurement of /[lang]/llms.txt (20/30) (the first pass could not call it): every route gets its first pass before any repetition
+· 10 routes left · ≈ 7m at the pace so far
+· measuring /[lang]/rss.xml (21/30) as /cn/rss.xml (param "lang" from /[lang])
+· measuring /[lang]/rss.xml (21/30) as /cn/rss.xml
+· diffing snapshots for /[lang]/rss.xml
+· 9 routes left · ≈ 7m at the pace so far
+· /[lang]/showcase has no sample params: requesting the 2 path(s) the build prerendered for it, in turn (params with "{n}" in next-leak.config.json reach the ones it did not)
+· measuring /[lang]/showcase (22/30) as /cn/showcase
+· failed /[lang]/showcase (22/30): the route answers 200 but its render failed: a server component threw and Next served the error fallback (React digest 2981049137). Measuring it would describe the error page, not the route — find digest 2981049137 in the app's server output, fix the cause (often a missing environment variable or an unreachable upstream), and run again. The build prerendered this path, so the app found it then and does not now: most often it reads a file at request time that the standalone output lacks ("outputFileTracingIncludes" in next.config adds it)
+· 8 routes left · ≈ 6m at the pace so far
+· /[lang]/sitemap.md has no sample params: requesting the 2 path(s) the build prerendered for it, in turn (params with "{n}" in next-leak.config.json reach the ones it did not)
+· measuring /[lang]/sitemap.md (23/30) as /cn/sitemap.md
+· 7 routes left · ≈ 5m at the pace so far
+· removed 73.1 MB of snapshots for /[lang]/sitemap.md (stable: never diffed; --keep-snapshots keeps them)
+· /[lang]/terms has no sample params: requesting the 2 path(s) the build prerendered for it, in turn (params with "{n}" in next-leak.config.json reach the ones it did not)
+· measuring /[lang]/terms (24/30) as /cn/terms
+· failed /[lang]/terms (24/30): the route answers 200 but its render failed: a server component threw and Next served the error fallback (React digest 866539714). Measuring it would describe the error page, not the route — find digest 866539714 in the app's server output, fix the cause (often a missing environment variable or an unreachable upstream), and run again. The build prerendered this path, so the app found it then and does not now: most often it reads a file at request time that the standalone output lacks ("outputFileTracingIncludes" in next.config adds it)
+· 6 routes left · ≈ 4m at the pace so far
+· measuring /api/binaries/version (25/30)
+· diffing snapshots for /api/binaries/version
+· 5 routes left · ≈ 4m at the pace so far
+· measuring /api/search (26/30)
+· 4 routes left · ≈ 3m at the pace so far
+· removed 169.4 MB of snapshots for /api/search (stable: never diffed; --keep-snapshots keeps them)
+· measuring /feed.xml (27/30)
+· failed /feed.xml (27/30): 200 of 200 requests failed against http://127.0.0.1:44333/feed.xml (200 non-2xx, 0 errors, 0 timeouts) — the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error: OG_IMAGE_SECRET is not configured. next-leak asked this route to re-render on every request (header x-prerender-revalidate); a plain request may still be served the prerendered copy
+· 3 routes left · ≈ 2m at the pace so far
+· measuring /sitemap.xml (28/30)
+· 2 routes left · ≈ 84s at the pace so far
+· removed 75.3 MB of snapshots for /sitemap.xml (stable: never diffed; --keep-snapshots keeps them)
+· measuring /api/remote-cache-spec (29/30)
+· 1 route left · ≈ 42s at the pace so far
+· removed 59.9 MB of snapshots for /api/remote-cache-spec (stable: never diffed; --keep-snapshots keeps them)
+· measuring /robots.txt (30/30)
+· removed 59.9 MB of snapshots for /robots.txt (stable: never diffed; --keep-snapshots keeps them)
+· repeating /[lang]/llms.txt (1/1 queued): the first pass could not call it
+· re-measuring /[lang]/llms.txt with 8 cycles: the first pass could not call it (≈ 3m at the pace of the first pass)
+· diffing snapshots for /[lang]/llms.txt
+next-leak — /tmp/apps/turborepo/apps/docs
+
+  ✖ /[lang]  failed: the route answers 200 but its render failed: a server component threw and Next served the error fallback (React digest 327290911). Measuring it would describe the error page, not the route — find digest 327290911 in the app's server output, fix the cause (often a missing environment variable or an unreachable upstream), and run again. The build prerendered this path, so the app found it then and does not now: most often it reads a file at request time that the standalone output lacks ("outputFileTracingIncludes" in next.config adds it)
+  ~ /[lang]/agents.md  saturating  (+0.28 MB/1000 req)  heap 94.1 MB → 92.9 MB → 93.9 MB → 94.4 MB → 94.6 MB
+      measured at /cn/agents.md (param "lang" from /[lang]): no config or prerender entry named a path for it
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      ↳ new [code] (code) 1.9 MB in 264 objects — #code[.code]
+      ↳ grown [object] system / Context 0.2 MB — apps/docs/lib/geistdocs/config.tsx (your code)
+      ↳ grown [object] Object 0.2 MB — system / Map#object shape[.prototype] <- Server#object[.map] <- system / Map#object shape[.prototype] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer]
+  ✖ /[lang]/blog  failed: the route answers 200 but its render failed: a server component threw and Next served the error fallback (React digest 1341124499). Measuring it would describe the error page, not the route — find digest 1341124499 in the app's server output, fix the cause (often a missing environment variable or an unreachable upstream), and run again. The build prerendered this path, so the app found it then and does not now: most often it reads a file at request time that the standalone output lacks ("outputFileTracingIncludes" in next.config adds it)
+  ✖ /[lang]/blog/[...slug]  failed: the route answers 200 but its render failed: a server component threw and Next served the error fallback (React digest 88911021). Measuring it would describe the error page, not the route — find digest 88911021 in the app's server output, fix the cause (often a missing environment variable or an unreachable upstream), and run again. The build prerendered this path, so the app found it then and does not now: most often it reads a file at request time that the standalone output lacks ("outputFileTracingIncludes" in next.config adds it)
+  ✖ /[lang]/devtools  failed: the route answers 200 but its render failed: a server component threw and Next served the error fallback (React digest 477532026). Measuring it would describe the error page, not the route — find digest 477532026 in the app's server output, fix the cause (often a missing environment variable or an unreachable upstream), and run again. The build prerendered this path, so the app found it then and does not now: most often it reads a file at request time that the standalone output lacks ("outputFileTracingIncludes" in next.config adds it)
+  ✖ /[lang]/docs/[[...slug]]  failed: the route answers 200 but its render failed: a server component threw and Next served the error fallback (React digest 3671203186). Measuring it would describe the error page, not the route — find digest 3671203186 in the app's server output, fix the cause (often a missing environment variable or an unreachable upstream), and run again. The build prerendered this path, so the app found it then and does not now: most often it reads a file at request time that the standalone output lacks ("outputFileTracingIncludes" in next.config adds it)
+  ✖ /[lang]/docs/openapi/[[...slug]]  failed: the route answers 200 but its render failed: a server component threw and Next served the error fallback (React digest 3043851064). Measuring it would describe the error page, not the route — find digest 3043851064 in the app's server output, fix the cause (often a missing environment variable or an unreachable upstream), and run again. The build prerendered this path, so the app found it then and does not now: most often it reads a file at request time that the standalone output lacks ("outputFileTracingIncludes" in next.config adds it)
+  ✖ /[lang]/governance  failed: the route answers 200 but its render failed: a server component threw and Next served the error fallback (React digest 471082209). Measuring it would describe the error page, not the route — find digest 471082209 in the app's server output, fix the cause (often a missing environment variable or an unreachable upstream), and run again. The build prerendered this path, so the app found it then and does not now: most often it reads a file at request time that the standalone output lacks ("outputFileTracingIncludes" in next.config adds it)
+  ~ /[lang]/llms-full.txt  saturating  (+0.30 MB/1000 req)  heap 102.2 MB → 99.7 MB → 100.9 MB → 101.4 MB → 101.5 MB
+      loaded with 10 connections: the run's own setting timed out on this route. Retained growth reads the same; peaks under load are lower than they would be at full concurrency
+      measured at /cn/llms-full.txt (param "lang" from /[lang]): no config or prerender entry named a path for it
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      ▲ unreclaimed: held 12.77 MB of arrayBuffers between collections that a GC took back (12.8x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      ↳ new [code] (code) 2.2 MB in 299 objects — #code[.code]
+      ↳ grown [object] system / Context 0.2 MB — apps/docs/proxy.ts (your code)
+      ↳ grown [object] Object 0.2 MB — system / Map#object shape[.prototype] <- Server#object[.map] <- system / Map#object shape[.prototype] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer]
+  – /[lang]/llms.mdx/[[...slug]]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  ~ /[lang]/llms.txt  saturating  (+0.30 MB/1000 req)  heap 103.0 MB → 99.7 MB → 102.8 MB → 103.3 MB → 103.6 MB → 103.7 MB → 103.8 MB → 103.9 MB → 103.9 MB  (resolved at 8 cycles)
+      measured at /cn/llms.txt (param "lang" from /[lang]): no config or prerender entry named a path for it
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      ▲ unreclaimed: held 8.19 MB of arrayBuffers between collections that a GC took back (8.2x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      culprit: next (framework)
+      ↳ new [code] (code) 2.9 MB in 424 objects — next (framework)
+      ↳ new [object] Client 0.9 MB in 409 objects — native_bind#closure[.bound_this] <- system / Context#object[.dispatch] <- Intercept#closure[.context]
+      ↳ new [object] Client 0.6 MB in 298 objects — system / Context#object[.this] <- #closure[.context]
+  – /[lang]/og/[...slug]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  – /[lang]/openapi.mdx/[[...slug]]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  ~ /[lang]/rss.xml  saturating  (+0.29 MB/1000 req)  heap 100.2 MB → 97.7 MB → 98.9 MB → 99.3 MB → 99.5 MB
+      measured at /cn/rss.xml (param "lang" from /[lang]): no config or prerender entry named a path for it
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      ↳ new [code] (code) 2.1 MB in 286 objects — #code[.code]
+      ↳ grown [object] system / Context 0.2 MB — apps/docs/lib/geistdocs/config.tsx (your code)
+      ↳ grown [object] Object 0.2 MB — next (Next server) (framework)
+  ✖ /[lang]/showcase  failed: the route answers 200 but its render failed: a server component threw and Next served the error fallback (React digest 2981049137). Measuring it would describe the error page, not the route — find digest 2981049137 in the app's server output, fix the cause (often a missing environment variable or an unreachable upstream), and run again. The build prerendered this path, so the app found it then and does not now: most often it reads a file at request time that the standalone output lacks ("outputFileTracingIncludes" in next.config adds it)
+  ✔ /[lang]/sitemap.md  stable  (+0.00 MB/1000 req)  heap 99.1 MB → 97.9 MB → 97.4 MB → 97.7 MB → 97.7 MB
+      driven through ISR revalidation (caches each new key on its first request; without it the load would serve the cache) — this is Next's revalidation path, so a leak that only happens on the path your users take is not in this number
+      ▲ unreclaimed: held 4.92 MB of arrayBuffers between collections that a GC took back (4.9x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  ✖ /[lang]/terms  failed: the route answers 200 but its render failed: a server component threw and Next served the error fallback (React digest 866539714). Measuring it would describe the error page, not the route — find digest 866539714 in the app's server output, fix the cause (often a missing environment variable or an unreachable upstream), and run again. The build prerendered this path, so the app found it then and does not now: most often it reads a file at request time that the standalone output lacks ("outputFileTracingIncludes" in next.config adds it)
+  ~ /api/binaries/version  saturating  (+0.35 MB/1000 req)  heap 95.6 MB → 94.4 MB → 95.6 MB → 96.2 MB → 96.4 MB
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      ▲ unreclaimed: held 7.28 MB of arrayBuffers between collections that a GC took back (7.3x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      ↳ new [code] (code) 2.4 MB in 359 objects — #code[.code]
+      ↳ new [object] Client 0.2 MB in 60 objects — native_bind#closure[.bound_this] <- system / Context#object[.dispatch] <- Intercept#closure[.context]
+      ↳ grown [object] Object 0.1 MB — next (Next server) (framework)
+  – /api/chat  skipped: the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+  – /api/mcp  skipped: the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+  – /api/og  skipped: the route answers 401: it wants credentials this run did not send — set the header it expects (a cookie, an authorization token) under "headers" in next-leak.config.json
+  ✖ /api/remote-cache-minutes-saved  failed: the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. The server logged: [Error: An error occurred in the Server Components render. The specific message is omitted in production builds to avoid leaking sensitive details. A digest pro…
+  ✔ /api/remote-cache-spec  stable  (+0.12 MB/1000 req)  heap 93.2 MB → 92.3 MB → 92.4 MB → 92.7 MB → 93.0 MB
+  ✔ /api/search  stable  (+0.00 MB/1000 req)  heap 142.6 MB → 141.7 MB → 142.0 MB → 141.0 MB → 141.2 MB
+  – /apple-icon.png  skipped: the route redirects (307) to itself ("/apple-icon.png") for this request — the answer most often depends on a header such as Accept or Host, so there is no other route to measure instead; set the header it wants under "headers" in next-leak.config.json
+  – /favicon.ico  skipped: static asset served by a generated handler — no user code to leak
+  ✖ /feed.xml  failed: 200 of 200 requests failed against http://127.0.0.1:44333/feed.xml (200 non-2xx, 0 errors, 0 timeouts) — the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error: OG_IMAGE_SECRET is not configured. next-leak asked this route to re-render on every request (header x-prerender-revalidate); a plain request may still be served the prerendered copy
+  – /icon.png  skipped: the route redirects (307) to itself ("/icon.png") for this request — the answer most often depends on a header such as Accept or Host, so there is no other route to measure instead; set the header it wants under "headers" in next-leak.config.json
+  ✔ /robots.txt  stable  (+0.12 MB/1000 req)  heap 93.2 MB → 92.3 MB → 92.3 MB → 92.8 MB → 93.0 MB
+  ✔ /sitemap.xml  stable  (+0.00 MB/1000 req)  heap 100.1 MB → 99.1 MB → 97.9 MB → 98.2 MB → 98.3 MB
+      driven through ISR revalidation (revalidates every 2592000s; without it the load would serve the cache) — this is Next's revalidation path, so a leak that only happens on the path your users take is not in this number
+      ▲ unreclaimed: held 3.91 MB of arrayBuffers between collections that a GC took back (3.9x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+
+3 route(s) need sample params. Write this to next-leak.config.json in the app directory: Replace each REPLACE-ME with the shape of a value that exists in your app, and keep the `-{n}` after it: a fixed value measures one cache entry and reads as flat whatever the route retains.
+  {
+    "routes": {
+      "/[lang]/llms.mdx/[[...slug]]": {
+        "lang": "REPLACE-ME-{n}",
+        "slug": "REPLACE-ME-{n}"
+      },
+      "/[lang]/og/[...slug]": {
+        "lang": "REPLACE-ME-{n}",
+        "slug": "REPLACE-ME-{n}"
+      },
+      "/[lang]/openapi.mdx/[[...slug]]": {
+        "lang": "REPLACE-ME-{n}",
+        "slug": "REPLACE-ME-{n}"
+      }
+    }
+  }
+
+measured 10 of 30 discovered route(s) — 9 skipped, 11 failed; the rest is not a verdict about your app
+judged over 4 cycles (8 where resolved) × 2000 requests, growth gate 256 KiB/cycle (+0.13 MB/1000 req), heap cap 512 MB
+snapshots and run.json: /tmp/out_4/2026-12-09T21-49-34-209Z
+report: /tmp/out_4/2026-12-09T21-49-34-209Z/report.html
+· 13 heap snapshot(s) kept under /tmp/out_4/2026-12-09T21-49-34-209Z: they hold what was in the process's memory (tokens, cookies, user data). Do not attach them to public issues; run.json is enough
