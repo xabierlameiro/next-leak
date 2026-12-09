@@ -11,6 +11,17 @@ import {
 } from "./load.js";
 import { launchInstrumented, type LaunchedApp, type LaunchOptions } from "./launcher.js";
 import { probeRequestPath, ROUTE_CONFIG_FILE, requestHeaders, type RouteRequest } from "./route-config.js";
+import type { PrerenderManifest, RoutesManifest } from "./manifests.js";
+import {
+  donorPaths,
+  donorSources,
+  linksIn,
+  locsIn,
+  MAX_CANDIDATES,
+  pathsMatching,
+  redirectTarget,
+  type FoundPath,
+} from "./sample-paths.js";
 
 /** Requests in flight at once: enough to be quick, few enough not to load the app. */
 const PREFLIGHT_CONCURRENCY = 4;
@@ -209,7 +220,184 @@ export function summarize(answers: readonly PreflightAnswer[]): string {
   return `preflight: ${ok} of ${answers.length} routes answer 2xx`;
 }
 
+/** A dynamic route with no params named anywhere, to find a real path for. */
+export type DiscoverRoute = {
+  route: string;
+  headers: Record<string, string> | undefined;
+  request: RouteRequest | undefined;
+};
+
+/**
+ * Bounds of the second round (finding paths), all on top of one request per
+ * planned route: at most 50 requests per template (the candidate cap), 4 at a
+ * time like the first round, at most 600 in all, one `sitemap.xml` request,
+ * and the HTML of at most 20 answering pages kept, 512 KB of each.
+ */
+export const DISCOVERY_REQUESTS_PER_TEMPLATE = MAX_CANDIDATES;
+export const DISCOVERY_REQUESTS_TOTAL = 600;
+const DISCOVERY_PATHS_KEPT = 10;
+const DISCOVERY_PAGES = 20;
+const DISCOVERY_PAGE_BYTES = 512 * 1024;
+
+export type DiscoveryInput = {
+  routes: DiscoverRoute[];
+  routesManifest: RoutesManifest | undefined;
+  prerenderManifest: PrerenderManifest | undefined;
+  /** Headers every request carries (the run's, no per-route body). */
+  headers: Record<string, string> | undefined;
+  /** A path as this build serves it (base path, trailing slash). */
+  serve: (path: string) => string;
+};
+
+type Candidate = { path: string; note: string };
+
+/** The path of a link or Location when it stays on this server, else null. */
+function localPath(reference: string, port: number): string | null {
+  if (/^https?:\/\//i.test(reference.trim())) {
+    try {
+      const url = new URL(reference.trim());
+      if (url.host !== `127.0.0.1:${port}` && url.host !== `localhost:${port}`) {
+        return null;
+      }
+    } catch {
+      return null;
+    }
+  }
+  return redirectTarget(reference);
+}
+
+/**
+ * Second round of the preflight: for each dynamic route no config or prerender
+ * entry names, find a real path and VALIDATE it with one request (2xx only).
+ *
+ * Sources in order, stopping at the first that yields a 2xx: paths other
+ * templates were prerendered with that match this template's regex, a value of
+ * a same-named segment from another template, the Location of a redirect and
+ * the same-origin links of pages that answered, then `sitemap.xml`. Nothing is
+ * invented: a template none of them matches stays skipped (supabase www
+ * `/blog/categories/[category]` has no static params and reads cookies).
+ * Measured 2026-12-09: turborepo `/cn/llms.txt` answers 200 and `/en/llms.txt`
+ * 307; nodejs.org `/en` is the Location of `/` and `/en/about` is linked.
+ */
+export async function discoverPaths(
+  input: DiscoveryInput,
+  answers: readonly PreflightAnswer[],
+  port: number,
+  ask: (path: string, headers: Record<string, string> | undefined, request: RouteRequest | undefined) => Promise<Probe | null>
+): Promise<Map<string, FoundPath>> {
+  const found = new Map<string, FoundPath>();
+  const pages: { path: string; html: string }[] = [];
+  const redirects: { from: string; location: string }[] = [];
+  const keepPage = (path: string, probe: Probe): void => {
+    if (pages.length < DISCOVERY_PAGES && /<a\b/i.test(probe.body)) {
+      pages.push({ path: path.replace(/[?#].*$/, ""), html: probe.body.slice(0, DISCOVERY_PAGE_BYTES) });
+    }
+  };
+  for (const answer of answers) {
+    if (answer.probe === null) {
+      continue;
+    }
+    if (is2xx(answer.probe)) {
+      keepPage(answer.requestPath, answer.probe);
+    } else if (answer.probe.location !== null) {
+      redirects.push({ from: answer.requestPath.replace(/[?#].*$/, ""), location: answer.probe.location });
+    }
+  }
+
+  const { routesManifest, prerenderManifest } = input;
+  const served = new Map<string, string>();
+  for (const [path, entry] of Object.entries(prerenderManifest?.routes ?? {})) {
+    served.set(input.serve(path), entry.srcRoute ?? "");
+  }
+  let sitemap: Promise<string[]> | undefined;
+  const sitemapLocs = (): Promise<string[]> =>
+    (sitemap ??= ask("/sitemap.xml", input.headers, undefined).then((probe) =>
+      probe !== null && is2xx(probe) ? locsIn(probe.body) : []
+    ));
+
+  const stages: Array<(template: string) => Promise<Candidate[]>> = [
+    // 3a: a path another template was prerendered with that this template serves.
+    async (template) =>
+      pathsMatching(template, routesManifest, [...served.keys()]).map((path) => ({
+        path,
+        note: `prerendered for ${served.get(path) ?? "another route"}`,
+      })),
+    // 3b: the value of a same-named segment from another template (never a catch-all).
+    async (template) =>
+      donorPaths(template, routesManifest, prerenderManifest).map((path) => {
+        const from = donorSources(template, path, prerenderManifest)
+          .map((source) => `param "${source.name}" from ${source.from}`)
+          .join(", ");
+        return { path: input.serve(path), note: from === "" ? "from another route's paths" : from };
+      }),
+    // 4: where a probed route redirected to, and links in pages that answered.
+    async (template) => [
+      ...redirects.flatMap(({ from, location }) =>
+        pathsMatching(template, routesManifest, [localPath(location, port) ?? ""]).map((path) => ({
+          path,
+          note: `redirect from ${from}`,
+        }))
+      ),
+      ...pages.flatMap((page) =>
+        pathsMatching(template, routesManifest, linksIn(page.html).flatMap((link) => localPath(link, port) ?? [])).map(
+          (path) => ({ path, note: `linked from ${page.path}` })
+        )
+      ),
+    ],
+    // 5: the sitemap the app serves itself; compared by path, the host is ignored.
+    async (template) =>
+      pathsMatching(template, routesManifest, await sitemapLocs()).map((path) => ({ path, note: "from sitemap.xml" })),
+  ];
+
+  // Shallower templates first: `/[locale]` can show `/en/about` for `/[locale]/[...path]`.
+  const order = [...input.routes].sort(
+    (a, b) => a.route.split("/").length - b.route.split("/").length || a.route.localeCompare(b.route)
+  );
+  let requests = 0;
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < order.length) {
+      const target = order[next];
+      next += 1;
+      if (target === undefined) {
+        continue;
+      }
+      const headers = requestHeaders(input.headers, target.request);
+      const tried = new Set<string>();
+      let left = DISCOVERY_REQUESTS_PER_TEMPLATE;
+      for (const stage of stages) {
+        const kept: string[] = [];
+        let note = "";
+        for (const candidate of await stage(target.route)) {
+          if (tried.has(candidate.path) || left <= 0 || requests >= DISCOVERY_REQUESTS_TOTAL || kept.length >= DISCOVERY_PATHS_KEPT) {
+            continue;
+          }
+          tried.add(candidate.path);
+          left -= 1;
+          requests += 1;
+          const probe = await ask(probeRequestPath(candidate.path), headers, target.request);
+          if (probe !== null && is2xx(probe)) {
+            kept.push(candidate.path);
+            note = note === "" ? candidate.note : note;
+            keepPage(candidate.path, probe);
+          }
+        }
+        if (kept.length > 0) {
+          found.set(target.route, { paths: kept, note });
+          break;
+        }
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(PREFLIGHT_CONCURRENCY, order.length) }, worker));
+  return found;
+}
+
 export type PreflightInput = {
+  /** Dynamic routes with nothing naming a path: asked for one in a second round. */
+  discover?: DiscoveryInput;
+  /** Filled by the preflight with what the second round found, by route. */
+  found?: Map<string, FoundPath>;
   routes: PreflightRoute[];
   launch: Omit<LaunchOptions, "appPort" | "readyPath">;
   appPort: number;
@@ -227,12 +415,12 @@ export async function runPreflight(
   launch: (options: LaunchOptions) => Promise<LaunchedApp> = launchInstrumented
 ): Promise<PreflightAnswer[] | null> {
   const first = input.routes[0];
-  if (first === undefined) {
+  if (first === undefined && (input.discover?.routes.length ?? 0) === 0) {
     return [];
   }
   let app: LaunchedApp;
   try {
-    app = await launch({ ...input.launch, appPort: input.appPort, readyPath: probeRequestPath(first.requestPath) });
+    app = await launch({ ...input.launch, appPort: input.appPort, readyPath: first === undefined ? "/" : probeRequestPath(first.requestPath) });
   } catch {
     return null;
   }
@@ -277,6 +465,17 @@ export async function runPreflight(
       }
     };
     await Promise.all(Array.from({ length: Math.min(PREFLIGHT_CONCURRENCY, input.routes.length) }, worker));
+    // Only when the app serves something: on an app answering 500 everywhere
+    // (lobe-chat without its env var) a second round would ask for nothing.
+    const serves = answers.length === 0 || answers.some((answer) => answer.probe !== null && is2xx(answer.probe));
+    if (input.discover !== undefined && input.found !== undefined && serves) {
+      const found = await discoverPaths(input.discover, answers, input.appPort, (path, headers, request) =>
+        probeRoute(`http://127.0.0.1:${input.appPort}${path}`, headers, request)
+      );
+      for (const [route, paths] of found) {
+        input.found.set(route, paths);
+      }
+    }
     return answers;
   } finally {
     await app.close().catch(() => {});

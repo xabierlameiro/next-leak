@@ -50,6 +50,9 @@ const runSchema: Parser<Run> = z.looseObject({
       /** Bytes of retained growth per 1000 requests, on a measured route. */
       growthPer1000Requests: z.optional(z.number()),
       requestsPerCycle: z.optional(z.number()),
+      /** Concrete path a measured route was requested at, and where it came from when the app showed it. */
+      requestPath: z.optional(z.string()),
+      requestPathFrom: z.optional(z.string()),
       trend: z.optional(
         z.looseObject({ verdict, growthPerCycle: z.number(), deltas: z.array(z.number()) })
       ),
@@ -79,6 +82,8 @@ export type RunRoute = {
   unconfirmed?: string | undefined;
   growthPer1000Requests?: number | undefined;
   requestsPerCycle?: number | undefined;
+  requestPath?: string | undefined;
+  requestPathFrom?: string | undefined;
   trend?: { [key: string]: unknown; verdict: TrendVerdict; growthPerCycle: number; deltas: number[] } | undefined;
   confidence?:
     | {

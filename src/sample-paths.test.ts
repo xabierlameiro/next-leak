@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PrerenderManifest, RoutesManifest } from "./manifests.js";
-import { candidatePaths, donorPaths, linksIn, locsIn, pathsMatching, redirectTarget } from "./sample-paths.js";
+import { candidatePaths, donorPaths, donorSources, linksIn, locsIn, pathsMatching, redirectTarget } from "./sample-paths.js";
 
 const routes = (staticRoutes: string[], dynamic: [string, string][]): RoutesManifest => ({
   version: 3,
@@ -172,5 +172,12 @@ describe("candidatePaths", () => {
   it("caps the total at 50", () => {
     const sitemapXml = Array.from({ length: 80 }, (_, i) => `<loc>https://h/l${i}</loc>`).join("");
     expect(candidatePaths("/[locale]", { routesManifest: nodeRoutes, prerenderManifest: undefined, sitemapXml })).toHaveLength(50);
+  });
+});
+
+describe("donorSources", () => {
+  it("names the template that gave a segment its value", () => {
+    expect(donorSources("/[lang]/agents.md", "/cn/agents.md", turboPrerender)).toEqual([{ name: "lang", from: "/[lang]" }]);
+    expect(donorSources("/[lang]/agents.md", "/xx/agents.md", turboPrerender)).toEqual([]);
   });
 });

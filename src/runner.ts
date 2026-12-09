@@ -15,7 +15,7 @@ import {
   type PrerenderManifest,
 } from "./manifests.js";
 import { extractModuleRegistry } from "./module-registry.js";
-import { loadRouteConfig, mixesMarkers, requestFor, requestHeaders, resolveRoutePath, ROUTE_CONFIG_FILE, type RouteConfig } from "./route-config.js";
+import { dynamicSegmentsOf, loadRouteConfig, mixesMarkers, requestFor, requestHeaders, resolveRoutePath, ROUTE_CONFIG_FILE, type RouteConfig } from "./route-config.js";
 import {
   describeGroups,
   groupByCause,
@@ -26,6 +26,7 @@ import {
   summarize,
 } from "./preflight.js";
 import { prerenderedErrorStatus, prerenderedPathsFor, servedPath } from "./route-guidance.js";
+import type { FoundPath } from "./sample-paths.js";
 import { RITUAL_DEFAULTS, runRitual } from "./ritual.js";
 import { readNextVersion } from "./signatures.js";
 import { validateTarget, type ValidatedTarget } from "./target.js";
@@ -214,6 +215,23 @@ export function requestPathFor(
   return resolveRoutePath(route.path, routeConfig) ?? prerenderedPathsFor(prerender, route.path)[0] ?? null;
 }
 
+/**
+ * The path as the build serves it. A path the preflight found already is: it
+ * was asked of the running app, so base path and trailing slash are in it.
+ */
+export function servedRequestPath(
+  route: DiscoveredRoute,
+  routeConfig: RouteConfig,
+  target: ValidatedTarget,
+  found?: ReadonlyMap<string, FoundPath>
+): string | null {
+  const named = requestPathFor(route, routeConfig, target.prerender);
+  if (named !== null) {
+    return servedPath(named, target);
+  }
+  return found?.get(route.path)?.paths[0] ?? null;
+}
+
 /** Why a route cannot be measured, or null when it can. */
 export function skipReason(
   route: DiscoveredRoute,
@@ -271,8 +289,7 @@ async function routeReportFor(
 ): Promise<RouteReport> {
   const { routeConfig, progress } = context;
   const label = `${route.path} (${index + 1}/${total})`;
-  const named = requestPathFor(route, routeConfig, context.target.prerender);
-  const requestPath = named === null ? null : servedPath(named, context.target);
+  const requestPath = servedRequestPath(route, routeConfig, context.target, context.found);
   const reason = skipReason(route, requestPath, context.target.prerender);
   if (reason !== null || requestPath === null) {
     progress(`skipping ${label}: ${reason ?? "needs sample params"}`);
@@ -286,6 +303,13 @@ async function routeReportFor(
     progress(
       `${route.path} has no sample params: requesting the ${prerendered} path(s) the build prerendered for it, in turn ` +
         `(params with "{n}" in ${ROUTE_CONFIG_FILE} reach the ones it did not)`
+    );
+  }
+  const foundPaths = prerendered === 0 && resolveRoutePath(route.path, routeConfig) === null ? context.found?.get(route.path) : undefined;
+  if (foundPaths !== undefined) {
+    progress(
+      `measuring ${label} as ${requestPath} (${foundPaths.note})` +
+        (foundPaths.paths.length > 1 ? `, ${foundPaths.paths.length} paths in turn` : "")
     );
   }
   const plan = planRevalidation(
@@ -313,6 +337,8 @@ type RunPlan = {
   settled: Map<string, RouteReport>;
   /** The tier of each route a pass could start for: what a time budget cuts by. */
   tiers: Map<string, MeasureTier>;
+  /** Paths the preflight found for routes nothing else named a path for. */
+  found: Map<string, FoundPath>;
 };
 
 /** The fast bound of an estimate above which a run without a budget points at one. */
@@ -368,8 +394,7 @@ function plannedRoutes(
 ): Array<{ route: DiscoveredRoute; requestPath: string }> {
   const planned: Array<{ route: DiscoveredRoute; requestPath: string }> = [];
   for (const route of routes) {
-    const named = requestPathFor(route, routeConfig, target.prerender);
-    const requestPath = named === null ? null : servedPath(named, target);
+    const requestPath = servedRequestPath(route, routeConfig, target);
     if (requestPath === null || skipReason(route, requestPath, target.prerender) !== null) {
       continue;
     }
@@ -396,11 +421,13 @@ async function preflightRoutes(
   routeConfig: RouteConfig,
   workDir: string,
   progress: ProgressFn
-): Promise<{ settled: Map<string, RouteReport>; stopped: boolean }> {
+): Promise<{ settled: Map<string, RouteReport>; stopped: boolean; found: Map<string, FoundPath> }> {
   const settled = new Map<string, RouteReport>();
+  const found = new Map<string, FoundPath>();
   const planned = plannedRoutes(routes, routeConfig, target);
-  if (planned.length < 2 || options.signal?.aborted === true) {
-    return { settled, stopped: false };
+  const discover = discoverableRoutes(routes, routeConfig, target, options);
+  if ((planned.length < 2 && discover.length === 0) || options.signal?.aborted === true) {
+    return { settled, stopped: false, found };
   }
   const dir = path.join(workDir, "preflight");
   await mkdir(dir, { recursive: true });
@@ -420,6 +447,20 @@ async function preflightRoutes(
         ...(listed.length > 1 && { paths: listed }),
       };
     }),
+    ...(discover.length > 0 && {
+      found,
+      discover: {
+        routes: discover.map((route) => ({
+          route: route.path,
+          headers: requestHeaders(routeConfig.headers, requestFor(route.path, routeConfig)),
+          request: requestFor(route.path, routeConfig),
+        })),
+        routesManifest: target.routes,
+        prerenderManifest: target.prerender,
+        headers: routeConfig.headers,
+        serve: (path: string) => servedPath(path, target),
+      },
+    }),
     appPort: await deps.freePort(),
     launch: {
       serverPath: target.standaloneServer,
@@ -436,11 +477,14 @@ async function preflightRoutes(
   });
   await rm(dir, { recursive: true, force: true });
   if (answers === null) {
-    return { settled, stopped: false };
+    return { settled, stopped: false, found: new Map() };
   }
   progress(summarize(answers));
+  if (discover.length > 0) {
+    progress(`found a path for ${found.size} of ${discover.length} dynamic route(s) with no sample params`);
+  }
   const verdicts = judgeAnswers(answers);
-  const stopped = noRouteServes(answers, verdicts);
+  const stopped = noRouteServes(answers, verdicts) && found.size === 0;
   for (const verdict of verdicts) {
     settled.set(verdict.route, { route: verdict.route, status: verdict.status, reason: verdict.reason });
   }
@@ -449,7 +493,30 @@ async function preflightRoutes(
       progress(line);
     }
   }
-  return { settled, stopped };
+  return { settled, stopped, found };
+}
+
+/**
+ * Dynamic routes nothing names a path for: no config entry, no prerender entry
+ * of their own, and not skipped for another reason. The preflight asks the
+ * running app for one. Not with `--routes`: the run measures what was named.
+ */
+function discoverableRoutes(
+  routes: DiscoveredRoute[],
+  routeConfig: RouteConfig,
+  target: ValidatedTarget,
+  options: RunOptions
+): DiscoveredRoute[] {
+  if (options.routeFilter !== undefined && options.routeFilter.length > 0) {
+    return [];
+  }
+  return routes.filter(
+    (route) =>
+      route.unaddressableReason === undefined &&
+      dynamicSegmentsOf(route.path).length > 0 &&
+      requestPathFor(route, routeConfig, target.prerender) === null &&
+      skipReason(route, null, target.prerender) === "needs sample params for dynamic segments (next-leak.config.json)"
+  );
 }
 
 /** Route discovery, config and the duration estimate, announced up front. */
@@ -497,10 +564,10 @@ async function planRun(
   // Only routes the runner will actually launch a process for: skipped ones
   // (dynamic without sample params, intercepting, static assets) were
   // inflating the one number whose whole job is to be believable.
-  const { settled, stopped } = await preflightRoutes(options, target, deps, routes, routeConfig, workDir, progress);
+  const { settled, stopped, found } = await preflightRoutes(options, target, deps, routes, routeConfig, workDir, progress);
   const measurable = routes.filter(
     (route) =>
-      skipReason(route, requestPathFor(route, routeConfig, target.prerender)) === null && !settled.has(route.path)
+      skipReason(route, servedRequestPath(route, routeConfig, target, found)) === null && !settled.has(route.path)
   ).length;
   const estimate = estimateRun(measurable, parameters);
   progress(
@@ -534,7 +601,7 @@ async function planRun(
   // measured 2026-12-09, mui/material-ui docs (522 routes) did 21 in ~25 min
   // and supabase www (104 measurable) 6 in ~26 min, in alphabetical order.
   const runs = (route: DiscoveredRoute): boolean =>
-    skipReason(route, requestPathFor(route, routeConfig, target.prerender)) === null && !settled.has(route.path);
+    skipReason(route, servedRequestPath(route, routeConfig, target, found)) === null && !settled.has(route.path);
   const ordered = orderForMeasuring(routes.filter(runs), {
     modeOf: (route) => renderModeOf(route, target),
     configured: [...Object.keys(routeConfig.routes ?? {}), ...Object.keys(routeConfig.requests ?? {})],
@@ -549,7 +616,7 @@ async function planRun(
   if (options.budgetMs !== undefined && tiers.size > 0) {
     progress(budgetLine(options.budgetMs / 60_000, tiers));
   }
-  return { routes: sequence, routeConfig, registry, nextVersion, parameters, settled, stopped, tiers };
+  return { routes: sequence, routeConfig, registry, nextVersion, parameters, settled, stopped, tiers, found };
 }
 
 /**
@@ -617,7 +684,7 @@ export async function runMeasurement(
     startedAt.toISOString().replace(/[:.]/g, "-")
   );
   await mkdir(workDir, { recursive: true });
-  const { routes, routeConfig, registry, nextVersion, parameters, settled, stopped, tiers } = await planRun(
+  const { routes, routeConfig, registry, nextVersion, parameters, settled, stopped, tiers, found } = await planRun(
     options,
     target,
     deps,
@@ -637,7 +704,7 @@ export async function runMeasurement(
 
   const reports: RouteReport[] = [];
   const context: MeasurementContext = {
-    deps, options, target, workDir, routeConfig, registry, nextVersion, progress,
+    deps, options, target, workDir, routeConfig, registry, nextVersion, progress, found,
     confirmBudget: { remainingMs: options.confirmBudgetMs ?? DEFAULT_CONFIRM_BUDGET_MS },
     checkpoint: async (inProgress) => {
       const partial: RouteReport =
@@ -711,7 +778,7 @@ export async function runMeasurement(
   // route costs nothing, and counting it either way skews the estimate.
   const willRun = routes.map(
     (route) =>
-      skipReason(route, requestPathFor(route, routeConfig, target.prerender)) === null && !settled.has(route.path)
+      skipReason(route, servedRequestPath(route, routeConfig, target, found)) === null && !settled.has(route.path)
   );
   let measuredSeconds = 0;
   let measuredCount = 0;

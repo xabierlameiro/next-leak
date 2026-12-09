@@ -8,6 +8,7 @@ import type { resolveCodeLocations } from "./code-locations.js";
 import type { ProxyInfo } from "./proxy-detect.js";
 import type { extractModuleRegistry } from "./module-registry.js";
 import type { PrerenderManifest } from "./manifests.js";
+import type { FoundPath } from "./sample-paths.js";
 import type { NodeBinary } from "./node-binaries.js";
 import type { diffSnapshotFiles, HeapDiff } from "./heap-diff.js";
 import type { RequestMethod, RouteConfig } from "./route-config.js";
@@ -99,6 +100,12 @@ export type RouteReport =
       status: "measured";
       /** Concrete path requested (differs from `route` for dynamic templates). */
       requestPath: string;
+      /**
+       * Where `requestPath` came from when no config or prerender entry named
+       * it: the running app showed it (`param "lang" from /[lang]`,
+       * `linked from /`, `redirect from /`, `from sitemap.xml`).
+       */
+      requestPathFrom?: string;
       samples: number[];
       /**
        * Full post-GC memory samples. RSS matters as much as the heap: a
@@ -450,6 +457,8 @@ export type MeasurementContext = {
   registry: Awaited<ReturnType<typeof extractModuleRegistry>>;
   nextVersion: string | null;
   progress: ProgressFn;
+  /** Paths the preflight found and validated for routes nothing else named, by route. */
+  found?: ReadonlyMap<string, FoundPath>;
   /** What is left of the confirmation budget, spent as the run goes. */
   confirmBudget: { remainingMs: number };
   /** The run's time budget, when one applies. */

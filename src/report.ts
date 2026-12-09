@@ -125,6 +125,13 @@ function slowRouteLines(route: MeasuredRouteView): string[] {
  * builds created 1.95 timers per request each when driven, and 3.80 and 0.99
  * when not. Whichever path ran, the reader has to be told which one.
  */
+/** Where the request path came from when the running app showed it, not the config or the build. */
+function sourceLines(route: MeasuredRouteView): string[] {
+  return route.requestPathFrom === undefined
+    ? []
+    : [`      measured at ${route.requestPath} (${route.requestPathFrom}): no config or prerender entry named a path for it`];
+}
+
 function revalidationLines(route: MeasuredRouteView): string[] {
   if (route.servedFromIsrCache !== true) {
     return [];
@@ -491,6 +498,7 @@ function routeLines(route: RouteReport, parameters: RunParameters): string[] {
     ...nodeVersionLines(route),
     ...slowRouteLines(route),
     ...roomierHeapLines(route, parameters.maxOldSpaceMb),
+    ...sourceLines(route),
     ...revalidationLines(route),
     ...cacheLines(route),
     ...pressureLines(verdict, route.trend),

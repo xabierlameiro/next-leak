@@ -511,6 +511,20 @@ describe("formatReport for routes that were not exercised", () => {
   });
 });
 
+describe("formatReport for a path the running app showed", () => {
+  it("says where the request path came from", () => {
+    const report = makeRunReport();
+    const route = report.routes[0];
+    if (route?.status !== "measured") throw new Error("fixture broken");
+    expect(formatReport(report)).not.toContain("no config or prerender entry named a path");
+    route.requestPath = "/cn/llms.txt";
+    route.requestPathFrom = 'param "lang" from /[lang]';
+    expect(formatReport(report)).toContain(
+      'measured at /cn/llms.txt (param "lang" from /[lang]): no config or prerender entry named a path for it'
+    );
+  });
+});
+
 describe("formatReport for ISR routes driven through revalidation", () => {
   it("says the route was driven, and how often it revalidates", () => {
     // Without this line a reader cannot tell a curve measured against a
