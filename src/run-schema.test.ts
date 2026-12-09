@@ -22,6 +22,14 @@ describe("the run.json contract", () => {
     expect(run["workDir"]).toBeDefined();
   });
 
+  it("reads where a route's request path came from", () => {
+    const run = written() as { routes: Array<Record<string, unknown>> };
+    run.routes[0] = { ...run.routes[0], requestPath: "/cn/about", requestPathFrom: 'param "lang" from /[lang]' };
+    expect(parseRun(run).routes[0]).toMatchObject({ requestPath: "/cn/about", requestPathFrom: 'param "lang" from /[lang]' });
+    run.routes[0] = { ...run.routes[0], requestPathFrom: 3 };
+    expect(() => parseRun(run)).toThrow();
+  });
+
   it.each(["appDir", "startedAt", "harness", "environment", "parameters", "routes"])(
     "refuses a run without %s",
     (field) => {

@@ -3891,6 +3891,82 @@ describe("a route measured with the method and body its config names", () => {
   });
 });
 
+describe("paths the running app shows for dynamic routes", () => {
+  // Measured 2026-12-09, vercel/turborepo docs: `/[lang]/llms.txt` has no
+  // prerender entry of its own; `lang=cn` (listed for `/[lang]`) answers 200.
+  async function run(opts: { config?: object; routeFilter?: string[]; find?: boolean }) {
+    const appDir = await makeAppDir({
+      "/page": "app/page.js",
+      "/[lang]/about/page": "app/[lang]/about/page.js",
+    });
+    if (opts.config !== undefined) {
+      await writeFile(path.join(appDir, "next-leak.config.json"), JSON.stringify(opts.config));
+    }
+    const progress: string[] = [];
+    const rituals: string[] = [];
+    const discovered: string[][] = [];
+    const report = await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js", onProgress: (m) => progress.push(m), ...(opts.routeFilter && { routeFilter: opts.routeFilter }) },
+      {
+        ...makeDeps([]),
+        ritual: async (options) => {
+          rituals.push(options.route);
+          return ritualResult(options.route, [30 * MB, 30 * MB, 30 * MB, 30 * MB]);
+        },
+        preflight: async (input) => {
+          discovered.push(input.discover?.routes.map((r) => r.route) ?? []);
+          if (opts.find !== false) {
+            input.found?.set("/[lang]/about", { paths: ["/cn/about"], note: 'param "lang" from /[lang]' });
+          }
+          return input.routes.map((planned) => ({
+            route: planned.route,
+            requestPath: planned.requestPath,
+            url: `http://127.0.0.1:1${planned.requestPath}`,
+            request: planned.request,
+            probe: { status: 200, body: "", location: null },
+            logged: "",
+          }));
+        },
+      }
+    );
+    return { report, progress, rituals, discovered };
+  }
+
+  it("measures the route at the path found, says where it came from, and records it", async () => {
+    const { report, progress, rituals, discovered } = await run({});
+    expect(discovered).toEqual([["/[lang]/about"]]);
+    expect(rituals).toContain("/cn/about");
+    expect(report.routes.find((r) => r.route === "/[lang]/about")).toMatchObject({
+      status: "measured",
+      requestPath: "/cn/about",
+      requestPathFrom: 'param "lang" from /[lang]',
+    });
+    expect(progress.join("\n")).toMatch(/measuring \/\[lang\]\/about \(\d\/\d\) as \/cn\/about \(param "lang" from \/\[lang\]\)/);
+    expect(progress).toContain("found a path for 1 of 1 dynamic route(s) with no sample params");
+  });
+
+  it("keeps today's skip when no source gave a validated path", async () => {
+    const { report, rituals } = await run({ find: false });
+    expect(rituals).not.toContain("/cn/about");
+    expect(report.routes.find((r) => r.route === "/[lang]/about")).toMatchObject({
+      status: "skipped",
+      reason: "needs sample params for dynamic segments (next-leak.config.json)",
+    });
+  });
+
+  it("leaves a route with a config entry alone", async () => {
+    const { report, discovered } = await run({ config: { params: { lang: "en" } } });
+    expect(discovered.flat()).toEqual([]);
+    expect(report.routes.find((r) => r.route === "/[lang]/about")).toMatchObject({ requestPath: "/en/about" });
+    expect(report.routes.find((r) => r.route === "/[lang]/about")).not.toHaveProperty("requestPathFrom");
+  });
+
+  it("asks for nothing with --routes", async () => {
+    const { discovered } = await run({ routeFilter: ["/[lang]"] });
+    expect(discovered.flat()).toEqual([]);
+  });
+});
+
 describe("preflight", () => {
   const asked = (status: number, extra: { location?: string; body?: string; logged?: string } = {}) => ({
     probe: { status, body: extra.body ?? "", location: extra.location ?? null },

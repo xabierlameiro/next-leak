@@ -302,3 +302,41 @@ export function candidatePaths(template: string, input: CandidateInput): Candida
   }
   return result;
 }
+
+/** Paths the preflight validated for one dynamic route, and where they came from. */
+export type FoundPath = {
+  /** Served paths that answered 2xx, in the order they were asked; the first is the request path. */
+  paths: string[];
+  /** Short plain note for the progress line and the report, e.g. `param "lang" from /[lang]`. */
+  note: string;
+};
+
+/**
+ * Which other template gave each single-segment param of `template` its value
+ * in `concrete`. Measured on turborepo docs: `/cn/agents.md` takes `lang`
+ * from the prerendered `/cn` of `/[lang]`. Empty when nothing donated it.
+ */
+export function donorSources(
+  template: string,
+  concrete: string,
+  prerenderManifest: PrerenderManifest | undefined
+): { name: string; from: string }[] {
+  const templateParts = templateSegments(template);
+  const wanted = templateParts.filter((segment) => segment.kind === "param");
+  const parts = concrete.split("/").filter((part) => part !== "");
+  const sources: { name: string; from: string }[] = [];
+  for (const segment of wanted) {
+    const value = parts[templateParts.indexOf(segment)];
+    for (const [path, entry] of Object.entries(prerenderManifest?.routes ?? {})) {
+      const from = entry.srcRoute;
+      if (typeof from !== "string" || from === template) {
+        continue;
+      }
+      if (segment.kind === "param" && paramValues(templateSegments(from), path)?.get(segment.name) === value) {
+        sources.push({ name: segment.name, from });
+        break;
+      }
+    }
+  }
+  return sources;
+}

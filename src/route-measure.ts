@@ -80,9 +80,27 @@ type Pass =
  */
 /** The prerendered paths a route with no sample params is requested at; empty when it has params. */
 function listedPaths(context: MeasurementContext, route: DiscoveredRoute): string[] {
-  return resolveRoutePath(route.path, context.routeConfig) === null
-    ? prerenderedPathsFor(context.target.prerender, route.path).map((listed) => servedPath(listed, context.target))
-    : [];
+  if (resolveRoutePath(route.path, context.routeConfig) !== null) {
+    return [];
+  }
+  const prerendered = prerenderedPathsFor(context.target.prerender, route.path).map((listed) =>
+    servedPath(listed, context.target)
+  );
+  // Paths the preflight found are already as the build serves them.
+  return prerendered.length > 0 ? prerendered : (context.found?.get(route.path)?.paths ?? []);
+}
+
+/** Where the request path came from, when the running app showed it. */
+function pathFrom(context: MeasurementContext, route: DiscoveredRoute): string | undefined {
+  return resolveRoutePath(route.path, context.routeConfig) === null &&
+    prerenderedPathsFor(context.target.prerender, route.path).length === 0
+    ? context.found?.get(route.path)?.note
+    : undefined;
+}
+
+function pathFromField(context: MeasurementContext, route: DiscoveredRoute): { requestPathFrom?: string } {
+  const from = pathFrom(context, route);
+  return from === undefined ? {} : { requestPathFrom: from };
 }
 
 function cachePlan(context: MeasurementContext, route: DiscoveredRoute, requestPath: string) {
@@ -339,6 +357,7 @@ export async function measureRoute(
     route: route.path,
     status: "measured",
     requestPath,
+    ...pathFromField(context, route),
     ...(pass?.cycles !== undefined && { resolvedWithCycles: pass.cycles }),
     ...(pass?.connections !== undefined && { connections: pass.connections }),
     ...(pass?.maxOldSpaceMb !== undefined && { maxOldSpaceMb: pass.maxOldSpaceMb }),
