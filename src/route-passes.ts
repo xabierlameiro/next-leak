@@ -49,6 +49,113 @@ function budgetMinutes(context: MeasurementContext): number {
 }
 
 /**
+ * A repetition a run with a time budget left for after every route has had its
+ * first pass. Measured 2026-12-09 (`--quick`, 4 cores): on react.dev one route
+ * spent ~13 of 17 minutes re-measuring, confirming and settling to refine a
+ * `saturating` of +0.07 MB/1000 req, and on the heroui docs `/[lang]/about`
+ * spent ~15 of 31 minutes in confirm and settle passes while 38 of 49 routes
+ * were never started.
+ */
+export type PendingRepetition = {
+  /** The first step of the chain still to run; confirmation and settling follow it as ever. */
+  kind: "re-measurement" | "confirmation";
+  reason: string;
+  route: DiscoveredRoute;
+  requestPath: string;
+  index: number;
+  label: string;
+  /** The first pass, marked `unconfirmed` as a run.json written now must show it. */
+  first: MeasuredRoute;
+  /** What the first pass took: the projection for confirming it. */
+  firstPassMs: number;
+};
+
+/** Called instead of running a repetition; the route is reported on its first pass. */
+export type DeferRepetition = (pending: PendingRepetition) => void;
+
+const pendingMarker = (kind: PendingRepetition["kind"]): string => `the ${kind} is pending`;
+
+/** Whether a report carries the mark of a repetition queued and not yet run. */
+export function isPendingRepetition(report: RouteReport): boolean {
+  return report.status === "measured" && report.unconfirmed?.endsWith(" is pending") === true;
+}
+
+function defer(
+  context: MeasurementContext,
+  queue: DeferRepetition,
+  pending: Omit<PendingRepetition, "first"> & { first: MeasuredRoute }
+): MeasuredRoute {
+  const marked: MeasuredRoute = { ...pending.first, unconfirmed: pendingMarker(pending.kind) };
+  queue({ ...pending, first: marked });
+  context.progress(
+    `queued the ${pending.kind} of ${pending.label} (${pending.reason}): ` +
+      `every route gets its first pass before any repetition`
+  );
+  return marked;
+}
+
+/**
+ * How serious a queued first-pass verdict is, lowest first: a `leak` (its
+ * confirmation guards an accusation), then `inconclusive`, then `saturating` or
+ * `pressure` growing above the gate the report prints, then the rest.
+ */
+export function repetitionRank(pending: PendingRepetition, minGrowthPerCycle: number): number {
+  const verdict = effectiveVerdict(pending.first);
+  if (verdict === "leak") {
+    return 0;
+  }
+  if (verdict === "inconclusive") {
+    return 1;
+  }
+  if (verdict === "saturating" || verdict === "pressure") {
+    return pending.first.trend.growthPerCycle > minGrowthPerCycle ? 2 : 3;
+  }
+  return 4;
+}
+
+function withoutUnconfirmed(report: MeasuredRoute): MeasuredRoute {
+  const { unconfirmed: _pending, ...rest } = report;
+  return rest;
+}
+
+/**
+ * Runs one queued repetition through the same steps a run without a budget
+ * takes after its first pass: re-measure, confirm, settle, each checked against
+ * the time left. One whose first step is projected to end after the budget does
+ * not start, and the route keeps its first-pass verdict, unconfirmed.
+ */
+export async function repeatQueued(
+  context: MeasurementContext,
+  pending: PendingRepetition,
+  position: { n: number; total: number }
+): Promise<RouteReport> {
+  const { route, requestPath, index, label, kind, firstPassMs } = pending;
+  const first = withoutUnconfirmed(pending.first);
+  const cycles = resolveCycles(context.options.cycles ?? RITUAL_DEFAULTS.cycles);
+  const projectedMs = kind === "re-measurement" ? (passSecondsAt(first.timings, cycles) ?? firstPassMs / 1000) * 1000 : firstPassMs;
+  if (!fitsTimeBudget(context, projectedMs)) {
+    context.progress(
+      `not repeating ${route.path} (${position.n}/${position.total} queued): the ${kind} would end after the ` +
+        `${budgetMinutes(context)} min time budget — raise --budget, or --all to measure without one`
+    );
+    return unconfirmedFor(first, `the ${kind}`);
+  }
+  context.progress(`repeating ${route.path} (${position.n}/${position.total} queued): ${pending.reason}`);
+  const started = clock(context)();
+  const resolved =
+    kind === "re-measurement"
+      ? await resolveFurther(context, route, requestPath, index, label, first, "", undefined, firstPassMs)
+      : first;
+  if (isAborted(context)) {
+    return resolved;
+  }
+  return confirmBorderline(context, route, requestPath, index, label, resolved, {
+    suffix: "",
+    firstPassMs: kind === "re-measurement" ? firstPassMs + (clock(context)() - started) : firstPassMs,
+  });
+}
+
+/**
  * Why a route earns a second, longer pass — or null when the first one settles it.
  *
  * `inconclusive` means the evidence does not decide, and the report knows what
@@ -99,13 +206,19 @@ function reasonToResolve(verdict: TrendVerdict, promotedFrom?: TrendVerdict): st
  * re-measurement included. Suppressing that would mean the repetitions are not
  * measuring what a normal run measures, so their agreement would say nothing
  * about a normal run.
+ *
+ * With `queue` (a run with a time budget) the re-measurement or confirmation a
+ * first pass earns is handed to it instead of run. `--repeat` above 1 and
+ * several `--node` binaries stay inline whatever `queue` is: their repetitions
+ * are the measurement the user asked for, not a refinement of a verdict.
  */
 export async function measureRepeatedly(
   context: MeasurementContext,
   route: DiscoveredRoute,
   requestPath: string,
   index: number,
-  label: string
+  label: string,
+  queue?: DeferRepetition
 ): Promise<RouteReport> {
   const binaries = context.options.nodeBinaries ?? [];
   if (binaries.length > 1) {
@@ -114,10 +227,22 @@ export async function measureRepeatedly(
   const repeat = context.options.repeat ?? 1;
   if (repeat <= 1) {
     const started = clock(context)();
-    const first = await measureWithResolution(context, route, requestPath, index, label);
+    let queued = false;
+    const toQueue: DeferRepetition | undefined =
+      queue === undefined
+        ? undefined
+        : (pending) => {
+            queued = true;
+            queue(pending);
+          };
+    const first = await measureWithResolution(context, route, requestPath, index, label, "", undefined, toQueue);
+    if (queued) {
+      return first;
+    }
     return confirmBorderline(context, route, requestPath, index, label, first, {
       suffix: "",
       firstPassMs: clock(context)() - started,
+      ...(toQueue !== undefined && { queue: toQueue }),
     });
   }
 
@@ -308,7 +433,7 @@ async function confirmBorderline(
   index: number,
   label: string,
   first: RouteReport,
-  pass: { suffix: string; nodePath?: string; firstPassMs: number }
+  pass: { suffix: string; nodePath?: string; firstPassMs: number; queue?: DeferRepetition }
 ): Promise<RouteReport> {
   const confirmation = confirmationFor(first);
   if (
@@ -318,6 +443,18 @@ async function confirmBorderline(
     context.options.signal?.aborted === true
   ) {
     return first;
+  }
+  if (pass.queue !== undefined && first.status === "measured") {
+    return defer(context, pass.queue, {
+      kind: "confirmation",
+      reason: confirmation.reason,
+      route,
+      requestPath,
+      index,
+      label,
+      first,
+      firstPassMs: pass.firstPassMs,
+    });
   }
   const budget = context.confirmBudget;
   if (!fitsTimeBudget(context, pass.firstPassMs)) {
@@ -364,8 +501,9 @@ async function confirmBorderline(
   if (!disagreed(judged) && !(acquittedGrowth(first) && acquittedGrowth(second))) {
     return judged;
   }
+  const { queue: _queue, ...inline } = pass;
   return settleDisagreement(context, route, requestPath, index, label, judged, {
-    ...pass,
+    ...inline,
     why: disagreed(judged)
       ? "the two passes disagreed"
       : "both passes were stable while growing over the threshold",
@@ -589,6 +727,86 @@ function diedOfHeap(
   };
 }
 
+/**
+ * What follows a first pass: the re-measurement with more cycles an undecided
+ * or still-bending verdict earns. `firstPassMs` is what that pass took, the
+ * projection when its timings say nothing. With `queue` the re-measurement is
+ * handed over instead of run, and the first pass is returned marked pending.
+ */
+async function resolveFurther(
+  context: MeasurementContext,
+  route: DiscoveredRoute,
+  requestPath: string,
+  index: number,
+  label: string,
+  first: RouteReport,
+  repetitionSuffix: string,
+  nodePath: string | undefined,
+  firstPassMs: number,
+  queue?: DeferRepetition
+): Promise<RouteReport> {
+  const { progress } = context;
+  const reason =
+    first.status === "measured"
+      ? reasonToResolve(effectiveVerdict(first), first.trend.promotedFrom)
+      : null;
+  if (
+    first.status !== "measured" ||
+    context.options.resolveInconclusive === false ||
+    reason === null ||
+    !earnsSecondPass(context, first)
+  ) {
+    return first;
+  }
+  // A Ctrl+C that lands after the first pass must not start a second one:
+  // the user asked the run to stop, and an inconclusive result is still a
+  // result worth keeping.
+  if (context.options.signal?.aborted === true) {
+    return first;
+  }
+  if (queue !== undefined) {
+    return defer(context, queue, {
+      kind: "re-measurement",
+      reason,
+      route,
+      requestPath,
+      index,
+      label,
+      first,
+      firstPassMs,
+    });
+  }
+  const cycles = resolveCycles(context.options.cycles ?? RITUAL_DEFAULTS.cycles);
+  const projectedMs = (passSecondsAt(first.timings, cycles) ?? firstPassMs / 1000) * 1000;
+  if (!fitsTimeBudget(context, projectedMs)) {
+    progress(
+      `not re-measuring ${route.path} with ${cycles} cycles (${reason}): it would end after the ` +
+        `${budgetMinutes(context)} min time budget — raise --budget, or --all to measure without one`
+    );
+    return unconfirmedFor(first, "the re-measurement");
+  }
+  await checkpointFor(context, repetitionSuffix)?.(first);
+  progress(
+    `re-measuring ${route.path} with ${cycles} cycles: ${reason}` +
+      paceNote(passSecondsAt(first.timings, cycles), "at the pace of the first pass")
+  );
+  try {
+    return await measureRoute(context, route, requestPath, index, {
+      cycles,
+      dirSuffix: `${repetitionSuffix}-resolve`,
+      ...(nodePath !== undefined && { nodePath }),
+    });
+  } catch (cause) {
+    // The second pass is a bonus, not a bet: losing it (port race lost
+    // twice, the app dying under the longer run, an interrupt mid-pass)
+    // must not discard the valid measurement already in hand.
+    progress(
+      `re-measurement of ${route.path} failed (${cause instanceof Error ? cause.message : String(cause)}) — keeping the first pass`
+    );
+    return first;
+  }
+}
+
 async function measureWithResolution(
   context: MeasurementContext,
   route: DiscoveredRoute,
@@ -596,7 +814,8 @@ async function measureWithResolution(
   index: number,
   label: string,
   repetitionSuffix = "",
-  nodePath?: string
+  nodePath?: string,
+  queue?: DeferRepetition
 ): Promise<RouteReport> {
   const { progress } = context;
   const startedMs = clock(context)();
@@ -613,53 +832,7 @@ async function measureWithResolution(
       firstPass(repetitionSuffix, nodePath),
       checkpointFor(context, repetitionSuffix)
     );
-    const reason =
-      first.status === "measured"
-        ? reasonToResolve(effectiveVerdict(first), first.trend.promotedFrom)
-        : null;
-    if (
-      first.status !== "measured" ||
-      context.options.resolveInconclusive === false ||
-      reason === null ||
-      !earnsSecondPass(context, first)
-    ) {
-      return first;
-    }
-    // A Ctrl+C that lands after the first pass must not start a second one:
-    // the user asked the run to stop, and an inconclusive result is still a
-    // result worth keeping.
-    if (context.options.signal?.aborted === true) {
-      return first;
-    }
-    const cycles = resolveCycles(context.options.cycles ?? RITUAL_DEFAULTS.cycles);
-    const projectedMs = (passSecondsAt(first.timings, cycles) ?? elapsedMs() / 1000) * 1000;
-    if (!fitsTimeBudget(context, projectedMs)) {
-      progress(
-        `not re-measuring ${route.path} with ${cycles} cycles (${reason}): it would end after the ` +
-          `${budgetMinutes(context)} min time budget — raise --budget, or --all to measure without one`
-      );
-      return unconfirmedFor(first, "the re-measurement");
-    }
-    await checkpointFor(context, repetitionSuffix)?.(first);
-    progress(
-      `re-measuring ${route.path} with ${cycles} cycles: ${reason}` +
-        paceNote(passSecondsAt(first.timings, cycles), "at the pace of the first pass")
-    );
-    try {
-      return await measureRoute(context, route, requestPath, index, {
-        cycles,
-        dirSuffix: `${repetitionSuffix}-resolve`,
-        ...(nodePath !== undefined && { nodePath }),
-      });
-    } catch (cause) {
-      // The second pass is a bonus, not a bet: losing it (port race lost
-      // twice, the app dying under the longer run, an interrupt mid-pass)
-      // must not discard the valid measurement already in hand.
-      progress(
-        `re-measurement of ${route.path} failed (${cause instanceof Error ? cause.message : String(cause)}) — keeping the first pass`
-      );
-      return first;
-    }
+    return await resolveFurther(context, route, requestPath, index, label, first, repetitionSuffix, nodePath, elapsedMs(), queue);
   } catch (cause) {
     const unmeasured = (why: unknown) => unmeasuredReport(route, requestPath, label, why, progress);
     // The slower pass can be the first one to get far enough to run out of
