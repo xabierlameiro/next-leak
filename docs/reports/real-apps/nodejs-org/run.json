@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "appDir": "/tmp/apps/nodejs.org/apps/site",
-  "startedAt": "2026-12-09T21:08:21.368Z",
-  "workDir": "/tmp/out_3/2026-12-09T21-08-21-368Z",
+  "appDir": "/tmp/apps/nodejs/apps/site",
+  "startedAt": "2026-12-10T00:40:20.587Z",
+  "workDir": "/tmp/out-nodejs-org/2026-12-10T00-40-20-587Z",
   "prerender": {
     "routes": {
       "/_global-error": {
@@ -479,9 +479,9 @@
       }
     },
     "preview": {
-      "previewModeId": "bec1a95d1398f2fe2e47830811e2d557",
-      "previewModeSigningKey": "f268f3fada0056e3d531c7edffb96fa53a5efcb0e12c734fd73eee631961fbe4",
-      "previewModeEncryptionKey": "8d0aec92d5e69be26ed77248943d5739000defa51711dc83bfd9dc5388dc4a6d"
+      "previewModeId": "8069e01a98c74b303d910ee32e0110ac",
+      "previewModeSigningKey": "68bc261dfa3c5a32b9feca2014ff44b7cabb646f2dac85a15722660815fda20c",
+      "previewModeEncryptionKey": "0ae96fef3dce449b32114ec12dfe203c61f2be34527f27aa604681d3db9bc57e"
     },
     "version": 4,
     "notFoundRoutes": []
@@ -500,8 +500,8 @@
     "platform": "linux",
     "arch": "x64",
     "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
-    "totalMemoryBytes": 16868741120,
-    "memoryLimitBytes": 14338428928,
+    "totalMemoryBytes": 16868720640,
+    "memoryLimitBytes": 14338412544,
     "nextVersion": "16.4.6",
     "nextLeakVersion": "0.33.2"
   },
@@ -525,124 +525,122 @@
       "status": "measured",
       "requestPath": "/en/download/current",
       "requestPathFrom": "from sitemap.xml",
-      "connections": 10,
-      "slowStartRenderMs": 105,
       "samples": [
-        275660216,
-        271582464,
-        275385112,
-        276905200,
-        278391136
+        278583688,
+        265647512,
+        267790880,
+        269005704,
+        269824768
       ],
       "memorySamples": [
         {
           "gcExposed": true,
-          "heapUsed": 275660216,
-          "rss": 647753728,
-          "external": 52448175,
-          "arrayBuffers": 5321257,
-          "pid": 2840,
-          "ppid": 2815,
+          "heapUsed": 278583688,
+          "rss": 660971520,
+          "external": 51829435,
+          "arrayBuffers": 5902139,
+          "pid": 861,
+          "ppid": 729,
           "argv": [
             "/opt/node22/bin/node",
-            "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site/server.js"
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
           ],
-          "cwd": "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site",
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
           "servedRequests": 212
         },
         {
           "gcExposed": true,
-          "heapUsed": 271582464,
-          "rss": 1485807616,
-          "external": 48876474,
-          "arrayBuffers": 2949178,
-          "pid": 2840,
-          "ppid": 2815,
+          "heapUsed": 265647512,
+          "rss": 1429327872,
+          "external": 48870773,
+          "arrayBuffers": 2943477,
+          "pid": 861,
+          "ppid": 729,
           "argv": [
             "/opt/node22/bin/node",
-            "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site/server.js"
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
           ],
-          "cwd": "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site",
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
           "servedRequests": 2212
         },
         {
           "gcExposed": true,
-          "heapUsed": 275385112,
-          "rss": 1498595328,
-          "external": 48886602,
-          "arrayBuffers": 2959306,
-          "pid": 2840,
-          "ppid": 2815,
+          "heapUsed": 267790880,
+          "rss": 1439674368,
+          "external": 48862581,
+          "arrayBuffers": 2935285,
+          "pid": 861,
+          "ppid": 729,
           "argv": [
             "/opt/node22/bin/node",
-            "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site/server.js"
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
           ],
-          "cwd": "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site",
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
           "servedRequests": 4212
         },
         {
           "gcExposed": true,
-          "heapUsed": 276905200,
-          "rss": 1519071232,
-          "external": 48866880,
-          "arrayBuffers": 2939584,
-          "pid": 2840,
-          "ppid": 2815,
+          "heapUsed": 269005704,
+          "rss": 1442525184,
+          "external": 48878965,
+          "arrayBuffers": 2951669,
+          "pid": 861,
+          "ppid": 729,
           "argv": [
             "/opt/node22/bin/node",
-            "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site/server.js"
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
           ],
-          "cwd": "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site",
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
           "servedRequests": 6212
         },
         {
           "gcExposed": true,
-          "heapUsed": 278391136,
-          "rss": 1519112192,
-          "external": 48871142,
-          "arrayBuffers": 2943846,
-          "pid": 2840,
-          "ppid": 2815,
+          "heapUsed": 269824768,
+          "rss": 1443094528,
+          "external": 48878965,
+          "arrayBuffers": 2951669,
+          "pid": 861,
+          "ppid": 729,
           "argv": [
             "/opt/node22/bin/node",
-            "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site/server.js"
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
           ],
-          "cwd": "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site",
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
           "servedRequests": 8212
         }
       ],
       "peaks": [
         {
           "phase": "cycle 1",
-          "heapUsed": 431987080,
-          "external": 74937889,
-          "arrayBuffers": 29008009,
-          "rss": 1515835392,
-          "polls": 806
+          "heapUsed": 423729560,
+          "external": 69936558,
+          "arrayBuffers": 24009162,
+          "rss": 1482907648,
+          "polls": 108
         },
         {
           "phase": "cycle 2",
-          "heapUsed": 433134976,
-          "external": 73232065,
-          "arrayBuffers": 27304769,
-          "rss": 1527250944,
-          "polls": 834
+          "heapUsed": 419623848,
+          "external": 70899625,
+          "arrayBuffers": 24972269,
+          "rss": 1493041152,
+          "polls": 113
         },
         {
           "phase": "cycle 3",
-          "heapUsed": 453241800,
-          "external": 77022668,
-          "arrayBuffers": 31095459,
-          "rss": 1549926400,
-          "polls": 837
+          "heapUsed": 432878208,
+          "external": 70579742,
+          "arrayBuffers": 24652386,
+          "rss": 1500815360,
+          "polls": 109
         },
         {
           "phase": "cycle 4",
-          "heapUsed": 429999224,
-          "external": 72941356,
-          "arrayBuffers": 27014475,
-          "rss": 1545871360,
-          "polls": 833
+          "heapUsed": 425191032,
+          "external": 70987725,
+          "arrayBuffers": 25060573,
+          "rss": 1505226752,
+          "polls": 113
         }
       ],
       "servedFromIsrCache": true,
@@ -650,71 +648,71 @@
       "unreclaimedSamples": [
         {
           "gcExposed": true,
-          "heapUsed": 385108248,
-          "rss": 1498472448,
-          "external": 57767804,
-          "arrayBuffers": 11840488,
-          "pid": 2840,
-          "ppid": 2815,
+          "heapUsed": 379155128,
+          "rss": 1442619392,
+          "external": 58564174,
+          "arrayBuffers": 12636858,
+          "pid": 861,
+          "ppid": 729,
           "argv": [
             "/opt/node22/bin/node",
-            "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site/server.js"
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
           ],
-          "cwd": "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site",
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
           "servedRequests": 2212
         },
         {
           "gcExposed": true,
-          "heapUsed": 338844688,
-          "rss": 1507774464,
-          "external": 54558278,
-          "arrayBuffers": 8630982,
-          "pid": 2840,
-          "ppid": 2815,
+          "heapUsed": 371175416,
+          "rss": 1453170688,
+          "external": 61444938,
+          "arrayBuffers": 15517642,
+          "pid": 861,
+          "ppid": 729,
           "argv": [
             "/opt/node22/bin/node",
-            "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site/server.js"
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
           ],
-          "cwd": "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site",
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
           "servedRequests": 4212
         },
         {
           "gcExposed": true,
-          "heapUsed": 387689104,
-          "rss": 1533300736,
-          "external": 58842633,
-          "arrayBuffers": 12915297,
-          "pid": 2840,
-          "ppid": 2815,
+          "heapUsed": 360480968,
+          "rss": 1455702016,
+          "external": 61310643,
+          "arrayBuffers": 15383327,
+          "pid": 861,
+          "ppid": 729,
           "argv": [
             "/opt/node22/bin/node",
-            "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site/server.js"
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
           ],
-          "cwd": "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site",
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
           "servedRequests": 6212
         },
         {
           "gcExposed": true,
-          "heapUsed": 340411408,
-          "rss": 1527947264,
-          "external": 54841413,
-          "arrayBuffers": 8914117,
-          "pid": 2840,
-          "ppid": 2815,
+          "heapUsed": 389022752,
+          "rss": 1465774080,
+          "external": 67433277,
+          "arrayBuffers": 21505981,
+          "pid": 861,
+          "ppid": 729,
           "argv": [
             "/opt/node22/bin/node",
-            "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site/server.js"
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
           ],
-          "cwd": "/tmp/apps/nodejs.org/apps/site/.next/standalone/apps/site",
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
           "servedRequests": 8212
         }
       ],
       "unreclaimedTrend": {
-        "verdict": "stable",
-        "growthPerCycle": 783360,
+        "verdict": "inconclusive",
+        "growthPerCycle": 8923668,
         "deltas": [
-          48844416,
-          -47277696
+          -10694448,
+          28541784
         ],
         "source": "heap",
         "cacheDriven": true
@@ -723,15 +721,15 @@
       "timings": [
         {
           "phase": "warm-up",
-          "seconds": 21
+          "seconds": 18
         },
         {
           "phase": "baseline snapshot",
-          "seconds": 10.2
+          "seconds": 7.8
         },
         {
           "phase": "cycle 1 load",
-          "seconds": 397.4
+          "seconds": 52.2
         },
         {
           "phase": "cycle 1 unreclaimed read",
@@ -739,11 +737,11 @@
         },
         {
           "phase": "cycle 1 settle",
-          "seconds": 6.3
+          "seconds": 6.2
         },
         {
           "phase": "cycle 2 load",
-          "seconds": 385.1
+          "seconds": 53.2
         },
         {
           "phase": "cycle 2 unreclaimed read",
@@ -751,11 +749,11 @@
         },
         {
           "phase": "cycle 2 settle",
-          "seconds": 6.3
+          "seconds": 6.2
         },
         {
           "phase": "cycle 3 load",
-          "seconds": 407.4
+          "seconds": 51.2
         },
         {
           "phase": "cycle 3 unreclaimed read",
@@ -763,11 +761,11 @@
         },
         {
           "phase": "cycle 3 settle",
-          "seconds": 6.3
+          "seconds": 6.2
         },
         {
           "phase": "cycle 4 load",
-          "seconds": 396.4
+          "seconds": 51.1
         },
         {
           "phase": "cycle 4 unreclaimed read",
@@ -779,7 +777,7 @@
         },
         {
           "phase": "after snapshot",
-          "seconds": 10.9
+          "seconds": 6.9
         }
       ],
       "loadOutcomes": [
@@ -844,20 +842,20 @@
       },
       "trend": {
         "verdict": "pressure",
-        "growthPerCycle": 2269557.3333333335,
+        "growthPerCycle": 1392418.6666666667,
         "deltas": [
-          3802648,
-          1520088,
-          1485936
+          2143368,
+          1214824,
+          819064
         ],
         "source": "heap",
         "cacheDriven": true,
         "promotedFrom": "saturating"
       },
-      "growthPer1000Requests": 1134778.6666666667,
-      "rssPer1000Requests": 5550762.666666667,
-      "baselineSnapshot": "/tmp/out_3/2026-12-09T21-08-21-368Z/03-locale_path-37f55a/baseline.heapsnapshot",
-      "afterSnapshot": "/tmp/out_3/2026-12-09T21-08-21-368Z/03-locale_path-37f55a/after.heapsnapshot",
+      "growthPer1000Requests": 696209.3333333334,
+      "rssPer1000Requests": 2294442.6666666665,
+      "baselineSnapshot": "/tmp/out-nodejs-org/2026-12-10T00-40-20-587Z/03-locale_path-37f55a/baseline.heapsnapshot",
+      "afterSnapshot": "/tmp/out-nodejs-org/2026-12-10T00-40-20-587Z/03-locale_path-37f55a/after.heapsnapshot",
       "diff": null,
       "attribution": null,
       "signatures": [],
@@ -865,9 +863,613 @@
     },
     {
       "route": "/[locale]/blog/[...path]",
-      "status": "not-selected",
-      "reason": "the run's time budget (30 min) ended first",
-      "tier": "per-request"
+      "status": "measured",
+      "requestPath": "/en/blog/weekly/weekly-update2015-02-06",
+      "requestPathFrom": "from sitemap.xml",
+      "resolvedWithCycles": 8,
+      "samples": [
+        142665344,
+        134032952,
+        135543672,
+        136158336,
+        141272944,
+        136950400,
+        137971376,
+        137181376,
+        137480440
+      ],
+      "memorySamples": [
+        {
+          "gcExposed": true,
+          "heapUsed": 142665344,
+          "rss": 409493504,
+          "external": 27093509,
+          "arrayBuffers": 5455543,
+          "pid": 900,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 212
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 134032952,
+          "rss": 836259840,
+          "external": 23255513,
+          "arrayBuffers": 2494041,
+          "pid": 900,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 2212
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 135543672,
+          "rss": 861958144,
+          "external": 23239129,
+          "arrayBuffers": 2477657,
+          "pid": 900,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 4212
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 136158336,
+          "rss": 863879168,
+          "external": 23255513,
+          "arrayBuffers": 2494041,
+          "pid": 900,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 6212
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 141272944,
+          "rss": 868155392,
+          "external": 24638743,
+          "arrayBuffers": 3877271,
+          "pid": 900,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 8212
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 136950400,
+          "rss": 869433344,
+          "external": 23255513,
+          "arrayBuffers": 2494041,
+          "pid": 900,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 10212
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 137971376,
+          "rss": 869650432,
+          "external": 23769550,
+          "arrayBuffers": 3008078,
+          "pid": 900,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 12212
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 137181376,
+          "rss": 870293504,
+          "external": 23271897,
+          "arrayBuffers": 2510425,
+          "pid": 900,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 14212
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 137480440,
+          "rss": 869560320,
+          "external": 23255513,
+          "arrayBuffers": 2494041,
+          "pid": 900,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 16212
+        }
+      ],
+      "peaks": [
+        {
+          "phase": "cycle 1",
+          "heapUsed": 250242912,
+          "external": 41070497,
+          "arrayBuffers": 20308965,
+          "rss": 871927808,
+          "polls": 94
+        },
+        {
+          "phase": "cycle 2",
+          "heapUsed": 260126088,
+          "external": 42776507,
+          "arrayBuffers": 22015453,
+          "rss": 897376256,
+          "polls": 95
+        },
+        {
+          "phase": "cycle 3",
+          "heapUsed": 251533712,
+          "external": 43067561,
+          "arrayBuffers": 22305929,
+          "rss": 895643648,
+          "polls": 98
+        },
+        {
+          "phase": "cycle 4",
+          "heapUsed": 260091304,
+          "external": 44678641,
+          "arrayBuffers": 23917069,
+          "rss": 909381632,
+          "polls": 90
+        },
+        {
+          "phase": "cycle 5",
+          "heapUsed": 250179984,
+          "external": 40943776,
+          "arrayBuffers": 20179727,
+          "rss": 910381056,
+          "polls": 91
+        },
+        {
+          "phase": "cycle 6",
+          "heapUsed": 244827896,
+          "external": 39888664,
+          "arrayBuffers": 19127276,
+          "rss": 902672384,
+          "polls": 87
+        },
+        {
+          "phase": "cycle 7",
+          "heapUsed": 258716704,
+          "external": 45145378,
+          "arrayBuffers": 24383846,
+          "rss": 905379840,
+          "polls": 91
+        },
+        {
+          "phase": "cycle 8",
+          "heapUsed": 255041240,
+          "external": 42402511,
+          "arrayBuffers": 21641138,
+          "rss": 903688192,
+          "polls": 92
+        }
+      ],
+      "servedFromIsrCache": true,
+      "revalidationDriven": true,
+      "unreclaimedSamples": [
+        {
+          "gcExposed": true,
+          "heapUsed": 163150496,
+          "rss": 847093760,
+          "external": 36289294,
+          "arrayBuffers": 8678642,
+          "pid": 900,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 2212
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 205578152,
+          "rss": 873795584,
+          "external": 30592217,
+          "arrayBuffers": 9830745,
+          "pid": 900,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 4212
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 241239576,
+          "rss": 880402432,
+          "external": 34367480,
+          "arrayBuffers": 13605988,
+          "pid": 900,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 6212
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 253037648,
+          "rss": 882991104,
+          "external": 36637929,
+          "arrayBuffers": 15876437,
+          "pid": 900,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 8212
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 209631760,
+          "rss": 882970624,
+          "external": 33036142,
+          "arrayBuffers": 12274670,
+          "pid": 900,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 10212
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 175669944,
+          "rss": 881704960,
+          "external": 30539519,
+          "arrayBuffers": 9778047,
+          "pid": 900,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 12212
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 203315712,
+          "rss": 881041408,
+          "external": 29723541,
+          "arrayBuffers": 8962069,
+          "pid": 900,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 14212
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 179710632,
+          "rss": 885219328,
+          "external": 31201128,
+          "arrayBuffers": 10439656,
+          "pid": 900,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 16212
+        }
+      ],
+      "unreclaimedTrend": {
+        "verdict": "stable",
+        "growthPerCycle": 101485.16666666667,
+        "deltas": [
+          3775263,
+          2270449,
+          -3601787,
+          -2496623,
+          -815978,
+          1477587
+        ],
+        "source": "external",
+        "cacheDriven": true
+      },
+      "requestsPerCycle": 2000,
+      "timings": [
+        {
+          "phase": "warm-up",
+          "seconds": 14
+        },
+        {
+          "phase": "baseline snapshot",
+          "seconds": 3.9
+        },
+        {
+          "phase": "cycle 1 load",
+          "seconds": 38.1
+        },
+        {
+          "phase": "cycle 1 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 1 settle",
+          "seconds": 4.3
+        },
+        {
+          "phase": "cycle 2 load",
+          "seconds": 41.1
+        },
+        {
+          "phase": "cycle 2 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 2 settle",
+          "seconds": 6.1
+        },
+        {
+          "phase": "cycle 3 load",
+          "seconds": 41.2
+        },
+        {
+          "phase": "cycle 3 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 3 settle",
+          "seconds": 6.1
+        },
+        {
+          "phase": "cycle 4 load",
+          "seconds": 37.1
+        },
+        {
+          "phase": "cycle 4 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 4 settle",
+          "seconds": 6.1
+        },
+        {
+          "phase": "cycle 5 load",
+          "seconds": 35
+        },
+        {
+          "phase": "cycle 5 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 5 settle",
+          "seconds": 6.1
+        },
+        {
+          "phase": "cycle 6 load",
+          "seconds": 37.2
+        },
+        {
+          "phase": "cycle 6 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 6 settle",
+          "seconds": 4.3
+        },
+        {
+          "phase": "cycle 7 load",
+          "seconds": 41.2
+        },
+        {
+          "phase": "cycle 7 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 7 settle",
+          "seconds": 6.1
+        },
+        {
+          "phase": "cycle 8 load",
+          "seconds": 37.2
+        },
+        {
+          "phase": "cycle 8 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 8 settle",
+          "seconds": 6.1
+        },
+        {
+          "phase": "after snapshot",
+          "seconds": 3.5
+        }
+      ],
+      "loadOutcomes": [
+        {
+          "phase": "cycle 1",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 2",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 3",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 4",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 5",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 6",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 7",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 8",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        }
+      ],
+      "settleOutcomes": [
+        {
+          "phase": "cycle 1",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 2",
+          "status": "settled",
+          "polls": 3
+        },
+        {
+          "phase": "cycle 3",
+          "status": "settled",
+          "polls": 3
+        },
+        {
+          "phase": "cycle 4",
+          "status": "settled",
+          "polls": 3
+        },
+        {
+          "phase": "cycle 5",
+          "status": "settled",
+          "polls": 3
+        },
+        {
+          "phase": "cycle 6",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 7",
+          "status": "settled",
+          "polls": 3
+        },
+        {
+          "phase": "cycle 8",
+          "status": "settled",
+          "polls": 3
+        }
+      ],
+      "confidence": {
+        "level": "low",
+        "warnings": [
+          {
+            "code": "growth-acquitted",
+            "detail": "called stable although it grew 0.47 MB/cycle on average, over the 0.25 MB threshold — a cycle that gave memory back is what acquitted it; measure more cycles before trusting it"
+          }
+        ]
+      },
+      "trend": {
+        "verdict": "stable",
+        "growthPerCycle": 492498.28571428574,
+        "deltas": [
+          1510720,
+          614664,
+          5114608,
+          -4322544,
+          1020976,
+          -790000,
+          299064
+        ],
+        "source": "heap",
+        "cacheDriven": true
+      },
+      "growthPer1000Requests": 246249.14285714287,
+      "rssPer1000Requests": 2378605.714285714,
+      "baselineSnapshot": "/tmp/out-nodejs-org/2026-12-10T00-40-20-587Z/04-locale_blog_path-e71be7-resolve/baseline.heapsnapshot",
+      "afterSnapshot": "/tmp/out-nodejs-org/2026-12-10T00-40-20-587Z/04-locale_blog_path-e71be7-resolve/after.heapsnapshot",
+      "diff": null,
+      "attribution": null,
+      "signatures": [],
+      "snapshotsRemoved": true
     },
     {
       "route": "/[locale]/download/archive/[version]",
@@ -876,37 +1478,3421 @@
     },
     {
       "route": "/[locale]/feed/[feed]",
-      "status": "not-selected",
-      "reason": "the run's time budget (30 min) ended first",
-      "tier": "per-request"
+      "status": "measured",
+      "requestPath": "/en/feed/blog.xml",
+      "resolvedWithCycles": 8,
+      "samples": [
+        46074712,
+        44274040,
+        45305664,
+        45695904,
+        45762048,
+        45795536,
+        45882696,
+        45921472,
+        45937416
+      ],
+      "memorySamples": [
+        {
+          "gcExposed": true,
+          "heapUsed": 46074712,
+          "rss": 157286400,
+          "external": 4451424,
+          "arrayBuffers": 684441,
+          "pid": 886,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 205
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 44274040,
+          "rss": 297500672,
+          "external": 4444359,
+          "arrayBuffers": 684441,
+          "pid": 886,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 2205
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 45305664,
+          "rss": 308068352,
+          "external": 4444359,
+          "arrayBuffers": 684441,
+          "pid": 886,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 4205
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 45695904,
+          "rss": 311701504,
+          "external": 4444359,
+          "arrayBuffers": 684441,
+          "pid": 886,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 6205
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 45762048,
+          "rss": 312377344,
+          "external": 4444359,
+          "arrayBuffers": 684441,
+          "pid": 886,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 8205
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 45795536,
+          "rss": 312406016,
+          "external": 4444359,
+          "arrayBuffers": 684441,
+          "pid": 886,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 10205
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 45882696,
+          "rss": 315830272,
+          "external": 4444359,
+          "arrayBuffers": 684441,
+          "pid": 886,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 12205
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 45921472,
+          "rss": 318291968,
+          "external": 4444359,
+          "arrayBuffers": 684441,
+          "pid": 886,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 14205
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 45937416,
+          "rss": 318885888,
+          "external": 4444359,
+          "arrayBuffers": 684441,
+          "pid": 886,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 16205
+        }
+      ],
+      "peaks": [
+        {
+          "phase": "cycle 1",
+          "heapUsed": 84879824,
+          "external": 13569786,
+          "arrayBuffers": 11435593,
+          "rss": 314036224,
+          "polls": 19
+        },
+        {
+          "phase": "cycle 2",
+          "heapUsed": 83944144,
+          "external": 18481399,
+          "arrayBuffers": 15568853,
+          "rss": 318304256,
+          "polls": 16
+        },
+        {
+          "phase": "cycle 3",
+          "heapUsed": 74443816,
+          "external": 17852608,
+          "arrayBuffers": 14696571,
+          "rss": 323571712,
+          "polls": 15
+        },
+        {
+          "phase": "cycle 4",
+          "heapUsed": 79599616,
+          "external": 13337658,
+          "arrayBuffers": 10843075,
+          "rss": 322367488,
+          "polls": 16
+        },
+        {
+          "phase": "cycle 5",
+          "heapUsed": 78040136,
+          "external": 18625008,
+          "arrayBuffers": 14203636,
+          "rss": 323727360,
+          "polls": 12
+        },
+        {
+          "phase": "cycle 6",
+          "heapUsed": 70556128,
+          "external": 12928044,
+          "arrayBuffers": 8506672,
+          "rss": 319492096,
+          "polls": 13
+        },
+        {
+          "phase": "cycle 7",
+          "heapUsed": 80725760,
+          "external": 23022861,
+          "arrayBuffers": 19536097,
+          "rss": 324870144,
+          "polls": 15
+        },
+        {
+          "phase": "cycle 8",
+          "heapUsed": 88043816,
+          "external": 21402774,
+          "arrayBuffers": 10473028,
+          "rss": 334655488,
+          "polls": 14
+        }
+      ],
+      "revalidatedEverySeconds": 300,
+      "servedFromIsrCache": true,
+      "revalidationDriven": true,
+      "unreclaimedSamples": [
+        {
+          "gcExposed": true,
+          "heapUsed": 84891176,
+          "rss": 314036224,
+          "external": 13569786,
+          "arrayBuffers": 11435593,
+          "pid": 886,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 2205
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 77624120,
+          "rss": 318062592,
+          "external": 12430243,
+          "arrayBuffers": 9905997,
+          "pid": 886,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 4205
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 68026800,
+          "rss": 320688128,
+          "external": 10949327,
+          "arrayBuffers": 8425081,
+          "pid": 886,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 6205
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 76669864,
+          "rss": 322367488,
+          "external": 12578005,
+          "arrayBuffers": 10356576,
+          "pid": 886,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 8205
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 56916928,
+          "rss": 312406016,
+          "external": 15665214,
+          "arrayBuffers": 12752668,
+          "pid": 886,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 10205
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 70566232,
+          "rss": 319492096,
+          "external": 10321689,
+          "arrayBuffers": 7739870,
+          "pid": 886,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 12205
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 61207896,
+          "rss": 321208320,
+          "external": 9043261,
+          "arrayBuffers": 6461442,
+          "pid": 886,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 14205
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 66997792,
+          "rss": 324456448,
+          "external": 11846932,
+          "arrayBuffers": 9265113,
+          "pid": 886,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 16205
+        }
+      ],
+      "unreclaimedTrend": {
+        "verdict": "stable",
+        "growthPerCycle": -97218.5,
+        "deltas": [
+          -1480916,
+          1628678,
+          3087209,
+          -5343525,
+          -1278428,
+          2803671
+        ],
+        "source": "external",
+        "cacheDriven": true
+      },
+      "requestsPerCycle": 2000,
+      "timings": [
+        {
+          "phase": "warm-up",
+          "seconds": 2
+        },
+        {
+          "phase": "baseline snapshot",
+          "seconds": 0.8
+        },
+        {
+          "phase": "cycle 1 load",
+          "seconds": 6.2
+        },
+        {
+          "phase": "cycle 1 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 1 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 2 load",
+          "seconds": 5.1
+        },
+        {
+          "phase": "cycle 2 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 2 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 3 load",
+          "seconds": 5
+        },
+        {
+          "phase": "cycle 3 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 3 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 4 load",
+          "seconds": 5.2
+        },
+        {
+          "phase": "cycle 4 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 4 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 5 load",
+          "seconds": 4
+        },
+        {
+          "phase": "cycle 5 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 5 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 6 load",
+          "seconds": 4.2
+        },
+        {
+          "phase": "cycle 6 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 6 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 7 load",
+          "seconds": 5.1
+        },
+        {
+          "phase": "cycle 7 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 7 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 8 load",
+          "seconds": 5
+        },
+        {
+          "phase": "cycle 8 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 8 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "after snapshot",
+          "seconds": 0.8
+        }
+      ],
+      "loadOutcomes": [
+        {
+          "phase": "cycle 1",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 2",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 3",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 4",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 5",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 6",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 7",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 8",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        }
+      ],
+      "settleOutcomes": [
+        {
+          "phase": "cycle 1",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 2",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 3",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 4",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 5",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 6",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 7",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 8",
+          "status": "settled",
+          "polls": 2
+        }
+      ],
+      "confidence": {
+        "level": "high",
+        "warnings": []
+      },
+      "trend": {
+        "verdict": "saturating",
+        "growthPerCycle": 237625.14285714287,
+        "deltas": [
+          1031624,
+          390240,
+          66144,
+          33488,
+          87160,
+          38776,
+          15944
+        ],
+        "source": "heap",
+        "cacheDriven": true
+      },
+      "growthPer1000Requests": 118812.57142857143,
+      "rssPer1000Requests": 1527515.4285714286,
+      "baselineSnapshot": "/tmp/out-nodejs-org/2026-12-10T00-40-20-587Z/05-locale_feed_feed-e5413a-resolve/baseline.heapsnapshot",
+      "afterSnapshot": "/tmp/out-nodejs-org/2026-12-10T00-40-20-587Z/05-locale_feed_feed-e5413a-resolve/after.heapsnapshot",
+      "diff": {
+        "typeDeltas": [
+          {
+            "type": "code",
+            "deltaBytes": 671648
+          },
+          {
+            "type": "hidden",
+            "deltaBytes": 184920
+          },
+          {
+            "type": "array",
+            "deltaBytes": -25208
+          },
+          {
+            "type": "object shape",
+            "deltaBytes": -90656
+          },
+          {
+            "type": "string",
+            "deltaBytes": -801560
+          }
+        ],
+        "grownNodes": [
+          {
+            "kind": "grown",
+            "nodeType": "object",
+            "name": "Object",
+            "retainedBytes": 173712,
+            "retainerChain": "system / Map#object shape[.prototype] <- Server#object[.map] <- system / Map#object shape[.prototype] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer]",
+            "moduleIds": [],
+            "nodeId": 193199
+          }
+        ],
+        "newNodes": [
+          {
+            "kind": "new",
+            "nodeType": "code",
+            "name": "(code)",
+            "retainedBytes": 1640488,
+            "retainerChain": "#code[.code]",
+            "moduleIds": [],
+            "nodeId": 659229,
+            "alike": {
+              "count": 229,
+              "largestBytes": 58144
+            }
+          },
+          {
+            "kind": "new",
+            "nodeType": "object",
+            "name": "Object",
+            "retainedBytes": 575282,
+            "retainerChain": "LRUNode#object[.data] <- LRUNode#object[.prev] <- #array[.12] <- Map#object[.table] <- LRUCache#object[.cache] <- FileSystemCache#closure[.memoryCache] <- system / Map#object shape[.constructor]",
+            "moduleIds": [],
+            "codeLocations": [
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 25,
+                "column": 15,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 468,
+                "column": 15,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 390,
+                "column": 13,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 329,
+                "column": 21,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 104,
+                "column": 13,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 70,
+                "column": 23,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 64,
+                "column": 18,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 47,
+                "column": 17,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 44,
+                "column": 20,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 43,
+                "column": 21,
+                "scope": 0
+              }
+            ],
+            "nodeId": 649247,
+            "alike": {
+              "count": 2,
+              "largestBytes": 331255
+            }
+          },
+          {
+            "kind": "new",
+            "nodeType": "object",
+            "name": "Object",
+            "retainedBytes": 331191,
+            "retainerChain": "Object#object[.value] <- LRUNode#object[.data] <- LRUNode#object[.prev] <- #array[.12] <- Map#object[.table] <- LRUCache#object[.cache] <- FileSystemCache#closure[.memoryCache]",
+            "moduleIds": [],
+            "codeLocations": [
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 25,
+                "column": 15,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 468,
+                "column": 15,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 390,
+                "column": 13,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 329,
+                "column": 21,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 104,
+                "column": 13,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 70,
+                "column": 23,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 64,
+                "column": 18,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 47,
+                "column": 17,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 44,
+                "column": 20,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 43,
+                "column": 21,
+                "scope": 0
+              }
+            ],
+            "nodeId": 649249,
+            "containedIn": 649247
+          },
+          {
+            "kind": "new",
+            "nodeType": "object",
+            "name": "Buffer",
+            "retainedBytes": 330911,
+            "retainerChain": "Object#object[.body] <- Object#object[.value] <- LRUNode#object[.data] <- LRUNode#object[.prev] <- #array[.12] <- Map#object[.table] <- LRUCache#object[.cache]",
+            "moduleIds": [],
+            "nodeId": 649281,
+            "containedIn": 649249
+          },
+          {
+            "kind": "new",
+            "nodeType": "object",
+            "name": "ArrayBuffer",
+            "retainedBytes": 330815,
+            "retainerChain": "Buffer#object[.buffer] <- Object#object[.body] <- Object#object[.value] <- LRUNode#object[.data] <- LRUNode#object[.prev] <- #array[.12] <- Map#object[.table]",
+            "moduleIds": [],
+            "nodeId": 649315,
+            "containedIn": 649281
+          },
+          {
+            "kind": "new",
+            "nodeType": "native",
+            "name": "system / JSArrayBufferData",
+            "retainedBytes": 330727,
+            "retainerChain": "ArrayBuffer#object[.backing_store] <- Buffer#object[.buffer] <- Object#object[.body] <- Object#object[.value] <- LRUNode#object[.data] <- LRUNode#object[.prev] <- #array[.12]",
+            "moduleIds": [],
+            "nodeId": 649325,
+            "containedIn": 649315
+          },
+          {
+            "kind": "new",
+            "nodeType": "object",
+            "name": "Object",
+            "retainedBytes": 294328,
+            "retainerChain": "system / Context#object[.s] <- d#closure[.context]",
+            "moduleIds": [],
+            "codeLocations": [
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 39045,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 38825,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 38488,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 37845,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 39316,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 37772,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 38919,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 39143,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 38389,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 39661,
+                "scope": 0
+              }
+            ],
+            "scopeVariable": {
+              "name": "s",
+              "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+              "lines": [
+                0
+              ]
+            },
+            "nodeId": 649241
+          },
+          {
+            "kind": "new",
+            "nodeType": "object",
+            "name": "Object",
+            "retainedBytes": 294256,
+            "retainerChain": "Object#object[.channel] <- system / Context#object[.s] <- d#closure[.context]",
+            "moduleIds": [],
+            "codeLocations": [
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 39045,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 38825,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 38488,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 37845,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 39316,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 37772,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 38919,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 39143,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 38389,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 39661,
+                "scope": 0
+              }
+            ],
+            "scopeVariable": {
+              "name": "s",
+              "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+              "lines": [
+                0
+              ]
+            },
+            "nodeId": 649245,
+            "containedIn": 649241
+          },
+          {
+            "kind": "new",
+            "nodeType": "object",
+            "name": "Array",
+            "retainedBytes": 293400,
+            "retainerChain": "system / PropertyArray#hidden[.1] <- Object#object[.properties] <- Object#object[.channel] <- system / Context#object[.s] <- d#closure[.context]",
+            "moduleIds": [],
+            "codeLocations": [
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 39045,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 38825,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 38488,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 37845,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 39316,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 37772,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 38919,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 39143,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 38389,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+                "line": 0,
+                "column": 39661,
+                "scope": 0
+              }
+            ],
+            "scopeVariable": {
+              "name": "s",
+              "script": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/.next/server/chunks/_1zhcgav24sl-_._.js",
+              "lines": [
+                0
+              ]
+            },
+            "nodeId": 649299,
+            "containedIn": 649245
+          },
+          {
+            "kind": "new",
+            "nodeType": "object",
+            "name": "Object",
+            "retainedBytes": 243963,
+            "retainerChain": "Object#object[.value] <- LRUNode#object[.data] <- LRUNode#object[.prev] <- LRUNode#object[.prev] <- #array[.12] <- Map#object[.table] <- LRUCache#object[.cache]",
+            "moduleIds": [],
+            "nodeId": 649255
+          }
+        ]
+      },
+      "attribution": {
+        "findings": [
+          {
+            "owner": "unattributed",
+            "source": null,
+            "packageName": null
+          },
+          {
+            "owner": "unattributed",
+            "source": null,
+            "packageName": null
+          },
+          {
+            "owner": "framework",
+            "source": null,
+            "packageName": "next"
+          },
+          {
+            "owner": "framework",
+            "source": null,
+            "packageName": "next"
+          },
+          {
+            "owner": "framework",
+            "source": null,
+            "packageName": "next"
+          },
+          {
+            "owner": "framework",
+            "source": null,
+            "packageName": "next"
+          },
+          {
+            "owner": "framework",
+            "source": null,
+            "packageName": "next"
+          },
+          {
+            "owner": "dependency",
+            "source": null,
+            "packageName": "xml-js"
+          },
+          {
+            "owner": "dependency",
+            "source": null,
+            "packageName": "xml-js"
+          },
+          {
+            "owner": "dependency",
+            "source": null,
+            "packageName": "xml-js"
+          },
+          {
+            "owner": "unattributed",
+            "source": null,
+            "packageName": null
+          }
+        ],
+        "route": {
+          "owner": "unattributed",
+          "source": null,
+          "packageName": null,
+          "dominance": 0
+        }
+      },
+      "signatures": []
     },
     {
       "route": "/[locale]/next-data/og/[category]/[title]",
-      "status": "not-selected",
-      "reason": "the run's time budget (30 min) ended first",
-      "tier": "per-request"
+      "status": "measured",
+      "requestPath": "/en/next-data/og/announcement/Run%20JavaScript%20Everywhere",
+      "samples": [
+        55143360,
+        53849576,
+        54942200,
+        55267240,
+        55520680
+      ],
+      "memorySamples": [
+        {
+          "gcExposed": true,
+          "heapUsed": 55143360,
+          "rss": 247341056,
+          "external": 22451012,
+          "arrayBuffers": 648573,
+          "pid": 797,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 203
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 53849576,
+          "rss": 457699328,
+          "external": 22443947,
+          "arrayBuffers": 648573,
+          "pid": 797,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 2203
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 54942200,
+          "rss": 463925248,
+          "external": 22443947,
+          "arrayBuffers": 648573,
+          "pid": 797,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 4203
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 55267240,
+          "rss": 470605824,
+          "external": 22443947,
+          "arrayBuffers": 648573,
+          "pid": 797,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 6203
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 55520680,
+          "rss": 471257088,
+          "external": 22443947,
+          "arrayBuffers": 648573,
+          "pid": 797,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 8203
+        }
+      ],
+      "peaks": [
+        {
+          "phase": "cycle 1",
+          "heapUsed": 86717168,
+          "external": 35934780,
+          "arrayBuffers": 7548969,
+          "rss": 459141120,
+          "polls": 16
+        },
+        {
+          "phase": "cycle 2",
+          "heapUsed": 77996888,
+          "external": 36264465,
+          "arrayBuffers": 14593420,
+          "rss": 465367040,
+          "polls": 15
+        },
+        {
+          "phase": "cycle 3",
+          "heapUsed": 77217944,
+          "external": 35464382,
+          "arrayBuffers": 13793337,
+          "rss": 473362432,
+          "polls": 18
+        },
+        {
+          "phase": "cycle 4",
+          "heapUsed": 78658032,
+          "external": 35339053,
+          "arrayBuffers": 13543679,
+          "rss": 472698880,
+          "polls": 17
+        }
+      ],
+      "servedFromIsrCache": true,
+      "revalidationDriven": true,
+      "unreclaimedSamples": [
+        {
+          "gcExposed": true,
+          "heapUsed": 74919064,
+          "rss": 459141120,
+          "external": 25199184,
+          "arrayBuffers": 3528139,
+          "pid": 797,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 2203
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 73175024,
+          "rss": 466808832,
+          "external": 24364991,
+          "arrayBuffers": 2818275,
+          "pid": 797,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 4203
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 75737144,
+          "rss": 473362432,
+          "external": 24711060,
+          "arrayBuffers": 3040015,
+          "pid": 797,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 6203
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 74161888,
+          "rss": 472698880,
+          "external": 24123525,
+          "arrayBuffers": 2576809,
+          "pid": 797,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 8203
+        }
+      ],
+      "unreclaimedTrend": {
+        "verdict": "stable",
+        "growthPerCycle": 493432,
+        "deltas": [
+          2562120,
+          -1575256
+        ],
+        "source": "heap",
+        "cacheDriven": true
+      },
+      "requestsPerCycle": 2000,
+      "timings": [
+        {
+          "phase": "warm-up",
+          "seconds": 4
+        },
+        {
+          "phase": "baseline snapshot",
+          "seconds": 1.3
+        },
+        {
+          "phase": "cycle 1 load",
+          "seconds": 6.3
+        },
+        {
+          "phase": "cycle 1 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 1 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 2 load",
+          "seconds": 5.5
+        },
+        {
+          "phase": "cycle 2 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 2 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 3 load",
+          "seconds": 6.3
+        },
+        {
+          "phase": "cycle 3 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 3 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 4 load",
+          "seconds": 6.4
+        },
+        {
+          "phase": "cycle 4 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 4 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "after snapshot",
+          "seconds": 1
+        }
+      ],
+      "loadOutcomes": [
+        {
+          "phase": "cycle 1",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 2",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 3",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 4",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        }
+      ],
+      "settleOutcomes": [
+        {
+          "phase": "cycle 1",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 2",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 3",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 4",
+          "status": "settled",
+          "polls": 2
+        }
+      ],
+      "confidence": {
+        "level": "high",
+        "warnings": []
+      },
+      "trend": {
+        "verdict": "saturating",
+        "growthPerCycle": 557034.6666666666,
+        "deltas": [
+          1092624,
+          325040,
+          253440
+        ],
+        "source": "heap",
+        "cacheDriven": true
+      },
+      "growthPer1000Requests": 278517.3333333333,
+      "rssPer1000Requests": 2259626.6666666665,
+      "baselineSnapshot": "/tmp/out-nodejs-org/2026-12-10T00-40-20-587Z/06-locale_next-data_og_category_title-5ce82e/baseline.heapsnapshot",
+      "afterSnapshot": "/tmp/out-nodejs-org/2026-12-10T00-40-20-587Z/06-locale_next-data_og_category_title-5ce82e/after.heapsnapshot",
+      "diff": {
+        "typeDeltas": [
+          {
+            "type": "code",
+            "deltaBytes": 705712
+          },
+          {
+            "type": "hidden",
+            "deltaBytes": 132000
+          },
+          {
+            "type": "object shape",
+            "deltaBytes": -84792
+          },
+          {
+            "type": "string",
+            "deltaBytes": -418504
+          }
+        ],
+        "grownNodes": [
+          {
+            "kind": "grown",
+            "nodeType": "object",
+            "name": "system / Context",
+            "retainedBytes": 374832,
+            "retainerChain": "#closure[.context] <- Object#object[.charToGlyph] <- system / Map#object shape[.prototype] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- Font#object[.map]",
+            "moduleIds": [],
+            "codeLocations": [
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 10652,
+                "column": 37,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 10646,
+                "column": 33,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20237,
+                "column": 41,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20234,
+                "column": 51,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20230,
+                "column": 54,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20226,
+                "column": 52,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20222,
+                "column": 46,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20218,
+                "column": 51,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20210,
+                "column": 46,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20200,
+                "column": 69,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20196,
+                "column": 51,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20193,
+                "column": 51,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20189,
+                "column": 74,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20185,
+                "column": 54,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20181,
+                "column": 42,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20177,
+                "column": 51,
+                "scope": 0
+              }
+            ],
+            "nodeId": 155971
+          },
+          {
+            "kind": "grown",
+            "nodeType": "object",
+            "name": "Object",
+            "retainedBytes": 150824,
+            "retainerChain": "system / Map#object shape[.prototype] <- Server#object[.map] <- system / Map#object shape[.prototype] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer]",
+            "moduleIds": [],
+            "nodeId": 369755
+          }
+        ],
+        "newNodes": [
+          {
+            "kind": "new",
+            "nodeType": "code",
+            "name": "(code)",
+            "retainedBytes": 2026184,
+            "retainerChain": "#code[.code]",
+            "moduleIds": [],
+            "nodeId": 730775,
+            "alike": {
+              "count": 277,
+              "largestBytes": 58064
+            }
+          },
+          {
+            "kind": "new",
+            "nodeType": "object",
+            "name": "Object",
+            "retainedBytes": 125337,
+            "retainerChain": "LRUNode#object[.data] <- #array[.6] <- Map#object[.table] <- LRUCache#object[.cache] <- system / PropertyArray#hidden[.5] <- FileSystemCache#closure[.properties] <- system / Map#object shape[.constructor]",
+            "moduleIds": [],
+            "codeLocations": [
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 25,
+                "column": 15,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 468,
+                "column": 15,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 390,
+                "column": 13,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 329,
+                "column": 21,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 104,
+                "column": 13,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 70,
+                "column": 23,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 64,
+                "column": 18,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 47,
+                "column": 17,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 44,
+                "column": 20,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 43,
+                "column": 21,
+                "scope": 0
+              }
+            ],
+            "nodeId": 738923
+          },
+          {
+            "kind": "new",
+            "nodeType": "object",
+            "name": "Object",
+            "retainedBytes": 125273,
+            "retainerChain": "Object#object[.value] <- LRUNode#object[.data] <- #array[.6] <- Map#object[.table] <- LRUCache#object[.cache] <- system / PropertyArray#hidden[.5] <- FileSystemCache#closure[.properties]",
+            "moduleIds": [],
+            "codeLocations": [
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 25,
+                "column": 15,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 468,
+                "column": 15,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 390,
+                "column": 13,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 329,
+                "column": 21,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 104,
+                "column": 13,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 70,
+                "column": 23,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 64,
+                "column": 18,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 47,
+                "column": 17,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 44,
+                "column": 20,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/lib/incremental-cache/file-system-cache.js",
+                "line": 43,
+                "column": 21,
+                "scope": 0
+              }
+            ],
+            "nodeId": 742011,
+            "containedIn": 738923
+          },
+          {
+            "kind": "new",
+            "nodeType": "object",
+            "name": "Buffer",
+            "retainedBytes": 124513,
+            "retainerChain": "Object#object[.body] <- Object#object[.value] <- LRUNode#object[.data] <- #array[.6] <- Map#object[.table] <- LRUCache#object[.cache] <- system / PropertyArray#hidden[.5]",
+            "moduleIds": [],
+            "nodeId": 741837,
+            "containedIn": 742011
+          },
+          {
+            "kind": "new",
+            "nodeType": "object",
+            "name": "ArrayBuffer",
+            "retainedBytes": 124417,
+            "retainerChain": "Buffer#object[.buffer] <- Object#object[.body] <- Object#object[.value] <- LRUNode#object[.data] <- #array[.6] <- Map#object[.table] <- LRUCache#object[.cache]",
+            "moduleIds": [],
+            "nodeId": 741839,
+            "containedIn": 741837
+          },
+          {
+            "kind": "new",
+            "nodeType": "native",
+            "name": "system / JSArrayBufferData",
+            "retainedBytes": 124329,
+            "retainerChain": "ArrayBuffer#object[.backing_store] <- Buffer#object[.buffer] <- Object#object[.body] <- Object#object[.value] <- LRUNode#object[.data] <- #array[.6] <- Map#object[.table]",
+            "moduleIds": [],
+            "nodeId": 742053,
+            "containedIn": 741839
+          },
+          {
+            "kind": "new",
+            "nodeType": "native",
+            "name": "Node / parser_buffer",
+            "retainedBytes": 65560,
+            "retainerChain": "Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]",
+            "moduleIds": [],
+            "nodeId": 604
+          },
+          {
+            "kind": "new",
+            "nodeType": "code",
+            "name": "",
+            "retainedBytes": 60992,
+            "retainerChain": "(code)#code[.instruction_stream] <- Jt#closure[.code] <- system / Map#object shape[.constructor] <- system / WeakFixedArray#code[.0] <- system / FeedbackVector#code[.32] <- system / WeakFixedArray#code[.19] <- system / TrustedFixedArray#code[.1]",
+            "moduleIds": [],
+            "codeLocations": [
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 18661,
+                "column": 18,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 10652,
+                "column": 37,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 10646,
+                "column": 33,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20237,
+                "column": 41,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20234,
+                "column": 51,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20230,
+                "column": 54,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20226,
+                "column": 52,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20222,
+                "column": 46,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20218,
+                "column": 51,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20210,
+                "column": 46,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20200,
+                "column": 69,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20196,
+                "column": 51,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20193,
+                "column": 51,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20189,
+                "column": 74,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20185,
+                "column": 54,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20181,
+                "column": 42,
+                "scope": 0
+              }
+            ],
+            "nodeId": 745821,
+            "containedIn": 155971
+          },
+          {
+            "kind": "new",
+            "nodeType": "code",
+            "name": "(code deopt data)",
+            "retainedBytes": 42936,
+            "retainerChain": "system / TrustedFixedArray#code[.0] <- (code)#code[.deoptimization_data] <- #code[.code]",
+            "moduleIds": [],
+            "nodeId": 744371,
+            "alike": {
+              "count": 6,
+              "largestBytes": 13088
+            },
+            "containedIn": 730775
+          },
+          {
+            "kind": "new",
+            "nodeType": "code",
+            "name": "",
+            "retainedBytes": 36240,
+            "retainerChain": "(code)#code[.instruction_stream] <- Pt#closure[.code] <- system / Context#object[.Pt] <- #closure[.context] <- Object#object[.charToGlyph] <- system / Map#object shape[.prototype] <- system / Map#object shape[.back_pointer]",
+            "moduleIds": [],
+            "codeLocations": [
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 18577,
+                "column": 17,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 10652,
+                "column": 37,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 10646,
+                "column": 33,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20237,
+                "column": 41,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20234,
+                "column": 51,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20230,
+                "column": 54,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20226,
+                "column": 52,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20222,
+                "column": 46,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20218,
+                "column": 51,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20210,
+                "column": 46,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20200,
+                "column": 69,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20196,
+                "column": 51,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20193,
+                "column": 51,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20189,
+                "column": 74,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20185,
+                "column": 54,
+                "scope": 0
+              },
+              {
+                "script": "file:///tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/compiled/@vercel/og/index.node.js",
+                "line": 20181,
+                "column": 42,
+                "scope": 0
+              }
+            ],
+            "nodeId": 745251,
+            "containedIn": 155971
+          }
+        ]
+      },
+      "attribution": {
+        "findings": [
+          {
+            "owner": "framework",
+            "source": null,
+            "packageName": "next"
+          },
+          {
+            "owner": "unattributed",
+            "source": null,
+            "packageName": null
+          },
+          {
+            "owner": "unattributed",
+            "source": null,
+            "packageName": null
+          },
+          {
+            "owner": "framework",
+            "source": null,
+            "packageName": "next"
+          },
+          {
+            "owner": "framework",
+            "source": null,
+            "packageName": "next"
+          },
+          {
+            "owner": "framework",
+            "source": null,
+            "packageName": "next"
+          },
+          {
+            "owner": "framework",
+            "source": null,
+            "packageName": "next"
+          },
+          {
+            "owner": "framework",
+            "source": null,
+            "packageName": "next"
+          },
+          {
+            "owner": "unattributed",
+            "source": null,
+            "packageName": null
+          },
+          {
+            "owner": "framework",
+            "source": null,
+            "packageName": "next"
+          },
+          {
+            "owner": "unattributed",
+            "source": null,
+            "packageName": null
+          },
+          {
+            "owner": "framework",
+            "source": null,
+            "packageName": "next"
+          }
+        ],
+        "route": {
+          "owner": "unattributed",
+          "source": null,
+          "packageName": null,
+          "dominance": 0
+        }
+      },
+      "signatures": []
     },
     {
       "route": "/robots.txt",
-      "status": "not-selected",
-      "reason": "the run's time budget (30 min) ended first",
-      "tier": "static-representative"
+      "status": "measured",
+      "requestPath": "/robots.txt",
+      "samples": [
+        43712288,
+        44426744,
+        43248648,
+        43692232,
+        43857064
+      ],
+      "memorySamples": [
+        {
+          "gcExposed": true,
+          "heapUsed": 43712288,
+          "rss": 143474688,
+          "external": 3839550,
+          "arrayBuffers": 72567,
+          "pid": 812,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 44426744,
+          "rss": 280678400,
+          "external": 3832485,
+          "arrayBuffers": 72567,
+          "pid": 812,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 2202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 43248648,
+          "rss": 289267712,
+          "external": 3832485,
+          "arrayBuffers": 72567,
+          "pid": 812,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 4202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 43692232,
+          "rss": 298704896,
+          "external": 3832485,
+          "arrayBuffers": 72567,
+          "pid": 812,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 6202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 43857064,
+          "rss": 298917888,
+          "external": 3840677,
+          "arrayBuffers": 80759,
+          "pid": 812,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 8202
+        }
+      ],
+      "peaks": [
+        {
+          "phase": "cycle 1",
+          "heapUsed": 65204064,
+          "external": 3846216,
+          "arrayBuffers": 86298,
+          "rss": 280678400,
+          "polls": 10
+        },
+        {
+          "phase": "cycle 2",
+          "heapUsed": 59609272,
+          "external": 3846017,
+          "arrayBuffers": 86099,
+          "rss": 289267712,
+          "polls": 10
+        },
+        {
+          "phase": "cycle 3",
+          "heapUsed": 65139112,
+          "external": 3845221,
+          "arrayBuffers": 85303,
+          "rss": 298704896,
+          "polls": 8
+        },
+        {
+          "phase": "cycle 4",
+          "heapUsed": 65031344,
+          "external": 3852418,
+          "arrayBuffers": 92500,
+          "rss": 299098112,
+          "polls": 6
+        }
+      ],
+      "unreclaimedSamples": [
+        {
+          "gcExposed": true,
+          "heapUsed": 50053408,
+          "rss": 280678400,
+          "external": 3836863,
+          "arrayBuffers": 76945,
+          "pid": 812,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 2202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 57942376,
+          "rss": 289267712,
+          "external": 3846017,
+          "arrayBuffers": 86099,
+          "pid": 812,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 4202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 51514504,
+          "rss": 298704896,
+          "external": 3838654,
+          "arrayBuffers": 78736,
+          "pid": 812,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 6202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 49169944,
+          "rss": 299098112,
+          "external": 3846249,
+          "arrayBuffers": 86331,
+          "pid": 812,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 8202
+        }
+      ],
+      "unreclaimedTrend": {
+        "verdict": "stable",
+        "growthPerCycle": 116,
+        "deltas": [
+          -7363,
+          7595
+        ],
+        "source": "external"
+      },
+      "requestsPerCycle": 2000,
+      "timings": [
+        {
+          "phase": "warm-up",
+          "seconds": 1
+        },
+        {
+          "phase": "baseline snapshot",
+          "seconds": 0.8
+        },
+        {
+          "phase": "cycle 1 load",
+          "seconds": 3.1
+        },
+        {
+          "phase": "cycle 1 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 1 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 2 load",
+          "seconds": 3.2
+        },
+        {
+          "phase": "cycle 2 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 2 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 3 load",
+          "seconds": 3
+        },
+        {
+          "phase": "cycle 3 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 3 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 4 load",
+          "seconds": 2.2
+        },
+        {
+          "phase": "cycle 4 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 4 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "after snapshot",
+          "seconds": 0.8
+        }
+      ],
+      "loadOutcomes": [
+        {
+          "phase": "cycle 1",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 2",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 3",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 4",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        }
+      ],
+      "settleOutcomes": [
+        {
+          "phase": "cycle 1",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 2",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 3",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 4",
+          "status": "settled",
+          "polls": 2
+        }
+      ],
+      "confidence": {
+        "level": "high",
+        "warnings": []
+      },
+      "trend": {
+        "verdict": "stable",
+        "growthPerCycle": 2730.6666666666665,
+        "deltas": [
+          0,
+          0,
+          8192
+        ],
+        "source": "external"
+      },
+      "growthPer1000Requests": 1365.3333333333333,
+      "rssPer1000Requests": 3039914.6666666665,
+      "baselineSnapshot": "/tmp/out-nodejs-org/2026-12-10T00-40-20-587Z/07-robots_txt-b7a9ad/baseline.heapsnapshot",
+      "afterSnapshot": "/tmp/out-nodejs-org/2026-12-10T00-40-20-587Z/07-robots_txt-b7a9ad/after.heapsnapshot",
+      "diff": null,
+      "attribution": null,
+      "signatures": [],
+      "snapshotsRemoved": true
     },
     {
       "route": "/site.json",
-      "status": "not-selected",
-      "reason": "the run's time budget (30 min) ended first",
-      "tier": "static-representative"
+      "status": "measured",
+      "requestPath": "/site.json",
+      "samples": [
+        43741192,
+        44459616,
+        43246624,
+        43710000,
+        43915568
+      ],
+      "memorySamples": [
+        {
+          "gcExposed": true,
+          "heapUsed": 43741192,
+          "rss": 144113664,
+          "external": 3840503,
+          "arrayBuffers": 73520,
+          "pid": 824,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 44459616,
+          "rss": 281137152,
+          "external": 3833438,
+          "arrayBuffers": 73520,
+          "pid": 824,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 2202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 43246624,
+          "rss": 291037184,
+          "external": 3841630,
+          "arrayBuffers": 81712,
+          "pid": 824,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 4202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 43710000,
+          "rss": 291954688,
+          "external": 3841630,
+          "arrayBuffers": 81712,
+          "pid": 824,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 6202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 43915568,
+          "rss": 301129728,
+          "external": 3841630,
+          "arrayBuffers": 81712,
+          "pid": 824,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 8202
+        }
+      ],
+      "peaks": [
+        {
+          "phase": "cycle 1",
+          "heapUsed": 62776008,
+          "external": 3891038,
+          "arrayBuffers": 131120,
+          "rss": 281137152,
+          "polls": 10
+        },
+        {
+          "phase": "cycle 2",
+          "heapUsed": 57039808,
+          "external": 3895774,
+          "arrayBuffers": 135856,
+          "rss": 291037184,
+          "polls": 9
+        },
+        {
+          "phase": "cycle 3",
+          "heapUsed": 59641248,
+          "external": 3911902,
+          "arrayBuffers": 151984,
+          "rss": 291823616,
+          "polls": 6
+        },
+        {
+          "phase": "cycle 4",
+          "heapUsed": 64040416,
+          "external": 3953374,
+          "arrayBuffers": 193456,
+          "rss": 301129728,
+          "polls": 5
+        }
+      ],
+      "unreclaimedSamples": [
+        {
+          "gcExposed": true,
+          "heapUsed": 50431704,
+          "rss": 281137152,
+          "external": 3848414,
+          "arrayBuffers": 88496,
+          "pid": 824,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 2202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 51664544,
+          "rss": 291037184,
+          "external": 3891166,
+          "arrayBuffers": 131248,
+          "pid": 824,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 4202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 64157512,
+          "rss": 291954688,
+          "external": 3924574,
+          "arrayBuffers": 164656,
+          "pid": 824,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 6202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 52818624,
+          "rss": 301129728,
+          "external": 3883102,
+          "arrayBuffers": 123184,
+          "pid": 824,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 8202
+        }
+      ],
+      "unreclaimedTrend": {
+        "verdict": "stable",
+        "growthPerCycle": 577040,
+        "deltas": [
+          12492968,
+          -11338888
+        ],
+        "source": "heap"
+      },
+      "requestsPerCycle": 2000,
+      "timings": [
+        {
+          "phase": "warm-up",
+          "seconds": 1
+        },
+        {
+          "phase": "baseline snapshot",
+          "seconds": 0.8
+        },
+        {
+          "phase": "cycle 1 load",
+          "seconds": 3.2
+        },
+        {
+          "phase": "cycle 1 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 1 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 2 load",
+          "seconds": 3.1
+        },
+        {
+          "phase": "cycle 2 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 2 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 3 load",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 3 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 3 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 4 load",
+          "seconds": 2.2
+        },
+        {
+          "phase": "cycle 4 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 4 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "after snapshot",
+          "seconds": 0.8
+        }
+      ],
+      "loadOutcomes": [
+        {
+          "phase": "cycle 1",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 2",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 3",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 4",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        }
+      ],
+      "settleOutcomes": [
+        {
+          "phase": "cycle 1",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 2",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 3",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 4",
+          "status": "settled",
+          "polls": 2
+        }
+      ],
+      "confidence": {
+        "level": "high",
+        "warnings": []
+      },
+      "trend": {
+        "verdict": "stable",
+        "growthPerCycle": 2730.6666666666665,
+        "deltas": [
+          8192,
+          0,
+          0
+        ],
+        "source": "external"
+      },
+      "growthPer1000Requests": 1365.3333333333333,
+      "rssPer1000Requests": 3332096,
+      "baselineSnapshot": "/tmp/out-nodejs-org/2026-12-10T00-40-20-587Z/08-site_json-4a4c22/baseline.heapsnapshot",
+      "afterSnapshot": "/tmp/out-nodejs-org/2026-12-10T00-40-20-587Z/08-site_json-4a4c22/after.heapsnapshot",
+      "diff": null,
+      "attribution": null,
+      "signatures": [],
+      "snapshotsRemoved": true
     },
     {
       "route": "/sitemap.xml",
-      "status": "not-selected",
-      "reason": "the run's time budget (30 min) ended first",
-      "tier": "static-representative"
+      "status": "measured",
+      "requestPath": "/sitemap.xml",
+      "samples": [
+        40495968,
+        42423944,
+        43314520,
+        43718272,
+        43941832
+      ],
+      "memorySamples": [
+        {
+          "gcExposed": true,
+          "heapUsed": 40495968,
+          "rss": 118595584,
+          "external": 5511663,
+          "arrayBuffers": 1751745,
+          "pid": 835,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 42423944,
+          "rss": 262172672,
+          "external": 5511663,
+          "arrayBuffers": 1751745,
+          "pid": 835,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 2202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 43314520,
+          "rss": 275804160,
+          "external": 5511663,
+          "arrayBuffers": 1751745,
+          "pid": 835,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 4202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 43718272,
+          "rss": 284512256,
+          "external": 5511663,
+          "arrayBuffers": 1751745,
+          "pid": 835,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 6202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 43941832,
+          "rss": 288907264,
+          "external": 5519855,
+          "arrayBuffers": 1759937,
+          "pid": 835,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 8202
+        }
+      ],
+      "peaks": [
+        {
+          "phase": "cycle 1",
+          "heapUsed": 49004512,
+          "external": 67648612,
+          "arrayBuffers": 63888694,
+          "rss": 262172672,
+          "polls": 17
+        },
+        {
+          "phase": "cycle 2",
+          "heapUsed": 49481352,
+          "external": 47496088,
+          "arrayBuffers": 40377416,
+          "rss": 275804160,
+          "polls": 9
+        },
+        {
+          "phase": "cycle 3",
+          "heapUsed": 50346240,
+          "external": 65969235,
+          "arrayBuffers": 62209317,
+          "rss": 284512256,
+          "polls": 12
+        },
+        {
+          "phase": "cycle 4",
+          "heapUsed": 47603272,
+          "external": 39107395,
+          "arrayBuffers": 35347477,
+          "rss": 288907264,
+          "polls": 10
+        }
+      ],
+      "unreclaimedSamples": [
+        {
+          "gcExposed": true,
+          "heapUsed": 43653560,
+          "rss": 262172672,
+          "external": 13908548,
+          "arrayBuffers": 10148630,
+          "pid": 835,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 2202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 45383184,
+          "rss": 275804160,
+          "external": 17267302,
+          "arrayBuffers": 13507384,
+          "pid": 835,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 4202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 44585472,
+          "rss": 284512256,
+          "external": 35740449,
+          "arrayBuffers": 3431122,
+          "pid": 835,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 6202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 45293000,
+          "rss": 288907264,
+          "external": 15596117,
+          "arrayBuffers": 11836199,
+          "pid": 835,
+          "ppid": 729,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site/server.js"
+          ],
+          "cwd": "/tmp/apps/nodejs/apps/site/.next/standalone/apps/site",
+          "servedRequests": 8202
+        }
+      ],
+      "unreclaimedTrend": {
+        "verdict": "stable",
+        "growthPerCycle": -45092,
+        "deltas": [
+          -797712,
+          707528
+        ],
+        "source": "heap"
+      },
+      "requestsPerCycle": 2000,
+      "timings": [
+        {
+          "phase": "warm-up",
+          "seconds": 1
+        },
+        {
+          "phase": "baseline snapshot",
+          "seconds": 0.8
+        },
+        {
+          "phase": "cycle 1 load",
+          "seconds": 6.2
+        },
+        {
+          "phase": "cycle 1 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 1 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 2 load",
+          "seconds": 5.2
+        },
+        {
+          "phase": "cycle 2 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 2 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 3 load",
+          "seconds": 5.1
+        },
+        {
+          "phase": "cycle 3 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 3 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 4 load",
+          "seconds": 5
+        },
+        {
+          "phase": "cycle 4 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 4 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "after snapshot",
+          "seconds": 0.7
+        }
+      ],
+      "loadOutcomes": [
+        {
+          "phase": "cycle 1",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 2",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 3",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 4",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        }
+      ],
+      "settleOutcomes": [
+        {
+          "phase": "cycle 1",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 2",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 3",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 4",
+          "status": "settled",
+          "polls": 2
+        }
+      ],
+      "confidence": {
+        "level": "high",
+        "warnings": []
+      },
+      "trend": {
+        "verdict": "saturating",
+        "growthPerCycle": 505962.6666666667,
+        "deltas": [
+          890576,
+          403752,
+          223560
+        ],
+        "source": "heap"
+      },
+      "growthPer1000Requests": 252981.33333333334,
+      "rssPer1000Requests": 4455765.333333333,
+      "baselineSnapshot": "/tmp/out-nodejs-org/2026-12-10T00-40-20-587Z/09-sitemap_xml-aefeeb/baseline.heapsnapshot",
+      "afterSnapshot": "/tmp/out-nodejs-org/2026-12-10T00-40-20-587Z/09-sitemap_xml-aefeeb/after.heapsnapshot",
+      "diff": {
+        "typeDeltas": [
+          {
+            "type": "code",
+            "deltaBytes": 2015472
+          },
+          {
+            "type": "hidden",
+            "deltaBytes": 233440
+          }
+        ],
+        "grownNodes": [
+          {
+            "kind": "grown",
+            "nodeType": "object",
+            "name": "Object",
+            "retainedBytes": 153808,
+            "retainerChain": "system / Map#object shape[.prototype] <- Server#closure[.initial_map] <- system / Context#object[.Server] <- default#closure[.context] <- system / AccessorPair#hidden[.getter] <- system / DescriptorArray#object shape[.8] <- system / Map#object shape[.descriptors]",
+            "moduleIds": [],
+            "codeLocations": [
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/base-server.js",
+                "line": 160,
+                "column": 17,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/base-server.js",
+                "line": 18,
+                "column": 21,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/base-server.js",
+                "line": 15,
+                "column": 31,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/base-server.js",
+                "line": 2174,
+                "column": 19,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/base-server.js",
+                "line": 2166,
+                "column": 27,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/base-server.js",
+                "line": 1991,
+                "column": 35,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/base-server.js",
+                "line": 1986,
+                "column": 31,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/base-server.js",
+                "line": 1969,
+                "column": 25,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/base-server.js",
+                "line": 1964,
+                "column": 21,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/base-server.js",
+                "line": 1956,
+                "column": 26,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/base-server.js",
+                "line": 1951,
+                "column": 22,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/base-server.js",
+                "line": 1851,
+                "column": 30,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/base-server.js",
+                "line": 1789,
+                "column": 23,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/base-server.js",
+                "line": 1778,
+                "column": 21,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/base-server.js",
+                "line": 1431,
+                "column": 44,
+                "scope": 0
+              },
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/base-server.js",
+                "line": 1403,
+                "column": 40,
+                "scope": 0
+              }
+            ],
+            "nodeId": 386401
+          }
+        ],
+        "newNodes": [
+          {
+            "kind": "new",
+            "nodeType": "code",
+            "name": "(code)",
+            "retainedBytes": 1593480,
+            "retainerChain": "#code[.code]",
+            "moduleIds": [],
+            "nodeId": 544135,
+            "alike": {
+              "count": 227,
+              "largestBytes": 52392
+            }
+          },
+          {
+            "kind": "new",
+            "nodeType": "native",
+            "name": "Node / parser_buffer",
+            "retainedBytes": 65560,
+            "retainerChain": "Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]",
+            "moduleIds": [],
+            "nodeId": 552
+          },
+          {
+            "kind": "new",
+            "nodeType": "code",
+            "name": "",
+            "retainedBytes": 31056,
+            "retainerChain": "(code)#code[.instruction_stream] <- system / CodeWrapper#hidden[.0] <- system / WeakArrayList#hidden[.8] <- system / Map#object shape[.dependent_code] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer]",
+            "moduleIds": [],
+            "nodeId": 553361,
+            "containedIn": 544135
+          },
+          {
+            "kind": "new",
+            "nodeType": "code",
+            "name": "",
+            "retainedBytes": 30480,
+            "retainerChain": "(code)#code[.instruction_stream] <- system / CodeWrapper#hidden[.0] <- system / WeakArrayList#hidden[.10] <- system / Map#object shape[.dependent_code] <- NextNodeServer#object[.map] <- system / Context#object[.this] <- #closure[.context]",
+            "moduleIds": [],
+            "codeLocations": [
+              {
+                "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/next-server.js",
+                "line": 930,
+                "column": 15,
+                "scope": 0
+              }
+            ],
+            "scopeVariable": {
+              "name": "this",
+              "script": "/tmp/apps/nodejs/apps/site/.next/standalone/node_modules/.pnpm/next@16.4.6_@babel+core@7.29.7_supports-color@10.2.2__@opentelemetry+api@1.9.1_@playwri_7c8705841cfd93952bcfe145b1237806/node_modules/next/dist/server/next-server.js",
+              "lines": [
+                930
+              ]
+            },
+            "nodeId": 553377,
+            "containedIn": 386401
+          },
+          {
+            "kind": "new",
+            "nodeType": "code",
+            "name": "",
+            "retainedBytes": 28888,
+            "retainerChain": "(code)#code[.instruction_stream] <- system / CodeWrapper#hidden[.0] <- system / WeakArrayList#hidden[.2] <- system / Map#object shape[.dependent_code] <- Object#object[.map] <- system / AllocationSite#code[.transition_info] <- system / FeedbackVector#code[.168]",
+            "moduleIds": [],
+            "nodeId": 553323,
+            "containedIn": 386401
+          },
+          {
+            "kind": "new",
+            "nodeType": "code",
+            "name": "",
+            "retainedBytes": 25552,
+            "retainerChain": "(code)#code[.instruction_stream] <- system / CodeWrapper#hidden[.0] <- system / WeakArrayList#hidden[.12] <- system / Map#object shape[.dependent_code] <- Object#object[.map] <- r0#object[.cacheOwner] <- system / PropertyArray#hidden[.0]",
+            "moduleIds": [],
+            "nodeId": 553363
+          },
+          {
+            "kind": "new",
+            "nodeType": "code",
+            "name": "",
+            "retainedBytes": 24272,
+            "retainerChain": "(code)#code[.instruction_stream] <- system / CodeWrapper#hidden[.0] <- system / WeakArrayList#hidden[.4] <- system / Map#object shape[.dependent_code] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer]",
+            "moduleIds": [],
+            "nodeId": 553063
+          },
+          {
+            "kind": "new",
+            "nodeType": "code",
+            "name": "system / TrustedFixedArray",
+            "retainedBytes": 20040,
+            "retainerChain": "(code)#code[.deoptimization_data] <- #code[.code]",
+            "moduleIds": [],
+            "nodeId": 554065,
+            "containedIn": 544135
+          },
+          {
+            "kind": "new",
+            "nodeType": "code",
+            "name": "system / TrustedFixedArray",
+            "retainedBytes": 16984,
+            "retainerChain": "(code)#code[.deoptimization_data] <- #code[.code]",
+            "moduleIds": [],
+            "nodeId": 554221,
+            "containedIn": 386401
+          },
+          {
+            "kind": "new",
+            "nodeType": "code",
+            "name": "",
+            "retainedBytes": 14864,
+            "retainerChain": "(code)#code[.instruction_stream] <- system / CodeWrapper#hidden[.0] <- system / WeakArrayList#hidden[.18] <- system / Map#object shape[.dependent_code] <- Object#object[.map] <- system / AllocationSite#code[.transition_info] <- system / FeedbackVector#code[.153]",
+            "moduleIds": [],
+            "nodeId": 553259
+          }
+        ]
+      },
+      "attribution": {
+        "findings": [
+          {
+            "owner": "framework",
+            "source": null,
+            "packageName": "next"
+          },
+          {
+            "owner": "unattributed",
+            "source": null,
+            "packageName": null
+          },
+          {
+            "owner": "unattributed",
+            "source": null,
+            "packageName": null
+          },
+          {
+            "owner": "unattributed",
+            "source": null,
+            "packageName": null
+          },
+          {
+            "owner": "framework",
+            "source": null,
+            "packageName": "next (Next server)"
+          },
+          {
+            "owner": "framework",
+            "source": null,
+            "packageName": "next"
+          },
+          {
+            "owner": "unattributed",
+            "source": null,
+            "packageName": null
+          },
+          {
+            "owner": "unattributed",
+            "source": null,
+            "packageName": null
+          },
+          {
+            "owner": "unattributed",
+            "source": null,
+            "packageName": null
+          },
+          {
+            "owner": "framework",
+            "source": null,
+            "packageName": "next"
+          },
+          {
+            "owner": "unattributed",
+            "source": null,
+            "packageName": null
+          }
+        ],
+        "route": {
+          "owner": "unattributed",
+          "source": null,
+          "packageName": null,
+          "dominance": 0
+        }
+      },
+      "signatures": []
     }
   ],
   "bundle": {
-    "htmlReport": "/tmp/out_3/2026-12-09T21-08-21-368Z/report.html",
+    "htmlReport": "/tmp/out-nodejs-org/2026-12-10T00-40-20-587Z/report.html",
     "issues": []
   }
 }
