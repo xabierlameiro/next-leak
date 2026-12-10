@@ -8,7 +8,8 @@
 - Build: in `docs`, `NODE_ENV=production NODE_OPTIONS=--max_old_space_size=8192 pnpm exec next build`. The repo's own `pnpm build` also runs `build-sw` and `link-check`; those were not run.
 - Local changes to the clone: in `docs/next.config.ts`, `output: 'export'` (production branch) changed to `output: 'standalone'`. The config sets `distDir: 'export'`, so the standalone build is in `docs/export`; a symlink `docs/.next` -> `export` was created because next-leak looks for `.next`.
 - Dummy env names: none.
-- next-leak commit: 83dc6f4 (main, version 0.33.2)
+- next-leak commit: 399124d (main, version 0.33.2)
 - Command: `cd docs && node /path/to/next-leak/dist/cli.js . --ci --output <dir>` (default budget, no config file, no --routes)
-- Date (UTC): 2026-12-09
-- Wall time: 1762 s, exit code 0 (measured by a shell wrapper; `/usr/bin/time` is not installed on the machine)
+- Date (UTC): 2026-12-10, started 01:42
+- Wall time: 1776 s, exit code 0 (measured by a shell wrapper; `/usr/bin/time` is not installed on the machine)
+- Result: 522 routes discovered; 30 measured (16 saturating, 8 pressure, 6 stable), 492 not selected (budget). Files: `run.json`, `output.txt`.
