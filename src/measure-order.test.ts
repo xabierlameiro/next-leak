@@ -60,26 +60,27 @@ describe("orderForMeasuring", () => {
     ]);
   });
 
-  it("takes one representative per first segment, then goes round-robin", () => {
+  it("takes one representative, then goes round-robin over the first segments", () => {
     const segments = ["alpha", "beta", "gamma", "delta", "epsilon"];
     const routes = segments.flatMap((segment) =>
       Array.from({ length: 100 }, (_, index) => page(`/${segment}/p${String(index).padStart(3, "0")}`))
     );
     const ordered = orderForMeasuring(routes, { modeOf: staticModes() });
     expect(ordered).toHaveLength(500);
-    expect(ordered.slice(0, 5).map((r) => r.tier)).toEqual(Array(5).fill("static-representative"));
-    expect(ordered.slice(0, 5).map((r) => r.path)).toEqual(
-      ["alpha", "beta", "delta", "epsilon", "gamma"].map((s) => `/${s}/p000`)
-    );
-    expect(ordered.slice(5).every((r) => r.tier === "static-member")).toBe(true);
-    // One from each group before a second from any.
-    const firstRound = ordered.slice(5, 10).map((r) => r.path.split("/")[1]);
-    expect(new Set(firstRound).size).toBe(5);
-    expect(ordered.slice(5, 10).every((r) => r.path.endsWith("/p001"))).toBe(true);
-    expect(ordered.slice(10, 15).every((r) => r.path.endsWith("/p002"))).toBe(true);
+    expect(ordered[0]).toMatchObject({ tier: "static-representative", path: "/alpha/p000" });
+    expect(ordered.slice(1).every((r) => r.tier === "static-member")).toBe(true);
+    // One from each group before a second from any: alpha's first is the representative.
+    expect(ordered.slice(1, 6).map((r) => r.path)).toEqual([
+      "/alpha/p001",
+      "/beta/p000",
+      "/delta/p000",
+      "/epsilon/p000",
+      "/gamma/p000",
+    ]);
+    expect(new Set(ordered.slice(6, 11).map((r) => r.path.split("/")[1])).size).toBe(5);
   });
 
-  it("keeps / in a group of its own and separates router kinds", () => {
+  it("keeps / in a group of its own and separates route kinds", () => {
     const routes: DiscoveredRoute[] = [
       page("/"),
       page("/docs"),
@@ -89,10 +90,44 @@ describe("orderForMeasuring", () => {
     const ordered = orderForMeasuring(routes, { modeOf: staticModes() });
     expect(tiers(ordered)).toEqual([
       "static-representative:/",
-      "static-representative:/docs",
       "static-representative:/docs/y",
+      "static-member:/docs",
       "static-member:/docs/x",
     ]);
+  });
+
+  // Shaped like supabase www (4af253c): 17 routes run code per request, 75
+  // static pages over 41 first segments, two route kinds.
+  it("takes two representatives of a supabase-shaped set, and the members in the order they had", () => {
+    const perRequest = Array.from({ length: 17 }, (_, i) => `/live/r${String(i).padStart(2, "0")}`);
+    const statics: DiscoveredRoute[] = [];
+    for (let segment = 0; segment < 41; segment += 1) {
+      const name = `s${String(segment).padStart(2, "0")}`;
+      statics.push(page(`/${name}`));
+      if (segment < 34) {
+        statics.push(page(`/${name}/more`));
+      }
+    }
+    statics.push({ path: "/s00/handler", kind: "route-handler", dynamic: false });
+    const routes = [...perRequest.map(page), ...statics];
+    expect(statics).toHaveLength(76);
+    const ordered = orderForMeasuring(routes, { modeOf: staticModes(perRequest) });
+    expect(ordered.filter((r) => r.tier === "per-request")).toHaveLength(17);
+    const reps = ordered.filter((r) => r.tier === "static-representative").map((r) => r.path);
+    expect(reps).toEqual(["/s00", "/s00/handler"]);
+    const members = ordered.filter((r) => r.tier === "static-member").map((r) => r.path);
+    expect(members).toHaveLength(74);
+    // First round: one from each first-segment group, in group order.
+    expect(members.slice(0, 5)).toEqual(["/s00/more", "/s01", "/s02", "/s03", "/s04"]);
+    expect(members.slice(41, 43)).toEqual(["/s01/more", "/s02/more"]);
+  });
+
+  // Shaped like mui docs: the pages router only.
+  it("takes one representative of a set of pages of one kind", () => {
+    const routes = Array.from({ length: 60 }, (_, i) => page(`/g${i % 18}/p${i}`));
+    const ordered = orderForMeasuring(routes, { modeOf: staticModes() });
+    expect(ordered.filter((r) => r.tier === "static-representative")).toHaveLength(1);
+    expect(ordered.filter((r) => r.tier === "static-member")).toHaveLength(59);
   });
 
   it("uses a configured route as the representative of its group", () => {

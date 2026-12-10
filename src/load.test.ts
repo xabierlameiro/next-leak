@@ -41,6 +41,26 @@ describe("runLoadPhase", () => {
     expect(seen).toBe(50);
   }, 30_000);
 
+  it("stops where stopWhen says so and returns what it has, without the failure of the requests never sent", async () => {
+    const port = await listen((_req, res) => {
+      setTimeout(() => res.end("ok"), 20);
+    });
+    const asked: number[] = [];
+    const result = await runLoadPhase({
+      url: `http://127.0.0.1:${port}/`,
+      amount: 100_000,
+      connections: 2,
+      stopWhen: (answered) => {
+        asked.push(answered);
+        return answered >= 5;
+      },
+    });
+    expect(result.stopped).toBe(true);
+    expect(result.ok2xx).toBeGreaterThanOrEqual(5);
+    expect(result.ok2xx).toBeLessThan(100_000);
+    expect(asked.length).toBeGreaterThan(0);
+  }, 30_000);
+
   // Regression: autocannon can report requests as sent with zero recorded
   // responses (a reset connection, a malformed URL before autocannon 9 started
   // normalising them). Accepting that produced a confident "stable" verdict

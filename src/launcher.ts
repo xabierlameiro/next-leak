@@ -138,7 +138,7 @@ export function killActiveChildren(): void {
   }
 }
 
-/** Measured processes started as dev servers, whose whole group has to go. */
+/** Measured processes, each leading its own group, which has to go with it. */
 const devServers = new WeakSet<ChildProcess>();
 
 /**
@@ -411,9 +411,11 @@ export async function launchInstrumented(options: LaunchOptions): Promise<Launch
     cwd: spec.cwd,
     env: spec.env,
     stdio: ["ignore", "ignore", "pipe"],
-    // A dev server runs in its own process group so stopping it reaches the
-    // fork Next starts, not just the CLI process that started it.
-    detached: options.dev !== undefined,
+    // The measured app runs in its own process group so stopping it reaches
+    // any fork it starts, not just the process this tool spawned. Measured:
+    // after Ctrl-C of a run started through `npm exec`, which did not forward
+    // the signal, 3 `next-server` processes of 155-500 MB were left behind.
+    detached: true,
   });
 
   // Head AND tail, not tail alone. A real V8 fatal dump puts its one
@@ -437,9 +439,7 @@ export async function launchInstrumented(options: LaunchOptions): Promise<Launch
       : `${stderrHead}\n[...]\n${stderrTailBuffer}`;
   let exited = false;
   activeChildren.add(child);
-  if (options.dev !== undefined) {
-    devServers.add(child);
-  }
+  devServers.add(child);
   // Read before the load starts: an OOM kill shows as this count rising.
   const killedForMemory = child.pid === undefined ? () => false : watchOomKills(child.pid);
   let exitSignal: NodeJS.Signals | null = null;
@@ -552,18 +552,16 @@ export async function launchInstrumented(options: LaunchOptions): Promise<Launch
           return;
         }
         const gone = new Promise<void>((resolve) => child.once("exit", () => resolve()));
-        stop(child, "SIGTERM", options.dev !== undefined);
-        const killTimer = setTimeout(() => stop(child, "SIGKILL", options.dev !== undefined), 3000);
+        stop(child, "SIGTERM", true);
+        const killTimer = setTimeout(() => stop(child, "SIGKILL", true), 3000);
         await gone;
         clearTimeout(killTimer);
-        if (options.dev !== undefined) {
-          // The fork can outlive the CLI that started it; the group cannot.
-          stop(child, "SIGKILL", true);
-        }
+        // The fork can outlive the process this tool started; the group cannot.
+        stop(child, "SIGKILL", true);
       },
     };
   } catch (cause) {
-    stop(child, "SIGKILL", options.dev !== undefined);
+    stop(child, "SIGKILL", true);
     throw cause;
   }
 }
