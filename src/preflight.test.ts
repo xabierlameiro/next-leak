@@ -42,6 +42,23 @@ describe("judgeAnswers", () => {
     expect(verdicts[0]?.reason).toContain("It said: nope. The server logged: KEY_VAULTS_SECRET missing");
   });
 
+  it("skips an optional catch-all answering 404 at its bare prefix, and still fails one given a path", () => {
+    const at = (route: string, requestPath: string): PreflightAnswer => ({
+      ...answer(route, 404),
+      requestPath,
+      url: `http://127.0.0.1:3000${requestPath}`,
+    });
+    const verdicts = judgeAnswers([
+      at("/docs/[[...slug]]", "/docs"),
+      at("/[[...slug]]", "/"),
+      at("/docs/[[...slug]]", "/docs/intro"),
+      at("/docs/[...slug]", "/docs"),
+    ]);
+    expect(verdicts.map((v) => v.status)).toEqual(["skipped", "skipped", "failed", "failed"]);
+    expect(verdicts[0]?.reason).toContain("needs a path");
+    expect(verdicts[0]?.reason).toContain("sample params");
+  });
+
   it("says a route redirecting to its own path redirects to itself, without advice to measure it", () => {
     const [verdict] = judgeAnswers([answer("/icon.png", 307, { location: "/icon.png" }), answer("/", 200)]);
     expect(verdict?.status).toBe("skipped");

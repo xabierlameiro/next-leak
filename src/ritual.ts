@@ -68,11 +68,72 @@ export type RitualOptions = {
   revalidationDriven?: boolean;
   /** Receives a line when the run decides something about its load or a phase runs long. */
   progress?: (message: string) => void;
+  /**
+   * Asked after the warm-up, with the rate the route answered at and what the
+   * cycles are about to do, and once early in a slow warm-up (see
+   * `EARLY_CHECK_SECONDS`). Returns null to go on, or what to stop with: the
+   * warm-up load is stopped, the server is closed and `PassDeferred` is thrown
+   * before any cycle. After a go-on at the early check it is asked once more,
+   * when the warm-up ends.
+   */
+  afterWarmup?: (warmup: WarmupRate) => { projectedSeconds: number } | null;
   /** Emulate clients that disconnect before the response arrives. */
   abandonAfterMs?: number;
   /** Where that deadline starts. Defaults to `first-byte`. */
   abandonFrom?: AbandonOrigin;
 };
+
+/**
+ * A slow route is found by its warm-up, and the warm-up of 200 requests is
+ * itself slow: measured 2026-12-10 (supabase www, 30 min budget), `/contribute`
+ * and `/partners` at 1.3-1.4 req/s took about 145 s each, and the six routes at
+ * 3-5.6 req/s 36-65 s, about 8 of the 30 minutes on routes then not measured.
+ * Once the warm-up has run this long and answered this many requests, the rate
+ * is known well enough to ask `afterWarmup` without waiting for the end.
+ */
+export const EARLY_CHECK_SECONDS = 20;
+export const EARLY_CHECK_REQUESTS = 10;
+
+/** What the warm-up showed, and what the cycles that follow would run at. */
+export type WarmupRate = {
+  /** Requests answered 2xx per second during the warm-up (which runs at 10 connections). */
+  requestsPerSecond: number;
+  /**
+   * Connections the cycles will use: 10 when a slow render moved them there, the
+   * run's own when it chose them, else the default of 100. The rate above is
+   * the warm-up's own either way: what 100 would do is not known before it runs.
+   */
+  cycleConnections: number;
+  cycles: number;
+  loadRequests: number;
+  idleMs: number;
+};
+
+/**
+ * Thrown after the warm-up when the caller asked to stop there: the pass was
+ * not run. Carries the rate and what the pass was projected to take.
+ */
+export class PassDeferred extends Error {
+  readonly requestsPerSecond: number;
+  readonly projectedSeconds: number;
+  /** Set when the pass would start at fewer connections than the default. */
+  readonly connections?: number;
+  /** Set when the pass runs with a larger heap limit than the run's (MB), after the route ran out of heap at the run's. */
+  readonly heapMb?: number;
+
+  constructor(requestsPerSecond: number, projectedSeconds: number, connections?: number, heapMb?: number) {
+    super(`pass deferred: ${requestsPerSecond.toFixed(1)} req/s, about ${Math.round(projectedSeconds)} s`);
+    this.name = "PassDeferred";
+    this.requestsPerSecond = requestsPerSecond;
+    this.projectedSeconds = projectedSeconds;
+    if (connections !== undefined) {
+      this.connections = connections;
+    }
+    if (heapMb !== undefined) {
+      this.heapMb = heapMb;
+    }
+  }
+}
 
 export type PhaseTiming = {
   phase: string;
@@ -609,17 +670,42 @@ export async function runRitual(
       throw new Error(paths === undefined ? renderFailure : `${renderFailure}. ${BUILT_BUT_NOT_SERVED}`);
     }
 
+    // One early look at the rate, while the warm-up runs, when the caller can
+    // defer: if it says stop, the load is stopped and the pass deferred.
+    let earlyStop: { projectedSeconds: number; requestsPerSecond: number } | null = null;
+    let earlyAsked = false;
+    const stopWarmupEarly = (answered: number, seconds: number): boolean => {
+      if (options.afterWarmup === undefined || earlyAsked || seconds < EARLY_CHECK_SECONDS || answered < EARLY_CHECK_REQUESTS) {
+        return false;
+      }
+      earlyAsked = true;
+      const requestsPerSecond = answered / seconds;
+      const stop = options.afterWarmup({ requestsPerSecond, cycleConnections: connections, cycles, loadRequests, idleMs });
+      if (stop === null) {
+        return false;
+      }
+      earlyStop = { projectedSeconds: stop.projectedSeconds, requestsPerSecond };
+      return true;
+    };
     const warmup = await timed("warm-up", () =>
       deps.load({
         url: routeUrl,
         amount: warmupRequests,
         connections: 10,
+        ...(options.afterWarmup !== undefined && { stopWhen: stopWarmupEarly }),
         ...shape,
         ...(paths !== undefined && { paths }),
         ...(app.stderr !== undefined && { serverLog: app.stderr }),
         ...drivenLoad("warm-up"),
       })
     );
+    if (earlyStop !== null) {
+      const early: { projectedSeconds: number; requestsPerSecond: number } = earlyStop;
+      const slow = options.revalidationDriven === true && options.connections === undefined
+        ? slowStartFor({ ok2xx: warmup.ok2xx, durationSeconds: warmup.durationSeconds }, connections)
+        : null;
+      throw new PassDeferred(early.requestsPerSecond, early.projectedSeconds, slow?.connections);
+    }
     if (options.revalidationDriven === true && warmup.ok2xx > 0 && warmup.durationSeconds > 0) {
       renderMs = (warmup.durationSeconds * 1000) / warmup.ok2xx;
       const slow = options.connections === undefined ? slowStartFor(warmup, connections) : null;
@@ -632,6 +718,19 @@ export async function runRitual(
         );
         connections = slow.connections;
         slowStart = slow;
+      }
+    }
+    if (options.afterWarmup !== undefined && warmup.ok2xx > 0 && warmup.durationSeconds > 0) {
+      const requestsPerSecond = warmup.ok2xx / warmup.durationSeconds;
+      const stop = options.afterWarmup({
+        requestsPerSecond,
+        cycleConnections: connections,
+        cycles,
+        loadRequests,
+        idleMs,
+      });
+      if (stop !== null) {
+        throw new PassDeferred(requestsPerSecond, stop.projectedSeconds, slowStart?.connections);
       }
     }
     const baseline = await timed("baseline snapshot", () =>
@@ -764,7 +863,7 @@ export async function runRitual(
       throw new Error(death.reason);
     }
     const missing = explainMissingStandaloneFile(app.stderr?.() ?? "");
-    if (missing !== null && cause instanceof Error && !(cause instanceof RenderRedirect)) {
+    if (missing !== null && cause instanceof Error && !(cause instanceof RenderRedirect) && !(cause instanceof PassDeferred)) {
       cause.message = `${cause.message} — ${missing}`;
     }
     throw cause;

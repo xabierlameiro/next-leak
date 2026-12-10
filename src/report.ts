@@ -213,11 +213,20 @@ function nodeVersionLines(route: MeasuredRouteView): string[] {
   return text === null ? [] : [`      ${text}`];
 }
 
-function cacheLines(route: MeasuredRouteView): string[] {
+function cacheLines(route: MeasuredRouteView, minGrowthPerCycle: number): string[] {
   const lines: string[] = [];
   if (route.trend.verdict === "saturating") {
+    // Measured: react.dev `saturating` at +0.07 MB/cycle, nodejs.org three at
+    // +0.11..+0.12, supabase www five at +0.08..+0.31, while the footer prints
+    // the minimum growth a cycle must retain. Without this a reader cannot
+    // tell those do not count.
+    const underGate =
+      route.trend.growthPerCycle < minGrowthPerCycle
+        ? ` (${(route.trend.growthPerCycle / MB).toFixed(2)} MB/cycle, under the ` +
+          `${(minGrowthPerCycle / 1024).toFixed(0)} KiB/cycle growth gate this run measures against)`
+        : "";
     lines.push(
-      `      growth is decelerating, not linear — the shape of a bounded store ` +
+      `      growth is decelerating, not linear${underGate} — the shape of a bounded store ` +
         `filling up rather than memory going missing`
     );
   }
@@ -500,7 +509,7 @@ function routeLines(route: RouteReport, parameters: RunParameters): string[] {
     ...roomierHeapLines(route, parameters.maxOldSpaceMb),
     ...sourceLines(route),
     ...revalidationLines(route),
-    ...cacheLines(route),
+    ...cacheLines(route, parameters.minGrowthPerCycle),
     ...pressureLines(verdict, route.trend),
     ...methodLines(route),
     ...abandonLines(route),

@@ -27,12 +27,9 @@ const byPath = (a: DiscoveredRoute, b: DiscoveredRoute): number =>
   a.path.localeCompare(b.path) || a.kind.localeCompare(b.kind);
 
 /**
- * Router kind plus first path segment, with `/` in a group of its own.
- *
- * A leak in the app's own code lives where code runs on every request. A page
- * prerendered with no revalidation still travels the server's request path
- * (see `discoverPagesRoutes`), so a framework leak shows on any of them and one
- * representative per group sees it.
+ * The first-segment group a static page belongs to, with `/` in a group of its
+ * own. It only orders the members: one from each group before a second from
+ * any. It does not pick representatives (see `orderForMeasuring`).
  */
 function groupOf(route: DiscoveredRoute): string {
   const first = route.path.split("/")[1] ?? "";
@@ -58,9 +55,15 @@ function inHistoryTier(route: DiscoveredRoute, history: ReadonlyMap<string, stri
  * 1. `history`: routes the base run flagged, and routes it never saw.
  * 2. `per-request`: routes whose code runs per request, revalidated ones
  *    included, each its own group.
- * 3. `static-representative`: one per group of static routes, the configured
- *    one if any, else the first by path.
- * 4. `static-member`: the rest, one from each group before a second from any.
+ * 3. `static-representative`: one static route per route kind (page, route handler),
+ *    the configured one if any, else the first by path. A page prerendered
+ *    with no revalidation runs no app code per request, so a framework leak
+ *    shows on any of them and the first path segment adds nothing to that.
+ *    Measured 2026-12-10 (supabase www, 30 min budget, 4 cores): one
+ *    representative per first segment made 41 groups of 75 static pages, 41
+ *    first passes of about 65 s = 44 min, more than the budget, and none ran.
+ * 4. `static-member`: every other static page, one from each first-segment
+ *    group before a second from any.
  *
  * The result depends on the set of routes, not on the order they arrive in.
  */
@@ -89,19 +92,35 @@ export function orderForMeasuring(
     }
   }
 
+  // One representative per route kind; members keep the first-segment order.
+  const byKind = new Map<string, DiscoveredRoute[]>();
+  for (const members of groups.values()) {
+    for (const route of members) {
+      const all = byKind.get(route.kind);
+      if (all === undefined) {
+        byKind.set(route.kind, [route]);
+      } else {
+        all.push(route);
+      }
+    }
+  }
+  const chosenRoutes = new Set<DiscoveredRoute>();
   const representatives: OrderedRoute[] = [];
-  const remaining: DiscoveredRoute[][] = [];
-  for (const key of [...groups.keys()].sort((a, b) => a.localeCompare(b))) {
-    const members = groups.get(key) ?? [];
-    const chosen = members.find((member) => configured.has(member.path)) ?? members[0];
+  for (const all of byKind.values()) {
+    const ordered = [...all].sort(byPath);
+    const chosen = ordered.find((route) => configured.has(route.path)) ?? ordered[0];
     if (chosen === undefined) {
       continue;
     }
+    chosenRoutes.add(chosen);
     representatives.push({ ...chosen, tier: "static-representative" });
-    remaining.push(members.filter((member) => member !== chosen));
   }
   representatives.sort(byPath);
 
+  const remaining: DiscoveredRoute[][] = [];
+  for (const key of [...groups.keys()].sort((a, b) => a.localeCompare(b))) {
+    remaining.push((groups.get(key) ?? []).filter((route) => !chosenRoutes.has(route)));
+  }
   const members: OrderedRoute[] = [];
   for (let round = 0; remaining.some((queue) => queue.length > round); round += 1) {
     for (const queue of remaining) {

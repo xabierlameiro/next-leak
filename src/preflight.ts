@@ -69,6 +69,20 @@ export type PreflightVerdict = {
 const is2xx = (probe: Probe): boolean => probe.status >= 200 && probe.status < 300;
 
 /**
+ * Whether the route is an optional catch-all asked at its bare prefix: no
+ * sample params and no prerendered path, so the request carries no segment for
+ * the catch-all to match.
+ */
+function isBareOptionalCatchAll(route: string, requestPath: string): boolean {
+  if (!/\/\[\[\.\.\.[^\]]+\]\]$/.test(route)) {
+    return false;
+  }
+  const prefix = route.replace(/\/\[\[\.\.\.[^\]]+\]\]$/, "");
+  const asked = requestPath.replace(/[?#].*$/, "").replace(/(.)\/$/, "$1");
+  return prefix === "" ? asked === "/" : asked === prefix || asked.endsWith(prefix);
+}
+
+/**
  * The verdict for every answer that is conclusive and not a 2xx, with the
  * wording and the skipped-or-failed decision a measurement pass would give the
  * same answer. Routes that answered 2xx, errored or timed out are absent: they
@@ -99,6 +113,21 @@ export function judgeAnswers(answers: readonly PreflightAnswer[]): PreflightVerd
       serverLog: () => answer.logged,
       statusOf: (path: string) => statusByPath.get(path),
     };
+    // Measured 2026-12-09 on turborepo docs: `[[...slug]]` answers 404 with no
+    // slug, by design, and the run reported it as a failure of the route.
+    if (probe.status === 404 && isBareOptionalCatchAll(answer.route, answer.requestPath)) {
+      verdicts.push({
+        route: answer.route,
+        status: "skipped",
+        reason:
+          `the route answers 404 to ${answer.requestPath} with no path after its prefix: ` +
+          `it needs a path to serve — give it sample params under "routes" in ${ROUTE_CONFIG_FILE}`,
+        cause: `404|bare-optional-catch-all`,
+        status3xxLocation: null,
+        redirect: null,
+      });
+      continue;
+    }
     const described = describeProbe(probe, context);
     if (described === null) {
       continue;

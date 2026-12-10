@@ -6,6 +6,7 @@ import { budgetMinutesFor, measurementOptionsFrom, selfCheckOptionsFrom } from "
 import { spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { constants as osConstants } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { attributeBuildCapture } from "./build-attribution.js";
@@ -35,6 +36,8 @@ import { terminalSafe } from "./terminal-text.js";
 const require = createRequire(import.meta.url);
 const { version } = require("../package.json") as { version: string };
 
+const INTERRUPT_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+
 const HEADROOM_SENTINEL = "NEXT_LEAK_WITH_HEADROOM";
 const HEADROOM_MB = 8192;
 
@@ -56,11 +59,11 @@ function reexecWithHeadroom(): void {
     stdio: "inherit",
     env: { ...process.env, [HEADROOM_SENTINEL]: "1" },
   });
-  for (const signalName of ["SIGINT", "SIGTERM"] as const) {
+  for (const signalName of INTERRUPT_SIGNALS) {
     process.on(signalName, () => child.kill(signalName));
   }
   child.once("exit", (code, signal) => {
-    process.exit(code ?? (signal === "SIGINT" ? 130 : 1));
+    process.exit(code ?? (signal === null ? 1 : 128 + (osConstants.signals[signal] ?? 0)));
   });
 }
 
@@ -71,7 +74,11 @@ function reexecWithHeadroom(): void {
 function installInterruptHandlers(): AbortController {
   const aborter = new AbortController();
   let interrupts = 0;
-  for (const signalName of ["SIGINT", "SIGTERM"] as const) {
+  // A launched app must die with the tool, whichever way the tool is asked to
+  // stop: a closed terminal sends SIGHUP, and `npm exec` does not forward
+  // Ctrl-C. The exit hook is the last point that can still signal them.
+  process.once("exit", killActiveChildren);
+  for (const signalName of INTERRUPT_SIGNALS) {
     process.on(signalName, () => {
       interrupts += 1;
       if (interrupts > 1) {
