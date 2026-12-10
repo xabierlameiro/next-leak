@@ -1,0 +1,317 @@
+· module registry: 6405 modules · next 16.4.6
+· preflight: 30 of 43 routes answer 2xx
+· found a path for 0 of 6 dynamic route(s) with no sample params
+· 49 routes discovered · 37 measurable · estimated ≈ 16m–46m (one pass per route at 250 req/s; a route measured again, confirmed and settled can take 10× as long)
+· budget 30 min: 25 routes run code per request, 12 static pages (one measured first for each kind of route)
+· proxy on the nodejs runtime: it runs before every route it matches
+· skipping /.well-known/openapi/[api] (1/49): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /[lang] (2/49): the route redirects (307) to "/cn/docs/react/getting-started" — measure that route instead
+· skipping /api/agent/[...path] (3/49): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /api/agent/page (4/49): the route answers 400: it rejects the request as sent, most often for a query string it requires — give it one under "query" in next-leak.config.json. It said: { "code": "MISSING_PAGE_URL", "error": true, "hint": "Add a HeroUI docs path, for example ?url=/docs/react/components/button.", "message": "The url query parame…
+· skipping /api/agent/search (5/49): the route answers 400: it rejects the request as sent, most often for a query string it requires — give it one under "query" in next-leak.config.json. It said: { "code": "MISSING_QUERY", "error": true, "hint": "Add a non-empty q query parameter, for example ?q=button.", "message": "The q query parameter is required." }
+· skipping /api/changelog (6/49): the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+· skipping /api/heroui-agent/auth-token (7/49): the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+· skipping /api/newsletter (8/49): the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+· skipping /llms-raw.mdx/[...slug] (9/49): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /llms.mdx/[...slug] (10/49): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /og/[...slug] (11/49): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /skills/[skill] (12/49): needs sample params for dynamic segments (next-leak.config.json)
+· measuring /.well-known/agent-skills/index.json (13/49)
+· 24 routes left · ≈ 28m at the pace so far
+· removed 93.8 MB of snapshots for /.well-known/agent-skills/index.json (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /.well-known/api-catalog (14/49)
+· 26 routes left · ≈ 27m at the pace so far
+· removed 94.0 MB of snapshots for /.well-known/api-catalog (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /.well-known/jwks.json (15/49)
+· 26 routes left · ≈ 26m at the pace so far
+· removed 93.9 MB of snapshots for /.well-known/jwks.json (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /.well-known/mcp (16/49)
+· 26 routes left · ≈ 26m at the pace so far
+· removed 93.9 MB of snapshots for /.well-known/mcp (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /.well-known/mcp/server-card.json (17/49)
+· 25 routes left · ≈ 24m at the pace so far
+· removed 94.0 MB of snapshots for /.well-known/mcp/server-card.json (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /.well-known/oauth-authorization-server (18/49)
+· 24 routes left · ≈ 23m at the pace so far
+· removed 94.0 MB of snapshots for /.well-known/oauth-authorization-server (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /.well-known/oauth-protected-resource (19/49)
+· 24 routes left · ≈ 23m at the pace so far
+· removed 93.9 MB of snapshots for /.well-known/oauth-protected-resource (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /.well-known/openid-configuration (20/49)
+· 23 routes left · ≈ 22m at the pace so far
+· removed 93.9 MB of snapshots for /.well-known/openid-configuration (pressure: never diffed; --keep-snapshots keeps them)
+· /[lang]/about has no sample params: requesting the 2 path(s) the build prerendered for it, in turn (params with "{n}" in next-leak.config.json reach the ones it did not)
+· measuring /[lang]/about (21/49) as /cn/about
+· removed 1 cache entry (0.1 MB) the server wrote next to the build
+· 20 routes left · ≈ 20m at the pace so far
+· removed 179.3 MB of snapshots for /[lang]/about (pressure: never diffed; --keep-snapshots keeps them)
+· /[lang]/contact has no sample params: requesting the 2 path(s) the build prerendered for it, in turn (params with "{n}" in next-leak.config.json reach the ones it did not)
+· measuring /[lang]/contact (22/49) as /cn/contact
+· removed 1 cache entry (0.1 MB) the server wrote next to the build
+· 18 routes left · ≈ 19m at the pace so far
+· removed 176.1 MB of snapshots for /[lang]/contact (pressure: never diffed; --keep-snapshots keeps them)
+· /[lang]/docs/[[...slug]] has no sample params: requesting the 50 path(s) the build prerendered for it, in turn (params with "{n}" in next-leak.config.json reach the ones it did not)
+· measuring /[lang]/docs/[[...slug]] (23/49) as /cn/docs/native/components
+· removed 1 cache entry (0.1 MB) the server wrote next to the build
+· /[lang]/docs/[[...slug]] (23/49) ran out of heap at 512 MB before any sample was taken: measuring it again with 2048 MB
+· removed 1 cache entry (0.1 MB) the server wrote next to the build
+· deferring /[lang]/docs/[[...slug]] (23/49): it answers 13.3 req/s, so its pass would take about 11 min of the 30 min budget — measuring it after the other routes
+· /[lang]/privacy has no sample params: requesting the 2 path(s) the build prerendered for it, in turn (params with "{n}" in next-leak.config.json reach the ones it did not)
+· measuring /[lang]/privacy (24/49) as /cn/privacy
+· removed 1 cache entry (0.1 MB) the server wrote next to the build
+· 15 routes left · ≈ 16m at the pace so far
+· removed 176.9 MB of snapshots for /[lang]/privacy (pressure: never diffed; --keep-snapshots keeps them)
+· /[lang]/themes has no sample params: requesting the 2 path(s) the build prerendered for it, in turn (params with "{n}" in next-leak.config.json reach the ones it did not)
+· measuring /[lang]/themes (25/49) as /cn/themes
+· removed 1 cache entry (0.1 MB) the server wrote next to the build
+· 14 routes left · ≈ 16m at the pace so far
+· removed 178.1 MB of snapshots for /[lang]/themes (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /agent-markdown (26/49)
+· 13 routes left · ≈ 14m at the pace so far
+· removed 160.4 MB of snapshots for /agent-markdown (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /api/agent (27/49)
+· 13 routes left · ≈ 14m at the pace so far
+· removed 93.1 MB of snapshots for /api/agent (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /api/agent/health (28/49)
+· 12 routes left · ≈ 13m at the pace so far
+· removed 93.1 MB of snapshots for /api/agent/health (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /api/search (29/49)
+· 11 routes left · ≈ 12m at the pace so far
+· removed 300.9 MB of snapshots for /api/search (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /docs/native-showcase/components/[[...slug]] (30/49) as /docs/native-showcase/components
+· 10 routes left · ≈ 11m at the pace so far
+· removed 98.0 MB of snapshots for /docs/native-showcase/components/[[...slug]] (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /install (31/49)
+· 9 routes left · ≈ 10m at the pace so far
+· removed 96.2 MB of snapshots for /install (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /llms-components.txt (32/49)
+· removed 1 cache entry (0.1 MB) the server wrote next to the build
+· deferring /llms-components.txt (32/49): it answers 2.0 req/s, so its pass would take about 67 min of the 30 min budget — measuring it after the other routes
+· measuring /llms-full.txt (33/49)
+· removed 1 cache entry (0.1 MB) the server wrote next to the build
+· deferring /llms-full.txt (33/49): it answers 0.7 req/s, so its pass would take about 179 min of the 30 min budget — measuring it after the other routes
+· measuring /native/llms-full.txt (34/49)
+· removed 1 cache entry (0.1 MB) the server wrote next to the build
+· deferring /native/llms-full.txt (34/49): it answers 4.5 req/s, so its pass would take about 30 min of the 30 min budget — measuring it after the other routes
+· measuring /openapi.json (35/49)
+· 7 routes left · ≈ 7m at the pace so far
+· removed 94.0 MB of snapshots for /openapi.json (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /react/llms-components.txt (36/49)
+· removed 1 cache entry (0.1 MB) the server wrote next to the build
+· deferring /react/llms-components.txt (36/49): it answers 3.5 req/s, so its pass would take about 39 min of the 30 min budget — measuring it after the other routes
+· measuring /react/llms-full.txt (37/49)
+· removed 1 cache entry (0.1 MB) the server wrote next to the build
+· deferring /react/llms-full.txt (37/49): it answers 1.0 req/s, so its pass would take about 134 min of the 30 min budget — measuring it after the other routes
+· measuring /docs/native-showcase/privacy-policy (38/49)
+· 5 routes left · ≈ 5m at the pace so far
+· removed 91.2 MB of snapshots for /docs/native-showcase/privacy-policy (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /llms-patterns.txt (39/49)
+· 4 routes left · ≈ 4m at the pace so far
+· removed 91.9 MB of snapshots for /llms-patterns.txt (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /llms.txt (40/49)
+· 3 routes left · ≈ 3m at the pace so far
+· removed 91.9 MB of snapshots for /llms.txt (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /manifest.webmanifest (41/49)
+· 3 routes left · ≈ 3m at the pace so far
+· removed 92.0 MB of snapshots for /manifest.webmanifest (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /native/llms-components.txt (42/49)
+· 2 routes left · ≈ 2m at the pace so far
+· removed 92.0 MB of snapshots for /native/llms-components.txt (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /react/llms-patterns.txt (43/49)
+· 1 route left · ≈ 61s at the pace so far
+· removed 92.1 MB of snapshots for /react/llms-patterns.txt (pressure: never diffed; --keep-snapshots keeps them)
+· measuring /robots.txt (44/49)
+· removed 92.0 MB of snapshots for /robots.txt (pressure: never diffed; --keep-snapshots keeps them)
+· 16s of the 30 min budget are left and the next route needs about 61s: 5 routes not selected — --all measures every route
+· not measuring /[lang]/docs/[[...slug]] (23/49): its first pass would take about 11 min at 13.3 req/s (it ran out of heap at 512 MB, so the pass needs a 2048 MB heap) and 16s of the 30 min budget were left after the other routes — --requests lowers it, --all measures every route without a budget
+· not measuring /native/llms-full.txt (34/49): its first pass would take about 30 min at 4.5 req/s and 16s of the 30 min budget were left after the other routes — --requests lowers it, --all measures every route without a budget
+· not measuring /react/llms-components.txt (36/49): its first pass would take about 39 min at 3.5 req/s and 16s of the 30 min budget were left after the other routes — --requests lowers it, --all measures every route without a budget
+· not measuring /llms-components.txt (32/49): its first pass would take about 67 min at 2.0 req/s and 16s of the 30 min budget were left after the other routes — --requests lowers it, --all measures every route without a budget
+· not measuring /react/llms-full.txt (37/49): its first pass would take about 134 min at 1.0 req/s and 16s of the 30 min budget were left after the other routes — --requests lowers it, --all measures every route without a budget
+· not measuring /llms-full.txt (33/49): its first pass would take about 179 min at 0.7 req/s and 16s of the 30 min budget were left after the other routes — --requests lowers it, --all measures every route without a budget
+next-leak — /tmp/apps/heroui/apps/docs
+
+  ▲ /.well-known/agent-skills/index.json  pressure  (+0.30 MB/1000 req)  heap 371.4 MB → 369.0 MB → 370.1 MB → 370.6 MB → 370.8 MB
+      what it retains between cycles grows by less each time and is levelling off, so the rate above is not the finding: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ⚠ low confidence: the heap peaked at 371.42 MB against a 512 MB cap (72.5%) — the curve may have been clipped by the ceiling rather than by the app; re-run with a larger --max-old-space
+      ▲ peak pressure: peaked at 414.3 MB heap under load against a 512.0 MB limit (retains 369.0 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 14.21 MB of arrayBuffers between collections that a GC took back (14.2x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  ▲ /.well-known/api-catalog  pressure  (+0.00 MB/1000 req)  heap 371.4 MB → 371.1 MB → 370.8 MB → 370.9 MB → 370.9 MB
+      nothing was retained between cycles, so the rate above is flat: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ⚠ low confidence: the heap peaked at 371.37 MB against a 512 MB cap (72.5%) — the curve may have been clipped by the ceiling rather than by the app; re-run with a larger --max-old-space
+      verdict comes from EXTERNAL memory (buffers, streams, fetch bodies), not the JS heap: external 3.7 MB → 3.7 MB → 3.7 MB → 3.7 MB → 3.7 MB
+      ▲ peak pressure: peaked at 420.7 MB heap under load against a 512.0 MB limit (retains 370.8 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+  ▲ /.well-known/jwks.json  pressure  (+0.00 MB/1000 req)  heap 371.4 MB → 371.0 MB → 370.7 MB → 370.8 MB → 370.8 MB
+      nothing was retained between cycles, so the rate above is flat: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ⚠ low confidence: the heap peaked at 371.36 MB against a 512 MB cap (72.5%) — the curve may have been clipped by the ceiling rather than by the app; re-run with a larger --max-old-space
+      verdict comes from EXTERNAL memory (buffers, streams, fetch bodies), not the JS heap: external 3.7 MB → 3.7 MB → 3.7 MB → 3.7 MB → 3.7 MB
+      ▲ peak pressure: peaked at 423.6 MB heap under load against a 512.0 MB limit (retains 370.7 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+  ▲ /.well-known/mcp  pressure  (+0.19 MB/1000 req)  heap 371.4 MB → 369.6 MB → 370.4 MB → 370.7 MB → 370.8 MB
+      what it retains between cycles grows by less each time and is levelling off, so the rate above is not the finding: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ⚠ low confidence: the heap peaked at 371.38 MB against a 512 MB cap (72.5%) — the curve may have been clipped by the ceiling rather than by the app; re-run with a larger --max-old-space
+      ▲ peak pressure: peaked at 418.8 MB heap under load against a 512.0 MB limit (retains 369.6 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+  ▲ /.well-known/mcp/server-card.json  pressure  (+0.20 MB/1000 req)  heap 371.4 MB → 369.6 MB → 370.4 MB → 370.6 MB → 370.8 MB
+      what it retains between cycles grows by less each time and is levelling off, so the rate above is not the finding: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ⚠ low confidence: the heap peaked at 371.41 MB against a 512 MB cap (72.5%) — the curve may have been clipped by the ceiling rather than by the app; re-run with a larger --max-old-space
+      ▲ peak pressure: peaked at 423.8 MB heap under load against a 512.0 MB limit (retains 369.6 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+  ▲ /.well-known/oauth-authorization-server  pressure  (+0.00 MB/1000 req)  heap 371.4 MB → 371.0 MB → 370.8 MB → 370.9 MB → 370.9 MB
+      nothing was retained between cycles, so the rate above is flat: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ⚠ low confidence: the heap peaked at 371.41 MB against a 512 MB cap (72.5%) — the curve may have been clipped by the ceiling rather than by the app; re-run with a larger --max-old-space
+      verdict comes from EXTERNAL memory (buffers, streams, fetch bodies), not the JS heap: external 3.7 MB → 3.7 MB → 3.7 MB → 3.7 MB → 3.7 MB
+      ▲ peak pressure: peaked at 425.6 MB heap under load against a 512.0 MB limit (retains 370.8 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+  ▲ /.well-known/oauth-protected-resource  pressure  (+0.19 MB/1000 req)  heap 371.4 MB → 369.6 MB → 370.4 MB → 370.7 MB → 370.7 MB
+      what it retains between cycles grows by less each time and is levelling off, so the rate above is not the finding: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ⚠ low confidence: the heap peaked at 371.37 MB against a 512 MB cap (72.5%) — the curve may have been clipped by the ceiling rather than by the app; re-run with a larger --max-old-space
+      ▲ peak pressure: peaked at 420.4 MB heap under load against a 512.0 MB limit (retains 369.6 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+  – /.well-known/openapi/[api]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  ▲ /.well-known/openid-configuration  pressure  (+0.00 MB/1000 req)  heap 371.4 MB → 371.0 MB → 370.7 MB → 370.9 MB → 370.9 MB
+      nothing was retained between cycles, so the rate above is flat: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ⚠ low confidence: the heap peaked at 371.37 MB against a 512 MB cap (72.5%) — the curve may have been clipped by the ceiling rather than by the app; re-run with a larger --max-old-space
+      verdict comes from EXTERNAL memory (buffers, streams, fetch bodies), not the JS heap: external 3.7 MB → 3.7 MB → 3.7 MB → 3.7 MB → 3.7 MB
+      ▲ peak pressure: peaked at 421.5 MB heap under load against a 512.0 MB limit (retains 370.7 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+  – /[lang]  skipped: the route redirects (307) to "/cn/docs/react/getting-started" — measure that route instead
+  ▲ /[lang]/about  pressure  (+0.27 MB/1000 req)  heap 402.6 MB → 401.2 MB → 401.9 MB → 402.5 MB → 402.8 MB
+      driven through ISR revalidation (revalidates every 3600s; without it the load would serve the cache) — this is Next's revalidation path, so a leak that only happens on the path your users take is not in this number
+      the load served keys this route had never cached, so some of this growth is cache residency; bound it with {n%N} in next-leak.config.json
+      on this route {n%N} does not isolate that: a bounded key set is served from the ISR cache, so the run would drive revalidation and measure a different path. Compare the two runs rather than trusting either number alone
+      what it retains between cycles grows by less each time and is levelling off, so the rate above is not the finding: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ⚠ low confidence: the heap peaked at 402.78 MB against a 512 MB cap (78.7%) — the curve may have been clipped by the ceiling rather than by the app; re-run with a larger --max-old-space
+      ▲ peak pressure: peaked at 478.9 MB heap under load against a 512.0 MB limit (retains 401.2 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 5.51 MB of arrayBuffers between collections that a GC took back (2.3x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  ▲ /[lang]/contact  pressure  (+0.26 MB/1000 req)  heap 401.3 MB → 401.2 MB → 401.9 MB → 402.5 MB → 402.7 MB
+      driven through ISR revalidation (revalidates every 3600s; without it the load would serve the cache) — this is Next's revalidation path, so a leak that only happens on the path your users take is not in this number
+      the load served keys this route had never cached, so some of this growth is cache residency; bound it with {n%N} in next-leak.config.json
+      on this route {n%N} does not isolate that: a bounded key set is served from the ISR cache, so the run would drive revalidation and measure a different path. Compare the two runs rather than trusting either number alone
+      what it retains between cycles grows by less each time and is levelling off, so the rate above is not the finding: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ⚠ low confidence: the heap peaked at 402.74 MB against a 512 MB cap (78.7%) — the curve may have been clipped by the ceiling rather than by the app; re-run with a larger --max-old-space
+      ▲ peak pressure: peaked at 463.4 MB heap under load against a 512.0 MB limit (retains 401.2 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 6.27 MB of arrayBuffers between collections that a GC took back (2.6x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  ▲ /[lang]/privacy  pressure  (+0.21 MB/1000 req)  heap 402.9 MB → 401.4 MB → 402.0 MB → 402.4 MB → 402.6 MB
+      driven through ISR revalidation (revalidates every 3600s; without it the load would serve the cache) — this is Next's revalidation path, so a leak that only happens on the path your users take is not in this number
+      the load served keys this route had never cached, so some of this growth is cache residency; bound it with {n%N} in next-leak.config.json
+      on this route {n%N} does not isolate that: a bounded key set is served from the ISR cache, so the run would drive revalidation and measure a different path. Compare the two runs rather than trusting either number alone
+      what it retains between cycles grows by less each time and is levelling off, so the rate above is not the finding: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ⚠ low confidence: the heap peaked at 402.91 MB against a 512 MB cap (78.7%) — the curve may have been clipped by the ceiling rather than by the app; re-run with a larger --max-old-space
+      ▲ peak pressure: peaked at 458.4 MB heap under load against a 512.0 MB limit (retains 401.4 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 6.26 MB of arrayBuffers between collections that a GC took back (2.6x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  ▲ /[lang]/themes  pressure  (+0.21 MB/1000 req)  heap 401.3 MB → 399.8 MB → 400.5 MB → 401.0 MB → 401.1 MB
+      driven through ISR revalidation (revalidates every 3600s; without it the load would serve the cache) — this is Next's revalidation path, so a leak that only happens on the path your users take is not in this number
+      the load served keys this route had never cached, so some of this growth is cache residency; bound it with {n%N} in next-leak.config.json
+      on this route {n%N} does not isolate that: a bounded key set is served from the ISR cache, so the run would drive revalidation and measure a different path. Compare the two runs rather than trusting either number alone
+      what it retains between cycles grows by less each time and is levelling off, so the rate above is not the finding: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ⚠ low confidence: the heap peaked at 401.27 MB against a 512 MB cap (78.4%) — the curve may have been clipped by the ceiling rather than by the app; re-run with a larger --max-old-space
+      ▲ peak pressure: peaked at 464.1 MB heap under load against a 512.0 MB limit (retains 399.8 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 6.90 MB of arrayBuffers between collections that a GC took back (3.4x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  ▲ /agent-markdown  pressure  (+0.00 MB/1000 req)  heap 395.3 MB → 395.2 MB → 394.8 MB → 394.9 MB → 395.1 MB
+      nothing was retained between cycles, so the rate above is flat: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ⚠ low confidence: the heap peaked at 395.32 MB against a 512 MB cap (77.2%) — the curve may have been clipped by the ceiling rather than by the app; re-run with a larger --max-old-space
+      verdict comes from EXTERNAL memory (buffers, streams, fetch bodies), not the JS heap: external 4.3 MB → 4.3 MB → 4.3 MB → 4.3 MB → 4.3 MB
+      ▲ peak pressure: peaked at 446.2 MB heap under load against a 512.0 MB limit (retains 394.8 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+  ▲ /api/agent  pressure  (+0.00 MB/1000 req)  heap 370.8 MB → 370.2 MB → 369.6 MB → 369.7 MB → 369.8 MB
+      nothing was retained between cycles, so the rate above is flat: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ⚠ low confidence: the heap peaked at 370.81 MB against a 512 MB cap (72.4%) — the curve may have been clipped by the ceiling rather than by the app; re-run with a larger --max-old-space
+      verdict comes from EXTERNAL memory (buffers, streams, fetch bodies), not the JS heap: external 3.7 MB → 3.7 MB → 3.7 MB → 3.7 MB → 3.7 MB
+      ▲ peak pressure: peaked at 408.7 MB heap under load against a 512.0 MB limit (retains 369.6 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+  – /api/agent/[...path]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  ▲ /api/agent/health  pressure  (+0.00 MB/1000 req)  heap 370.9 MB → 370.2 MB → 369.6 MB → 369.7 MB → 369.7 MB
+      nothing was retained between cycles, so the rate above is flat: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ⚠ low confidence: the heap peaked at 370.85 MB against a 512 MB cap (72.4%) — the curve may have been clipped by the ceiling rather than by the app; re-run with a larger --max-old-space
+      verdict comes from EXTERNAL memory (buffers, streams, fetch bodies), not the JS heap: external 3.7 MB → 3.7 MB → 3.7 MB → 3.7 MB → 3.7 MB
+      ▲ peak pressure: peaked at 417.2 MB heap under load against a 512.0 MB limit (retains 369.6 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+  – /api/agent/page  skipped: the route answers 400: it rejects the request as sent, most often for a query string it requires — give it one under "query" in next-leak.config.json. It said: { "code": "MISSING_PAGE_URL", "error": true, "hint": "Add a HeroUI docs path, for example ?url=/docs/react/components/button.", "message": "The url query parame…
+  – /api/agent/search  skipped: the route answers 400: it rejects the request as sent, most often for a query string it requires — give it one under "query" in next-leak.config.json. It said: { "code": "MISSING_QUERY", "error": true, "hint": "Add a non-empty q query parameter, for example ?q=button.", "message": "The q query parameter is required." }
+  – /api/changelog  skipped: the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+  – /api/heroui-agent/auth-token  skipped: the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+  – /api/newsletter  skipped: the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+  ▲ /api/search  pressure  (+0.25 MB/1000 req)  heap 440.7 MB → 470.9 MB → 471.8 MB → 472.2 MB → 472.3 MB
+      what it retains between cycles grows by less each time and is levelling off, so the rate above is not the finding: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ⚠ low confidence: the heap peaked at 472.32 MB against a 512 MB cap (92.3%) — the curve may have been clipped by the ceiling rather than by the app; re-run with a larger --max-old-space
+      ▲ peak pressure: peaked at 486.3 MB heap under load against a 512.0 MB limit (retains 470.9 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+  ▲ /docs/native-showcase/components/[[...slug]]  pressure  (+0.02 MB/1000 req)  heap 376.1 MB → 374.0 MB → 374.4 MB → 373.9 MB → 374.1 MB
+      driven through ISR revalidation (caches each new key on its first request; without it the load would serve the cache) — this is Next's revalidation path, so a leak that only happens on the path your users take is not in this number
+      the load served keys this route had never cached, so some of this growth is cache residency; bound it with {n%N} in next-leak.config.json
+      on this route {n%N} does not isolate that: a bounded key set is served from the ISR cache, so the run would drive revalidation and measure a different path. Compare the two runs rather than trusting either number alone
+      nothing was retained between cycles, so the rate above is flat: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ⚠ low confidence: the heap peaked at 376.05 MB against a 512 MB cap (73.4%) — the curve may have been clipped by the ceiling rather than by the app; re-run with a larger --max-old-space
+      ▲ peak pressure: peaked at 435.6 MB heap under load against a 512.0 MB limit (retains 373.9 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+  ▲ /docs/native-showcase/privacy-policy  pressure  (+0.00 MB/1000 req)  heap 370.2 MB → 369.8 MB → 369.4 MB → 369.5 MB → 369.6 MB
+      nothing was retained between cycles, so the rate above is flat: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ⚠ low confidence: the heap peaked at 370.25 MB against a 512 MB cap (72.3%) — the curve may have been clipped by the ceiling rather than by the app; re-run with a larger --max-old-space
+      verdict comes from EXTERNAL memory (buffers, streams, fetch bodies), not the JS heap: external 3.7 MB → 3.7 MB → 3.7 MB → 3.7 MB → 3.7 MB
+      ▲ peak pressure: peaked at 406.7 MB heap under load against a 512.0 MB limit (retains 369.4 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+  ▲ /install  pressure  (+0.00 MB/1000 req)  heap 372.1 MB → 371.8 MB → 371.4 MB → 371.6 MB → 371.7 MB
+      nothing was retained between cycles, so the rate above is flat: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ⚠ low confidence: the heap peaked at 372.10 MB against a 512 MB cap (72.7%) — the curve may have been clipped by the ceiling rather than by the app; re-run with a larger --max-old-space
+      verdict comes from EXTERNAL memory (buffers, streams, fetch bodies), not the JS heap: external 3.7 MB → 3.7 MB → 3.7 MB → 3.7 MB → 3.7 MB
+      ▲ peak pressure: peaked at 423.2 MB heap under load against a 512.0 MB limit (retains 371.4 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+  ▲ /llms-patterns.txt  pressure  (+0.00 MB/1000 req)  heap 370.7 MB → 370.3 MB → 369.9 MB → 370.1 MB → 370.2 MB
+      nothing was retained between cycles, so the rate above is flat: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ⚠ low confidence: the heap peaked at 370.71 MB against a 512 MB cap (72.4%) — the curve may have been clipped by the ceiling rather than by the app; re-run with a larger --max-old-space
+      verdict comes from EXTERNAL memory (buffers, streams, fetch bodies), not the JS heap: external 4.2 MB → 4.2 MB → 4.2 MB → 4.2 MB → 4.2 MB
+      ▲ peak pressure: peaked at 416.7 MB heap under load against a 512.0 MB limit (retains 369.9 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 3.58 MB of arrayBuffers between collections that a GC took back (3.6x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  – /llms-raw.mdx/[...slug]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  – /llms.mdx/[...slug]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  ▲ /llms.txt  pressure  (+0.00 MB/1000 req)  heap 370.7 MB → 370.3 MB → 369.9 MB → 370.1 MB → 370.1 MB
+      nothing was retained between cycles, so the rate above is flat: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ⚠ low confidence: the heap peaked at 370.67 MB against a 512 MB cap (72.4%) — the curve may have been clipped by the ceiling rather than by the app; re-run with a larger --max-old-space
+      verdict comes from EXTERNAL memory (buffers, streams, fetch bodies), not the JS heap: external 3.7 MB → 3.7 MB → 3.7 MB → 3.7 MB → 3.7 MB
+      ▲ peak pressure: peaked at 412.6 MB heap under load against a 512.0 MB limit (retains 369.9 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+  ▲ /manifest.webmanifest  pressure  (+0.00 MB/1000 req)  heap 370.7 MB → 370.3 MB → 370.0 MB → 370.0 MB → 370.2 MB
+      nothing was retained between cycles, so the rate above is flat: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ⚠ low confidence: the heap peaked at 370.69 MB against a 512 MB cap (72.4%) — the curve may have been clipped by the ceiling rather than by the app; re-run with a larger --max-old-space
+      verdict comes from EXTERNAL memory (buffers, streams, fetch bodies), not the JS heap: external 3.7 MB → 3.7 MB → 3.7 MB → 3.7 MB → 3.7 MB
+      ▲ peak pressure: peaked at 414.0 MB heap under load against a 512.0 MB limit (retains 370.0 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+  ▲ /native/llms-components.txt  pressure  (+0.00 MB/1000 req)  heap 370.7 MB → 370.3 MB → 370.0 MB → 370.1 MB → 370.2 MB
+      nothing was retained between cycles, so the rate above is flat: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ⚠ low confidence: the heap peaked at 370.68 MB against a 512 MB cap (72.4%) — the curve may have been clipped by the ceiling rather than by the app; re-run with a larger --max-old-space
+      verdict comes from EXTERNAL memory (buffers, streams, fetch bodies), not the JS heap: external 4.7 MB → 4.7 MB → 4.7 MB → 4.7 MB → 4.7 MB
+      ▲ peak pressure: peaked at 409.6 MB heap under load against a 512.0 MB limit (retains 370.0 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 8.43 MB of arrayBuffers between collections that a GC took back (7.5x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  – /og/[...slug]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  ▲ /openapi.json  pressure  (+0.00 MB/1000 req)  heap 371.4 MB → 371.1 MB → 370.8 MB → 370.9 MB → 370.9 MB
+      nothing was retained between cycles, so the rate above is flat: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ⚠ low confidence: the heap peaked at 371.44 MB against a 512 MB cap (72.5%) — the curve may have been clipped by the ceiling rather than by the app; re-run with a larger --max-old-space
+      verdict comes from EXTERNAL memory (buffers, streams, fetch bodies), not the JS heap: external 3.7 MB → 3.7 MB → 3.7 MB → 3.7 MB → 3.7 MB
+      ▲ peak pressure: peaked at 421.7 MB heap under load against a 512.0 MB limit (retains 370.8 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+  ▲ /react/llms-patterns.txt  pressure  (+0.00 MB/1000 req)  heap 370.7 MB → 370.4 MB → 370.0 MB → 370.1 MB → 370.1 MB
+      nothing was retained between cycles, so the rate above is flat: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ⚠ low confidence: the heap peaked at 370.70 MB against a 512 MB cap (72.4%) — the curve may have been clipped by the ceiling rather than by the app; re-run with a larger --max-old-space
+      verdict comes from EXTERNAL memory (buffers, streams, fetch bodies), not the JS heap: external 4.0 MB → 3.9 MB → 3.9 MB → 4.0 MB → 4.0 MB
+      ▲ peak pressure: peaked at 414.2 MB heap under load against a 512.0 MB limit (retains 370.0 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 2.02 MB of arrayBuffers between collections that a GC took back (2.0x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  ▲ /robots.txt  pressure  (+0.00 MB/1000 req)  heap 370.7 MB → 370.3 MB → 370.0 MB → 370.1 MB → 370.2 MB
+      nothing was retained between cycles, so the rate above is flat: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ⚠ low confidence: the heap peaked at 370.68 MB against a 512 MB cap (72.4%) — the curve may have been clipped by the ceiling rather than by the app; re-run with a larger --max-old-space
+      verdict comes from EXTERNAL memory (buffers, streams, fetch bodies), not the JS heap: external 3.7 MB → 3.7 MB → 3.7 MB → 3.7 MB → 3.7 MB
+      ▲ peak pressure: peaked at 406.8 MB heap under load against a 512.0 MB limit (retains 370.0 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+  – /skills/[skill]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+
+6 route(s) need sample params. Write this to next-leak.config.json in the app directory: Replace each REPLACE-ME with the shape of a value that exists in your app, and keep the `-{n}` after it: a fixed value measures one cache entry and reads as flat whatever the route retains.
+  {
+    "routes": {
+      "/.well-known/openapi/[api]": {
+        "api": "REPLACE-ME-{n}"
+      },
+      "/api/agent/[...path]": {
+        "path": "REPLACE-ME-{n}"
+      },
+      "/llms-raw.mdx/[...slug]": {
+        "slug": "REPLACE-ME-{n}"
+      },
+      "/llms.mdx/[...slug]": {
+        "slug": "REPLACE-ME-{n}"
+      },
+      "/og/[...slug]": {
+        "slug": "REPLACE-ME-{n}"
+      },
+      "/skills/[skill]": {
+        "skill": "REPLACE-ME-{n}"
+      }
+    }
+  }
+
+measured 26 of 49 discovered route(s) — 12 skipped, 11 not selected (budget): --all measures them; the rest is not a verdict about your app
+judged over 4 cycles × 2000 requests, growth gate 256 KiB/cycle (+0.13 MB/1000 req), heap cap 512 MB
+snapshots and run.json: /tmp/out-heroui/2026-12-10T01-59-04-359Z
+report: /tmp/out-heroui/2026-12-10T01-59-04-359Z/report.html

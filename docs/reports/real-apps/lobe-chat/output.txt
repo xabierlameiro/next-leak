@@ -1,0 +1,38 @@
+· module registry: 6812 modules · next 16.3.8
+· preflight: 0 of 34 routes answer 2xx
+· found a path for 0 of 23 dynamic route(s) with no sample params
+· every one of the 34 routes: the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables.
+· 57 routes discovered · 0 measurable · estimated ≈ 0s (one pass per route at 250 req/s; a route measured again, confirmed and settled can take 10× as long)
+· proxy on the nodejs runtime: it runs before every route it matches
+· skipping /api/auth/[...all] (5/57): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /artboard-files/[token]/[...path] (17/57): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /f/[id] (18/57): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /market/user/[username] (23/57): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /oidc/[...oidc] (27/57): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /oidc/app-sign-in/[uid] (29/57): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /oidc/app-sign-in/[uid]/switch-account (30/57): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /oidc/client-metadata/[clientId] (33/57): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /oidc/extension-sign-in/[uid] (35/57): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /oidc/interaction/[uid] (37/57): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /spa-auth/[locale]/[[...path]] (39/57): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /spa-share/[locale]/[[...path]] (40/57): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /spa-workbench/[locale]/[[...path]] (41/57): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /spa/[variants]/[[...path]] (42/57): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /trpc/async/[trpc] (43/57): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /trpc/lambda/[trpc] (44/57): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /trpc/mobile/[trpc] (45/57): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /trpc/tools/[trpc] (46/57): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /webapi/chat/[provider] (48/57): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /webapi/models/[provider] (51/57): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /webapi/models/[provider]/pricing (52/57): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /webapi/models/[provider]/pull (53/57): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /webapi/user/avatar/[id]/[image] (57/57): needs sample params for dynamic segments (next-leak.config.json)
+next-leak — /tmp/apps/lobe
+
+no route answers 2xx, so nothing was measured
+34 routes (/.well-known/oauth-authorization-server/oidc, /.well-known/oauth-protected-resource/api/v1, /api/acceptance-review/[[...route]], …): the cause is printed above
+
+measured 0 of 57 discovered route(s) — 23 skipped, 34 failed; the rest is not a verdict about your app
+snapshots and run.json: /tmp/out-lobe/2026-12-09T22-07-08-534Z
+report: /tmp/out-lobe/2026-12-09T22-07-08-534Z/report.html
+error: no route was measured — nothing above is a verdict about your app
