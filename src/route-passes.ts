@@ -73,11 +73,16 @@ function idleSeconds(context: MeasurementContext): number {
   return ((options.cycles ?? RITUAL_DEFAULTS.cycles) * (options.idleMs ?? RITUAL_DEFAULTS.idleMs)) / 1000;
 }
 
-/** Whether this first pass may be put after the others: a budget, and routes still waiting. */
+/**
+ * Whether this first pass may be stopped after its warm-up: a budget, and a
+ * first pass. With routes waiting it is put after them; with none waiting (the
+ * last route, or a deferred one running after the others) it is not run when
+ * it does not fit in what is left.
+ */
 function mayDeferPass(context: MeasurementContext, suffix: string, nodePath: string | undefined): boolean {
   return (
     context.timeBudget !== undefined &&
-    context.deferSlowPasses?.othersWaiting() === true &&
+    context.deferSlowPasses !== undefined &&
     suffix === "" &&
     nodePath === undefined &&
     context.options.signal?.aborted !== true
@@ -85,15 +90,62 @@ function mayDeferPass(context: MeasurementContext, suffix: string, nodePath: str
 }
 
 /**
- * What the ritual asks after the warm-up: the pass projected at the rate the
- * warm-up answered (cycles x requests per cycle / rate, plus the idle time),
- * stopped when it is over the share of the budget a first pass may take.
+ * Whether a first pass projected to take `projectedSeconds` is not run now.
+ *
+ * With routes waiting: over a fifth of the budget, it goes after them. With
+ * none waiting there is nothing to go after, and a pass over what is left would
+ * end after the budget: supabase www with d425c96 ran 80 minutes on a 30
+ * minute budget for the last route, `/blog/[slug]` (3.1 req/s, projected 44
+ * min). The run's only route is measured anyway, with one line saying so: a run
+ * that measures nothing is worse.
  */
-function projectAfterWarmup(context: MeasurementContext): (warmup: WarmupRate) => { projectedSeconds: number } | null {
+function passIsStopped(context: MeasurementContext, projectedSeconds: number, label: string): boolean {
+  const waiting = context.deferSlowPasses;
+  if (waiting === undefined) {
+    return false;
+  }
+  if (waiting.othersWaiting()) {
+    return projectedSeconds > slowFirstPassLimitSeconds(context);
+  }
+  const leftMs = timeLeftMs(context);
+  if (projectedSeconds * 1000 <= leftMs) {
+    return false;
+  }
+  if (waiting.onlyRoute()) {
+    context.progress(
+      `${label} is projected to take about ${Math.round(projectedSeconds / 60)} min, longer than the ` +
+        `${budgetMinutes(context)} min budget: measuring it anyway, it is the only route`
+    );
+    return false;
+  }
+  return true;
+}
+
+/**
+ * What the ritual asks after the warm-up (and once early in a slow one): the
+ * pass projected at the rate the warm-up answered (cycles x requests per cycle
+ * / rate, plus the idle time), stopped when `passIsStopped` says so.
+ */
+function projectAfterWarmup(
+  context: MeasurementContext,
+  label: string
+): (warmup: WarmupRate) => { projectedSeconds: number } | null {
+  // The only-route line is said once, not at the early check and again at the end.
+  let said = false;
   return (warmup) => {
     const projectedSeconds =
       (warmup.cycles * warmup.loadRequests) / warmup.requestsPerSecond + (warmup.cycles * warmup.idleMs) / 1000;
-    return projectedSeconds > slowFirstPassLimitSeconds(context) ? { projectedSeconds } : null;
+    const once: MeasurementContext = {
+      ...context,
+      progress: (message) => {
+        if (!said) {
+          said = true;
+          context.progress(message);
+        }
+      },
+    };
+    const stop = passIsStopped(once, projectedSeconds, label);
+    return stop ? { projectedSeconds } : null;
   };
 }
 
@@ -914,7 +966,7 @@ async function measureWithResolution(
       index,
       firstPass(repetitionSuffix, nodePath, {
         ...(startAt !== undefined && { connections: startAt }),
-        ...(deferrable && { afterWarmup: projectAfterWarmup(context) }),
+        ...(deferrable && { afterWarmup: projectAfterWarmup(context, label) }),
       }),
       checkpointFor(context, repetitionSuffix)
     );
@@ -967,7 +1019,7 @@ async function measureWithResolution(
     // while it timed out: a pass over the share goes after the other routes.
     if (mayDeferPass(context, repetitionSuffix, nodePath)) {
       const projectedSeconds = slowPassSeconds(context, cause.result) + idleSeconds(context);
-      if (projectedSeconds > slowFirstPassLimitSeconds(context)) {
+      if (passIsStopped(context, projectedSeconds, label)) {
         throw new PassDeferred(cause.result.ok2xx / cause.result.durationSeconds, projectedSeconds, SLOW_ROUTE_CONNECTIONS);
       }
     }

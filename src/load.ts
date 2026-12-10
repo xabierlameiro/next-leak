@@ -45,6 +45,13 @@ export type LoadPhaseOptions = {
   onProgress?: (message: string) => void;
   /** Clock for the progress lines, in ms. Default: Date.now. */
   now?: () => number;
+  /**
+   * Asked on every tick (about once a second) with the requests answered so
+   * far and the seconds the phase has run. Returning true stops the phase
+   * there: it resolves with what it has, marked `stopped`, and the error-ratio
+   * check does not apply to the requests that were never sent.
+   */
+  stopWhen?: (answered: number, seconds: number) => boolean;
 };
 
 export type LoadPhaseResult = {
@@ -54,6 +61,8 @@ export type LoadPhaseResult = {
   errors: number;
   timeouts: number;
   durationSeconds: number;
+  /** Set when `stopWhen` ended the phase before its amount was sent. */
+  stopped?: true;
 };
 
 export class LoadError extends Error {
@@ -640,6 +649,23 @@ export async function runLoadPhase(options: LoadPhaseOptions): Promise<LoadPhase
   });
   // Driven by autocannon's own once-a-second tick, which stops with the phase:
   // no timer of ours outlives it.
+  let stoppedEarly = false as boolean;
+  if (options.stopWhen !== undefined) {
+    const stopWhen = options.stopWhen;
+    const clockNow = options.now ?? Date.now;
+    const startedMs = clockNow();
+    const tracker = run as unknown as { on: (event: string, listener: () => void) => void; stop: () => void };
+    let answered = 0;
+    tracker.on("response", () => {
+      answered += 1;
+    });
+    tracker.on("tick", () => {
+      if (!stoppedEarly && stopWhen(answered, (clockNow() - startedMs) / 1000)) {
+        stoppedEarly = true;
+        tracker.stop();
+      }
+    });
+  }
   if (options.onProgress !== undefined) {
     const progress = createLoadProgress({
       label: options.label ?? "load",
@@ -664,7 +690,11 @@ export async function runLoadPhase(options: LoadPhaseOptions): Promise<LoadPhase
     errors: raw.errors,
     timeouts: raw.timeouts,
     durationSeconds: raw.duration,
+    ...(stoppedEarly && { stopped: true as const }),
   };
+  if (stoppedEarly) {
+    return result;
+  }
 
   // Count everything that is not a recorded 2xx as a failure — not just
   // non2xx+errors. A connection reset before any response makes autocannon
