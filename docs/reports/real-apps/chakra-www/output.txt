@@ -2,7 +2,7 @@
 · preflight: 26 of 26 routes answer 2xx
 · found a path for 0 of 5 dynamic route(s) with no sample params
 · 32 routes discovered · 26 measurable · estimated ≈ 11m–32m (one pass per route at 250 req/s; a route measured again, confirmed and settled can take 10× as long)
-· budget 30 min: 8 routes run code per request, 18 groups of static pages (18 pages)
+· budget 30 min: 8 routes run code per request, 18 static pages (one measured first for each kind of route)
 · proxy on the edge runtime: it runs before every route it matches
 · skipping /api/example/[id] (1/32): needs sample params for dynamic segments (next-leak.config.json)
 · skipping /api/theme/[...slug] (2/32): needs sample params for dynamic segments (next-leak.config.json)
@@ -12,222 +12,209 @@
 · skipping /llms.txt/[...slug] (6/32): needs sample params for dynamic segments (next-leak.config.json)
 · measuring /api/search (7/32)
 · diffing snapshots for /api/search
-· 25 routes left · ≈ 22m at the pace so far
+· 25 routes left · ≈ 21m at the pace so far
 · measuring /api/theme (8/32)
 · diffing snapshots for /api/theme
-· 24 routes left · ≈ 22m at the pace so far
+· 24 routes left · ≈ 21m at the pace so far
 · /blog/[slug] has no sample params: requesting the 25 path(s) the build prerendered for it, in turn (params with "{n}" in next-leak.config.json reach the ones it did not)
 · measuring /blog/[slug] (9/32) as /blog/announcing-chakra-ui-mcp-server
-· deferring /blog/[slug] (9/32): it answers 12.5 req/s, so its pass would take about 11 min of the 30 min budget — measuring it after the other routes
+· deferring /blog/[slug] (9/32): it answers 13.3 req/s, so its pass would take about 11 min of the 30 min budget — measuring it after the other routes
 · /docs/[...slug] has no sample params: requesting the 50 path(s) the build prerendered for it, in turn (params with "{n}" in next-leak.config.json reach the ones it did not)
 · measuring /docs/[...slug] (10/32) as /docs/charts/area-chart
-· /docs/charts/area-chart is driven through revalidation and one render took 190 ms: 100 connections would queue each request about 19s, over the 10s request timeout — loading it with 10
-· deferring /docs/[...slug] (10/32): it answers 5.3 req/s, so its pass would take about 26 min of the 30 min budget — measuring it after the other routes
+· deferring /docs/[...slug] (10/32): it answers 5.1 req/s, so its pass would take about 26 min of the 30 min budget — measuring it after the other routes
 · /guides/[slug] has no sample params: requesting the 16 path(s) the build prerendered for it, in turn (params with "{n}" in next-leak.config.json reach the ones it did not)
 · measuring /guides/[slug] (11/32) as /guides/component-bundle-optimization
-· deferring /guides/[slug] (11/32): it answers 22.2 req/s, so its pass would take about 7 min of the 30 min budget — measuring it after the other routes
+· diffing snapshots for /guides/[slug]
+· 17 routes left · ≈ 25m at the pace so far — /guides/[slug] served 76.6 req/s, not the 250 the estimate assumed
 · measuring /og (12/32)
-· warm-up: 151 of 200 requests answered in 60s (2.5 req/s), about 1 min for the phase at that rate
-· deferring /og (12/32): it answers 2.5 req/s, so its pass would take about 54 min of the 30 min budget — measuring it after the other routes
+· deferring /og (12/32): it answers 2.6 req/s, so its pass would take about 51 min of the 30 min budget — measuring it after the other routes
 · measuring /playground (13/32)
 · deferring /playground (13/32): it answers 20.0 req/s, so its pass would take about 7 min of the 30 min budget — measuring it after the other routes
 · /shipped/[slug] has no sample params: requesting the 4 path(s) the build prerendered for it, in turn (params with "{n}" in next-leak.config.json reach the ones it did not)
 · measuring /shipped/[slug] (14/32) as /shipped/blockscout
-· withdrawing /shipped/[slug] verdict: evidence does not support it
 · diffing snapshots for /shipped/[slug]
-· queued the re-measurement of /shipped/[slug] (14/32) (the first pass could not call it): every route gets its first pass before any repetition
-· 18 routes left · ≈ 18m at the pace so far
+· 16 routes left · ≈ 22m at the pace so far
 · measuring / (15/32)
-· 17 routes left · ≈ 18m at the pace so far
+· 16 routes left · ≈ 21m at the pace so far
 · removed 56.5 MB of snapshots for / (stable: never diffed; --keep-snapshots keeps them)
 · measuring /api/types (16/32)
 · diffing snapshots for /api/types
-· 16 routes left · ≈ 16m at the pace so far
+· 16 routes left · ≈ 20m at the pace so far
 · measuring /blog (17/32)
-· 15 routes left · ≈ 15m at the pace so far
-· removed 55.4 MB of snapshots for /blog (stable: never diffed; --keep-snapshots keeps them)
+· 15 routes left · ≈ 18m at the pace so far
+· removed 55.5 MB of snapshots for /blog (stable: never diffed; --keep-snapshots keeps them)
 · measuring /guides (18/32)
-· 14 routes left · ≈ 13m at the pace so far
+· 14 routes left · ≈ 16m at the pace so far
 · removed 55.4 MB of snapshots for /guides (stable: never diffed; --keep-snapshots keeps them)
 · measuring /launch-week (19/32)
-· 13 routes left · ≈ 12m at the pace so far
+· 13 routes left · ≈ 14m at the pace so far
 · removed 55.4 MB of snapshots for /launch-week (stable: never diffed; --keep-snapshots keeps them)
-· measuring /llms-charts.txt (20/32)
+· measuring /props (20/32)
+· 12 routes left · ≈ 12m at the pace so far
+· removed 55.4 MB of snapshots for /props (stable: never diffed; --keep-snapshots keeps them)
+· measuring /shipped (21/32)
+· 11 routes left · ≈ 11m at the pace so far
+· removed 55.4 MB of snapshots for /shipped (stable: never diffed; --keep-snapshots keeps them)
+· measuring /showcase (22/32)
+· 10 routes left · ≈ 10m at the pace so far
+· removed 55.4 MB of snapshots for /showcase (stable: never diffed; --keep-snapshots keeps them)
+· measuring /llms-charts.txt (23/32)
 · diffing snapshots for /llms-charts.txt
-· 12 routes left · ≈ 11m at the pace so far
-· measuring /llms-component (21/32)
-· withdrawing /llms-component verdict: evidence does not support it
+· 9 routes left · ≈ 9m at the pace so far
+· measuring /llms-component (24/32)
 · diffing snapshots for /llms-component
-· queued the re-measurement of /llms-component (21/32) (the first pass could not call it): every route gets its first pass before any repetition
-· 11 routes left · ≈ 10m at the pace so far
-· measuring /llms-components.txt (22/32)
+· queued the re-measurement of /llms-component (24/32) (the first pass could not call it): every route gets its first pass before any repetition
+· 8 routes left · ≈ 8m at the pace so far
+· measuring /llms-components.txt (25/32)
 · diffing snapshots for /llms-components.txt
-· 10 routes left · ≈ 9m at the pace so far
-· measuring /llms-full.txt (23/32)
+· 7 routes left · ≈ 7m at the pace so far
+· measuring /llms-full.txt (26/32)
 · diffing snapshots for /llms-full.txt
-· 9 routes left · ≈ 8m at the pace so far
-· measuring /llms-styling.txt (24/32)
+· 6 routes left · ≈ 6m at the pace so far
+· measuring /llms-styling.txt (27/32)
 · diffing snapshots for /llms-styling.txt
-· 8 routes left · ≈ 7m at the pace so far
-· measuring /llms-theming.txt (25/32)
+· 5 routes left · ≈ 5m at the pace so far
+· measuring /llms-theming.txt (28/32)
 · withdrawing /llms-theming.txt verdict: evidence does not support it
 · diffing snapshots for /llms-theming.txt
-· queued the re-measurement of /llms-theming.txt (25/32) (the first pass could not call it): every route gets its first pass before any repetition
-· 7 routes left · ≈ 6m at the pace so far
-· measuring /llms-v3-migration.txt (26/32)
+· queued the re-measurement of /llms-theming.txt (28/32) (the first pass could not call it): every route gets its first pass before any repetition
+· 4 routes left · ≈ 4m at the pace so far
+· measuring /llms-v3-migration.txt (29/32)
 · withdrawing /llms-v3-migration.txt verdict: evidence does not support it
 · diffing snapshots for /llms-v3-migration.txt
-· queued the re-measurement of /llms-v3-migration.txt (26/32) (the first pass could not call it): every route gets its first pass before any repetition
-· 6 routes left · ≈ 5m at the pace so far
-· measuring /llms.txt (27/32)
-· diffing snapshots for /llms.txt
-· 5 routes left · ≈ 4m at the pace so far
-· measuring /props (28/32)
-· 4 routes left · ≈ 3m at the pace so far
-· removed 55.4 MB of snapshots for /props (stable: never diffed; --keep-snapshots keeps them)
-· measuring /robots.txt (29/32)
-· diffing snapshots for /robots.txt
+· queued the re-measurement of /llms-v3-migration.txt (29/32) (the first pass could not call it): every route gets its first pass before any repetition
 · 3 routes left · ≈ 3m at the pace so far
-· measuring /shipped (30/32)
+· measuring /llms.txt (30/32)
+· diffing snapshots for /llms.txt
 · 2 routes left · ≈ 2m at the pace so far
-· removed 55.4 MB of snapshots for /shipped (stable: never diffed; --keep-snapshots keeps them)
-· measuring /showcase (31/32)
-· diffing snapshots for /showcase
-· 1 route left · ≈ 50s at the pace so far
+· measuring /robots.txt (31/32)
+· diffing snapshots for /robots.txt
+· 1 route left · ≈ 54s at the pace so far
 · measuring /sitemap.xml (32/32)
 · withdrawing /sitemap.xml verdict: evidence does not support it
 · diffing snapshots for /sitemap.xml
 · queued the re-measurement of /sitemap.xml (32/32) (the first pass could not call it): every route gets its first pass before any repetition
-· measuring the deferred /guides/[slug] (11/32): 9 min of the budget are left
-· /guides/[slug] has no sample params: requesting the 16 path(s) the build prerendered for it, in turn (params with "{n}" in next-leak.config.json reach the ones it did not)
-· measuring /guides/[slug] (11/32) as /guides/component-bundle-optimization
-· diffing snapshots for /guides/[slug]
-· not measuring /playground (13/32): its first pass would take about 7 min at 20.0 req/s and 7 min of the 30 min budget were left after the other routes — --requests lowers it, --all measures every route without a budget
-· not measuring /blog/[slug] (9/32): its first pass would take about 11 min at 12.5 req/s and 7 min of the 30 min budget were left after the other routes — --requests lowers it, --all measures every route without a budget
-· not measuring /docs/[...slug] (10/32): its first pass would take about 26 min at 5.3 req/s and 7 min of the 30 min budget were left after the other routes — --requests lowers it, --all measures every route without a budget
-· not measuring /og (12/32): its first pass would take about 54 min at 2.5 req/s and 7 min of the 30 min budget were left after the other routes — --requests lowers it, --all measures every route without a budget
-· repeating /shipped/[slug] (1/5 queued): the first pass could not call it
-· re-measuring /shipped/[slug] with 8 cycles: the first pass could not call it (≈ 2m at the pace of the first pass)
-· diffing snapshots for /shipped/[slug]
-· repeating /llms-component (2/5 queued): the first pass could not call it
-· re-measuring /llms-component with 8 cycles: the first pass could not call it (≈ 70s at the pace of the first pass)
-· repeating /llms-theming.txt (3/5 queued): the first pass could not call it
-· re-measuring /llms-theming.txt with 8 cycles: the first pass could not call it (≈ 73s at the pace of the first pass)
+· measuring the deferred /playground (13/32): 9 min of the budget are left
+· measuring /playground (13/32)
+· cycle 1: 804 of 2000 requests answered in 60s (13.4 req/s), about 2 min for the phase at that rate
+· not measuring /playground (13/32): its first pass would take about 10 min at 13.8 req/s and 7 min of the 30 min budget were left after the other routes — --requests lowers it, --all measures every route without a budget
+· not measuring /blog/[slug] (9/32): its first pass would take about 11 min at 13.3 req/s and 7 min of the 30 min budget were left after the other routes — --requests lowers it, --all measures every route without a budget
+· not measuring /docs/[...slug] (10/32): its first pass would take about 26 min at 5.1 req/s and 7 min of the 30 min budget were left after the other routes — --requests lowers it, --all measures every route without a budget
+· not measuring /og (12/32): its first pass would take about 51 min at 2.6 req/s and 7 min of the 30 min budget were left after the other routes — --requests lowers it, --all measures every route without a budget
+· repeating /llms-component (1/4 queued): the first pass could not call it
+· re-measuring /llms-component with 8 cycles: the first pass could not call it (≈ 77s at the pace of the first pass)
+· diffing snapshots for /llms-component
+· repeating /llms-theming.txt (2/4 queued): the first pass could not call it
+· re-measuring /llms-theming.txt with 8 cycles: the first pass could not call it (≈ 70s at the pace of the first pass)
 · diffing snapshots for /llms-theming.txt
-· repeating /llms-v3-migration.txt (4/5 queued): the first pass could not call it
-· re-measuring /llms-v3-migration.txt with 8 cycles: the first pass could not call it (≈ 77s at the pace of the first pass)
-· diffing snapshots for /llms-v3-migration.txt
-· not repeating /sitemap.xml (5/5 queued): the re-measurement would end after the 30 min time budget — raise --budget, or --all to measure without one
-· removed 112.9 MB of snapshots for /llms-component (stable: never diffed; --keep-snapshots keeps them)
+· repeating /llms-v3-migration.txt (3/4 queued): the first pass could not call it
+· re-measuring /llms-v3-migration.txt with 8 cycles: the first pass could not call it (≈ 70s at the pace of the first pass)
+· repeating /sitemap.xml (4/4 queued): the first pass could not call it
+· re-measuring /sitemap.xml with 8 cycles: the first pass could not call it (≈ 71s at the pace of the first pass)
+· removed 112.9 MB of snapshots for /llms-v3-migration.txt (stable: never diffed; --keep-snapshots keeps them)
+· removed 112.9 MB of snapshots for /sitemap.xml (stable: never diffed; --keep-snapshots keeps them)
 next-leak — /tmp/apps/chakra/apps/www
 
-  ✔ /  stable  (+0.11 MB/1000 req)  heap 64.4 MB → 62.9 MB → 63.0 MB → 63.4 MB → 63.5 MB
+  ✔ /  stable  (+0.10 MB/1000 req)  heap 64.4 MB → 62.9 MB → 63.0 MB → 63.4 MB → 63.5 MB
   – /api/example/[id]  skipped: needs sample params for dynamic segments (next-leak.config.json)
-  ~ /api/search  saturating  (+0.28 MB/1000 req)  heap 89.8 MB → 74.8 MB → 75.8 MB → 76.3 MB → 76.6 MB
+  ~ /api/search  saturating  (+0.28 MB/1000 req)  heap 89.8 MB → 74.9 MB → 75.8 MB → 76.3 MB → 76.5 MB
       growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
-      ↳ new [code] (code) 1.8 MB in 268 objects — #code[.code]
-      ↳ grown [object] Server 0.1 MB — system / Map#object shape[.prototype] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer]
-      ↳ new [code]  0.1 MB in 12 objects — (code)#code[.instruction_stream] <- system / CodeWrapper#hidden[.0] <- system / WeakArrayList#hidden[.14] <- system / Map#object shape[.dependent_code] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer]
-  ~ /api/theme  saturating  (+0.30 MB/1000 req)  heap 67.6 MB → 65.9 MB → 67.1 MB → 67.6 MB → 67.8 MB
-      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      ▲ unreclaimed: held 2.71 MB of arrayBuffers between collections that a GC took back (2.7x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
       culprit: next (framework)
-      ↳ new [code] (code) 2.0 MB in 291 objects — next (framework)
+      ↳ new [code] (code) 1.9 MB in 276 objects — next (framework)
       ↳ grown [object] Server 0.1 MB — next (Next server) (framework)
       ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
-  – /api/theme/[...slug]  skipped: needs sample params for dynamic segments (next-leak.config.json)
-  ~ /api/types  saturating  (+0.26 MB/1000 req)  heap 67.5 MB → 65.9 MB → 66.8 MB → 67.2 MB → 67.4 MB
+  ~ /api/theme  saturating  (+0.31 MB/1000 req)  heap 67.5 MB → 65.9 MB → 67.0 MB → 67.7 MB → 67.8 MB
       growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
-      ↳ new [code] (code) 1.8 MB in 255 objects — #code[.code]
+      ↳ new [code] (code) 2.0 MB in 297 objects — #code[.code]
       ↳ grown [object] Server 0.1 MB — system / Map#object shape[.prototype] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer]
       ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
+  – /api/theme/[...slug]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  ~ /api/types  saturating  (+0.27 MB/1000 req)  heap 67.5 MB → 65.9 MB → 66.8 MB → 67.3 MB → 67.5 MB
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      culprit: next (Next server) (framework)
+      ↳ new [code] (code) 1.9 MB in 269 objects — next (Next server) (framework)
+      ↳ grown [object] Server 0.1 MB — next (Next server) (framework)
+      ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
   – /api/types/[component]  skipped: needs sample params for dynamic segments (next-leak.config.json)
-  ✔ /blog  stable  (+0.10 MB/1000 req)  heap 62.6 MB → 61.4 MB → 61.5 MB → 61.9 MB → 62.0 MB
+  ✔ /blog  stable  (+0.11 MB/1000 req)  heap 62.6 MB → 61.4 MB → 61.6 MB → 61.9 MB → 62.0 MB
   – /favicon.ico  skipped: static asset served by a generated handler — no user code to leak
-  ✔ /guides  stable  (+0.10 MB/1000 req)  heap 62.6 MB → 61.3 MB → 61.5 MB → 61.8 MB → 61.9 MB
-  ~ /guides/[slug]  saturating  (+0.37 MB/1000 req)  heap 158.4 MB → 163.7 MB → 165.1 MB → 165.8 MB → 166.0 MB
+  ✔ /guides  stable  (+0.10 MB/1000 req)  heap 62.5 MB → 61.3 MB → 61.5 MB → 61.8 MB → 62.0 MB
+  ~ /guides/[slug]  saturating  (+0.41 MB/1000 req)  heap 164.8 MB → 169.9 MB → 171.4 MB → 171.9 MB → 172.4 MB
       driven through ISR revalidation (caches each new key on its first request; without it the load would serve the cache) — this is Next's revalidation path, so a leak that only happens on the path your users take is not in this number
       growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
       the load served keys this route had never cached, so some of this growth is cache residency; bound it with {n%N} in next-leak.config.json
       on this route {n%N} does not isolate that: a bounded key set is served from the ISR cache, so the run would drive revalidation and measure a different path. Compare the two runs rather than trusting either number alone
-      ▲ unreclaimed: held 17.08 MB of arrayBuffers between collections that a GC took back (5.8x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
-      ↳ new [object] Object 3.5 MB in 7 objects — LRUNode#object[.data] <- LRUNode#object[.next] <- LRUNode#object[.next] <- LRUNode#object[.next] <- LRUNode#object[.next] <- LRUNode#object[.next] <- LRUNode#object[.next]
-      ↳ new [code] (code) 3.5 MB in 480 objects — next (framework)
-      ↳ new [object] Object 1.5 MB in 3 objects — LRUNode#object[.data] <- LRUNode#object[.prev] <- LRUNode#object[.prev] <- LRUNode#object[.prev] <- LRUNode#object[.prev] <- LRUNode#object[.prev] <- LRUNode#object[.prev]
-  ✔ /launch-week  stable  (+0.09 MB/1000 req)  heap 62.5 MB → 61.3 MB → 61.4 MB → 61.8 MB → 61.9 MB
-  ~ /llms-charts.txt  saturating  (+0.24 MB/1000 req)  heap 62.9 MB → 61.2 MB → 62.0 MB → 62.4 MB → 62.7 MB
+      ▲ unreclaimed: held 25.74 MB of arrayBuffers between collections that a GC took back (5.7x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      ↳ new [code] (code) 3.5 MB in 497 objects — next (framework)
+      ↳ new [object] Object 2.9 MB in 6 objects — LRUNode#object[.data] <- LRUNode#object[.prev] <- LRUNode#object[.prev] <- LRUNode#object[.prev] <- LRUNode#object[.prev] <- LRUNode#object[.prev] <- LRUNode#object[.prev]
+      ↳ new [object] Object 2.1 MB in 4 objects — LRUNode#object[.data] <- LRUNode#object[.next] <- LRUNode#object[.next] <- LRUNode#object[.next] <- LRUNode#object[.next] <- LRUNode#object[.next] <- LRUNode#object[.next]
+  ✔ /launch-week  stable  (+0.11 MB/1000 req)  heap 62.5 MB → 61.3 MB → 61.5 MB → 61.8 MB → 62.0 MB
+  ~ /llms-charts.txt  saturating  (+0.22 MB/1000 req)  heap 62.9 MB → 61.3 MB → 62.0 MB → 62.4 MB → 62.6 MB
       growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
-      ▲ unreclaimed: held 8.50 MB of arrayBuffers between collections that a GC took back (8.5x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
-      ↳ new [code] (code) 1.4 MB in 210 objects — #code[.code]
+      ▲ unreclaimed: held 9.17 MB of arrayBuffers between collections that a GC took back (9.2x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      ↳ new [code] (code) 1.3 MB in 191 objects — #code[.code]
       ↳ grown [object] Object 0.1 MB — next (Next server) (framework)
       ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
-  ✔ /llms-component  stable  (+0.07 MB/1000 req)  heap 62.9 MB → 61.8 MB → 62.0 MB → 62.5 MB → 62.7 MB → 62.7 MB → 62.8 MB → 62.9 MB → 62.8 MB  (resolved at 8 cycles)
-  – /llms-component/[component]  skipped: needs sample params for dynamic segments (next-leak.config.json)
-  ~ /llms-components.txt  saturating  (+0.26 MB/1000 req)  heap 59.5 MB → 61.3 MB → 62.3 MB → 62.6 MB → 62.9 MB
-      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
-      ▲ unreclaimed: held 26.44 MB of external memory between collections that a GC took back (4.9x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
-      ↳ new [code] (code) 1.6 MB in 243 objects — #code[.code]
-      ↳ grown [object] Object 0.1 MB — system / Map#object shape[.prototype] <- Server#object[.map] <- system / Map#object shape[.prototype] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer]
-      ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
-  ~ /llms-full.txt  saturating  (+0.21 MB/1000 req)  heap 59.5 MB → 61.3 MB → 62.1 MB → 62.4 MB → 62.6 MB
-      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
-      ▲ unreclaimed: held 10.66 MB of arrayBuffers between collections that a GC took back (4.8x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
-      ↳ new [code] (code) 1.4 MB in 219 objects — #code[.code]
-      ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
-      ↳ new [code]  0.0 MB — (code)#code[.instruction_stream] <- system / CodeWrapper#hidden[.0] <- system / WeakArrayList#hidden[.14] <- system / Map#object shape[.dependent_code] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer]
-  ~ /llms-styling.txt  saturating  (+0.20 MB/1000 req)  heap 62.9 MB → 61.4 MB → 62.0 MB → 62.4 MB → 62.6 MB
-      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
-      ▲ unreclaimed: held 8.51 MB of arrayBuffers between collections that a GC took back (8.5x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
-      ↳ new [code] (code) 1.3 MB in 200 objects — #code[.code]
-      ↳ grown [object] Object 0.1 MB — next (Next server) (framework)
-      ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
-  ~ /llms-theming.txt  saturating  (+0.08 MB/1000 req)  heap 62.9 MB → 61.7 MB → 62.0 MB → 62.4 MB → 62.6 MB → 62.8 MB → 62.7 MB → 62.9 MB → 62.8 MB  (resolved at 8 cycles)
+  ~ /llms-component  saturating  (+0.08 MB/1000 req)  heap 62.8 MB → 61.8 MB → 62.1 MB → 62.5 MB → 62.6 MB → 62.7 MB → 62.8 MB → 62.8 MB → 62.9 MB  (resolved at 8 cycles)
       growth is decelerating, not linear (0.15 MB/cycle, under the 256 KiB/cycle growth gate this run measures against) — the shape of a bounded store filling up rather than memory going missing
-      ▲ unreclaimed: held 6.77 MB of arrayBuffers between collections that a GC took back (6.8x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
-      ↳ new [code] (code) 1.4 MB in 208 objects — #code[.code]
-      ↳ grown [object] Object 0.2 MB — next (Next server) (framework)
+      ↳ new [code] (code) 1.5 MB in 212 objects — #code[.code]
+      ↳ grown [object] Object 0.2 MB — system / Map#object shape[.prototype] <- Server#object[.map] <- system / Map#object shape[.prototype] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer]
       ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
-  ~ /llms-v3-migration.txt  saturating  (+0.08 MB/1000 req)  heap 62.9 MB → 61.7 MB → 62.0 MB → 62.4 MB → 62.6 MB → 62.7 MB → 62.7 MB → 62.8 MB → 62.8 MB  (resolved at 8 cycles)
-      growth is decelerating, not linear (0.16 MB/cycle, under the 256 KiB/cycle growth gate this run measures against) — the shape of a bounded store filling up rather than memory going missing
-      ▲ unreclaimed: held 6.93 MB of arrayBuffers between collections that a GC took back (6.9x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
-      ↳ new [code] (code) 1.4 MB in 205 objects — #code[.code]
-      ↳ grown [object] Object 0.2 MB — next (Next server) (framework)
-      ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
-  ~ /llms.txt  saturating  (+0.14 MB/1000 req)  heap 62.8 MB → 61.8 MB → 62.2 MB → 62.5 MB → 62.6 MB
+  – /llms-component/[component]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  ~ /llms-components.txt  saturating  (+0.26 MB/1000 req)  heap 59.5 MB → 61.3 MB → 62.3 MB → 62.7 MB → 62.9 MB
       growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
-      ↳ new [code] (code) 1.4 MB in 204 objects — #code[.code]
+      ▲ unreclaimed: held 9.92 MB of arrayBuffers between collections that a GC took back (5.7x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      ↳ new [code] (code) 1.6 MB in 242 objects — #code[.code]
       ↳ grown [object] Object 0.1 MB — next (Next server) (framework)
+      ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
+  ~ /llms-full.txt  saturating  (+0.20 MB/1000 req)  heap 59.5 MB → 61.4 MB → 62.1 MB → 62.4 MB → 62.6 MB
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      ▲ unreclaimed: held 19.18 MB of arrayBuffers between collections that a GC took back (8.7x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      ↳ new [code] (code) 1.3 MB in 224 objects — #code[.code]
+      ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
+      ↳ new [code]  0.0 MB — (code)#code[.instruction_stream] <- system / CodeWrapper#hidden[.0] <- system / WeakArrayList#code[.1] <- system / AllocationSite#code[.dependent_code] <- system / FeedbackVector#code[.5] <- #code[.21] <- (code)#code[.instruction_stream]
+  ~ /llms-styling.txt  saturating  (+0.20 MB/1000 req)  heap 62.9 MB → 61.4 MB → 62.1 MB → 62.5 MB → 62.6 MB
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      ▲ unreclaimed: held 7.04 MB of arrayBuffers between collections that a GC took back (7.0x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      ↳ new [code] (code) 1.3 MB in 195 objects — #code[.code]
+      ↳ grown [object] Object 0.1 MB — next (Next server) (framework)
+      ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
+  ~ /llms-theming.txt  saturating  (+0.08 MB/1000 req)  heap 62.9 MB → 61.7 MB → 62.1 MB → 62.4 MB → 62.7 MB → 62.7 MB → 62.8 MB → 62.8 MB → 62.8 MB  (resolved at 8 cycles)
+      growth is decelerating, not linear (0.16 MB/cycle, under the 256 KiB/cycle growth gate this run measures against) — the shape of a bounded store filling up rather than memory going missing
+      ▲ unreclaimed: held 5.65 MB of arrayBuffers between collections that a GC took back (5.7x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      culprit: next (Next server) (framework)
+      ↳ new [code] (code) 1.4 MB in 207 objects — next (Next server) (framework)
+      ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
+      ↳ new [code] system / TrustedFixedArray 0.0 MB in 11 objects — (code)#code[.deoptimization_data] <- #code[.code]
+  ✔ /llms-v3-migration.txt  stable  (+0.07 MB/1000 req)  heap 62.8 MB → 61.8 MB → 62.0 MB → 62.4 MB → 62.6 MB → 62.7 MB → 62.8 MB → 62.7 MB → 62.8 MB  (resolved at 8 cycles)
+      ▲ unreclaimed: held 6.21 MB of arrayBuffers between collections that a GC took back (6.2x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  ~ /llms.txt  saturating  (+0.15 MB/1000 req)  heap 62.9 MB → 61.8 MB → 62.2 MB → 62.5 MB → 62.7 MB
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      ↳ new [code] (code) 1.3 MB in 193 objects — #code[.code]
+      ↳ grown [object] Object 0.1 MB — system / Map#object shape[.prototype] <- Server#object[.map] <- system / Map#object shape[.prototype] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer]
       ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
   – /llms.txt/[...slug]  skipped: needs sample params for dynamic segments (next-leak.config.json)
   ✔ /props  stable  (+0.10 MB/1000 req)  heap 62.4 MB → 61.2 MB → 61.3 MB → 61.7 MB → 61.8 MB
-  ~ /robots.txt  saturating  (+0.14 MB/1000 req)  heap 62.8 MB → 61.8 MB → 62.2 MB → 62.6 MB → 62.6 MB
+  ~ /robots.txt  saturating  (+0.13 MB/1000 req)  heap 62.9 MB → 61.8 MB → 62.5 MB → 62.7 MB → 62.6 MB
       growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
-      ↳ new [code] (code) 1.3 MB in 199 objects — #code[.code]
-      ↳ grown [object] Object 0.1 MB — next (framework)
+      culprit: next (Next server) (framework)
+      ↳ new [code] (code) 1.3 MB in 193 objects — next (Next server) (framework)
       ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
-  ✔ /shipped  stable  (+0.11 MB/1000 req)  heap 62.6 MB → 61.4 MB → 61.6 MB → 61.9 MB → 62.1 MB
-  ~ /shipped/[slug]  saturating  (+0.14 MB/1000 req)  heap 157.4 MB → 144.3 MB → 145.1 MB → 145.5 MB → 146.0 MB → 146.1 MB → 146.1 MB → 146.2 MB → 146.3 MB  (resolved at 8 cycles)
+      ↳ new [code]  0.0 MB — next (framework)
+  ✔ /shipped  stable  (+0.10 MB/1000 req)  heap 62.7 MB → 61.4 MB → 61.6 MB → 62.0 MB → 62.0 MB
+  ~ /shipped/[slug]  saturating  (+0.26 MB/1000 req)  heap 157.4 MB → 144.3 MB → 145.1 MB → 145.7 MB → 145.9 MB
       driven through ISR revalidation (caches each new key on its first request; without it the load would serve the cache) — this is Next's revalidation path, so a leak that only happens on the path your users take is not in this number
       growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
       the load served keys this route had never cached, so some of this growth is cache residency; bound it with {n%N} in next-leak.config.json
       on this route {n%N} does not isolate that: a bounded key set is served from the ISR cache, so the run would drive revalidation and measure a different path. Compare the two runs rather than trusting either number alone
-      ▲ unreclaimed: held 8.20 MB of arrayBuffers between collections that a GC took back (8.2x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      ▲ unreclaimed: held 7.35 MB of arrayBuffers between collections that a GC took back (7.4x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
       culprit: next (framework)
-      ↳ new [code] (code) 2.4 MB in 327 objects — #code[.code]
-      ↳ grown [array]  0.6 MB — next (framework) · 1 finding around it holds the same bytes
-      ↳ new [object] Object 0.4 MB — next (framework) · 1 finding around it holds the same bytes
-  ~ /showcase  saturating  (+0.10 MB/1000 req)  heap 62.6 MB → 61.3 MB → 61.6 MB → 61.8 MB → 61.9 MB
-      growth is decelerating, not linear (0.20 MB/cycle, under the 256 KiB/cycle growth gate this run measures against) — the shape of a bounded store filling up rather than memory going missing
-      ↳ new [code] (code) 1.0 MB in 153 objects — #code[.code]
-      ↳ grown [object] Object 0.1 MB — Server#object[.__proto__] <- system / Map#object shape[.prototype] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer]
-      ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
-  ? /sitemap.xml  inconclusive unconfirmed: the re-measurement did not fit in the time budget  (+0.14 MB/1000 req)  heap 62.8 MB → 61.8 MB → 62.0 MB → 62.4 MB → 62.6 MB
-      measured leak, withdrawn: the run did not observe what that verdict needs
-      ⚠ low confidence: growth of 0.29 MB/cycle barely clears the 0.25 MB threshold — raise --requests so the signal outgrows the noise
-      ⚠ low confidence: judged on 3 cycles, and its weakest grew 0.18 MB against a 0.25 MB gate — on that few cycles ordinary oscillation reaches that, and a repeat run often disagrees; measure more cycles to resolve it
-      culprit: next (Next server) (framework)
-      ↳ new [code] (code) 1.3 MB in 200 objects — next (Next server) (framework)
-      ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
-      ↳ new [code]  0.0 MB — next (Next server) (framework)
+      ↳ new [code] (code) 2.1 MB in 292 objects — #code[.code]
+      ↳ new [object] Object 0.8 MB in 2 objects — next (framework)
+      ↳ grown [array]  0.6 MB — apps/www/components/component-explorer.tsx (your code)
+  ✔ /showcase  stable  (+0.10 MB/1000 req)  heap 62.5 MB → 61.3 MB → 61.5 MB → 61.8 MB → 61.9 MB
+  ✔ /sitemap.xml  stable  (+0.07 MB/1000 req)  heap 62.9 MB → 61.8 MB → 62.0 MB → 62.4 MB → 62.7 MB → 62.6 MB → 62.7 MB → 62.8 MB → 62.8 MB  (resolved at 8 cycles)
 
 5 route(s) need sample params. Write this to next-leak.config.json in the app directory: Replace each REPLACE-ME with the shape of a value that exists in your app, and keep the `-{n}` after it: a fixed value measures one cache entry and reads as flat whatever the route retains.
   {
@@ -250,11 +237,10 @@ next-leak — /tmp/apps/chakra/apps/www
     }
   }
 
+note: 3 routes saturate along the same curve (about +0.22 MB/1000 req, ending near 63 MB: /llms-charts.txt, /llms-full.txt, /llms-styling.txt): growth that does not change with the route is the server they share filling its own caches, one finding rather than 3
+
 measured 22 of 32 discovered route(s) — 6 skipped, 4 not selected (budget): --all measures them; the rest is not a verdict about your app
 judged over 4 cycles (8 where resolved) × 2000 requests, growth gate 256 KiB/cycle (+0.13 MB/1000 req), heap cap 512 MB
-snapshots and run.json: /tmp/out-chakra-www/2026-12-09T23-05-54-250Z
-report: /tmp/out-chakra-www/2026-12-09T23-05-54-250Z/report.html
-
-hint: inconclusive means sustained sub-threshold growth — measure longer to resolve it:
-  next-leak /tmp/apps/chakra/apps/www --routes /sitemap.xml --cycles 8
-· 36 heap snapshot(s) kept under /tmp/out-chakra-www/2026-12-09T23-05-54-250Z: they hold what was in the process's memory (tokens, cookies, user data). Do not attach them to public issues; run.json is enough
+snapshots and run.json: /tmp/out-chakra/2026-12-10T02-29-15-525Z
+report: /tmp/out-chakra/2026-12-10T02-29-15-525Z/report.html
+· 31 heap snapshot(s) kept under /tmp/out-chakra/2026-12-10T02-29-15-525Z: they hold what was in the process's memory (tokens, cookies, user data). Do not attach them to public issues; run.json is enough
