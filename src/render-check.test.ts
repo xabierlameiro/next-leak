@@ -32,6 +32,15 @@ describe("inspectRender", () => {
     expect(message).toContain("React digest 3227098399");
   });
 
+  it("quotes the error the server logged with the digest", async () => {
+    const log = "⨯ Error: OG_IMAGE_SECRET is not configured\n    at a (x.js:1:1) {\n  digest: '3227098399'\n}\n";
+    const message = await inspectRender("http://127.0.0.1:1/x", undefined, html(ERRORED), undefined, () => log);
+    expect(message).toContain("(React digest 3227098399). The server logged: Error: OG_IMAGE_SECRET is not configured. Measuring");
+    expect(await inspectRender("http://127.0.0.1:1/x", undefined, html(ERRORED), undefined, () => "")).toContain(
+      "(React digest 3227098399). Measuring"
+    );
+  });
+
   it("names the call behind a not-found, forbidden or unauthorized page served with a 200", async () => {
     const page = (digest: string): string => ERRORED.split("3227098399").join(digest);
     const at = (digest: string) => inspectRender("http://127.0.0.1:1/x", undefined, html(page(digest)));

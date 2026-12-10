@@ -1,6 +1,6 @@
 import http from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
-import { createLoadProgress, diagnoseFailure, describeServerError, describeUnprerenderedParams, lastLogged, LoadError, runLoadPhase, slowRouteNote, usefulLogLine } from "./load.js";
+import { createLoadProgress, diagnoseFailure, describeServerError, describeUnprerenderedParams, lastLogged, loggedForDigest, LoadError, runLoadPhase, slowRouteNote, usefulLogLine } from "./load.js";
 
 let server: http.Server | undefined;
 
@@ -1017,6 +1017,21 @@ describe("a route that answers 5xx or 404 says what it answered", () => {
     expect(failure.message).toContain(". It said: db down");
     expect(failure.message).not.toContain("--connections");
   }, 60_000);
+});
+
+describe("loggedForDigest", () => {
+  const block = (message: string, digest: string) =>
+    [`⨯ ${message}`, "    at a (x.js:1:1)", "    at b (y.js:2:2) {", `  digest: '${digest}'`, "}", ""].join("\n");
+  it("quotes the message logged with the digest, not another error's", () => {
+    const log = block("Error: first", "111") + block("Error: OG_IMAGE_SECRET is not configured", "222");
+    expect(loggedForDigest(() => log, "222")).toBe(". The server logged: Error: OG_IMAGE_SECRET is not configured");
+    expect(loggedForDigest(() => log, "111")).toBe(". The server logged: Error: first");
+  });
+  it("appends nothing when the digest is not in the log", () => {
+    expect(loggedForDigest(() => block("Error: x", "111"), "11")).toBe("");
+    expect(loggedForDigest(() => "", "111")).toBe("");
+    expect(loggedForDigest(undefined, "111")).toBe("");
+  });
 });
 
 describe("lastLogged", () => {
