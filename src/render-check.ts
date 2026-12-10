@@ -11,10 +11,10 @@
  * the error fallback and 16.2.2 "did not reproduce".
  */
 
-/** The digest of the first server render error the HTML reports, or null. */
 import { loggedForDigest } from "./load.js";
 import { probeInit, ROUTE_CONFIG_FILE, type RouteRequest } from "./route-config.js";
 
+/** The digest of the first server render error the HTML reports, or null. */
 export function renderErrorDigest(html: string): string | null {
   const boundary = /\$RX\("[^"]*","([^"]+)"/.exec(html);
   if (boundary?.[1] !== undefined) {
