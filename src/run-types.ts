@@ -463,6 +463,18 @@ export type MeasurementContext = {
   confirmBudget: { remainingMs: number };
   /** The run's time budget, when one applies. */
   timeBudget?: { endsAtMs: number; minutes: number };
+  /**
+   * Set under a time budget: whether another route still waits for its first
+   * pass (then a pass over a fifth of the budget is put after them), and
+   * whether this is the run's only route (then a pass over the time left is
+   * measured anyway). With no route waiting, a pass projected over the time
+   * left is not run.
+   */
+  deferSlowPasses?: { othersWaiting: () => boolean; onlyRoute: () => boolean };
+  /** Connections a route deferred from its 10-connection retry starts at, by route path. */
+  startConnections?: ReadonlyMap<string, number>;
+  /** Heap limit (MB) a route deferred from its larger-heap retry starts at, by route path. */
+  startHeapMb?: ReadonlyMap<string, number>;
   /** Saves the route's best result so far, before a further pass starts. */
   checkpoint?: (inProgress: RouteReport) => Promise<void>;
 };
