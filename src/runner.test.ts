@@ -4247,6 +4247,89 @@ describe("time budget", () => {
     ]);
   });
 
+  describe("routes unchanged since the base run", () => {
+    /** Makes the app dir a Turbopack build whose routes each have a trace, so they get a hash. */
+    async function withTraces(appDir: string, paths: string[], edited: string[] = []): Promise<void> {
+      await writeFile(path.join(appDir, ".next", "turbopack"), "");
+      for (const p of paths) {
+        const dir = path.join(appDir, ".next", "server", `app${p}`);
+        await mkdir(dir, { recursive: true });
+        await writeFile(path.join(dir, "page.js"), `// ${p}${edited.includes(p) ? " edited" : ""}`);
+        await writeFile(path.join(dir, "page.js.nft.json"), JSON.stringify({ version: 1, files: [] }));
+      }
+    }
+
+    async function runWith(paths: string[], edited: string[], extra: Partial<Parameters<typeof runMeasurement>[0]>) {
+      const appDir = await makeAppDir(Object.fromEntries(paths.map((p) => [`${p}/page`, `app${p}/page.js`])));
+      await writeFile(
+        path.join(appDir, ".next", "prerender-manifest.json"),
+        JSON.stringify({
+          version: 4,
+          routes: Object.fromEntries(paths.map((p) => [p, { initialRevalidateSeconds: false, srcRoute: p }])),
+          dynamicRoutes: {},
+          preview: { previewModeId: "preview-id" },
+        })
+      );
+      await withTraces(appDir, paths, edited);
+      const events: string[] = [];
+      const progress: string[] = [];
+      let clockMs = 0;
+      const report = await runMeasurement(
+        { appDir, bootstrapPath: "/fake/bootstrap.js", onProgress: (m) => progress.push(m), ...extra },
+        {
+          ...makeDeps(events),
+          now: () => clockMs,
+          ritual: async (ritualOptions) => {
+            events.push(`ritual:${ritualOptions.route}`);
+            clockMs += 60_000;
+            return ritualResult(ritualOptions.route, [29 * MB, 31 * MB, 33 * MB, 35 * MB]);
+          },
+        }
+      );
+      return { report, progress, rituals: events.filter((e) => e.startsWith("ritual")) };
+    }
+
+    const paths = ["/a", "/b", "/c"];
+
+    it("writes contentHash on each route and leaves the unchanged ones for last, with a reason", async () => {
+      const { report: base } = await runWith(paths, [], {});
+      const baseHashes = new Map(base.routes.flatMap((r) => (r.contentHash === undefined ? [] : [[r.route, r.contentHash] as const])));
+      expect(baseHashes.size).toBe(3);
+      const history = new Map(paths.map((p) => [p, "stable"]));
+
+      const { report, rituals, progress } = await runWith(paths, ["/b"], {
+        budgetMs: 90_000,
+        history,
+        baseContentHashes: baseHashes,
+      });
+      expect(rituals).toEqual(["ritual:/b"]);
+      expect(progress).toContain(
+        "budget 1.5 min: 1 static page (one measured first), 2 routes unchanged since the base run"
+      );
+      const left = report.routes.filter((r) => r.status === "not-selected");
+      expect(left.map((r) => r.route)).toEqual(["/a", "/c"]);
+      expect(left[0]).toMatchObject({
+        tier: "unchanged",
+        reason:
+          "its code is the same as in the base run, which read stable, and the next route needed about 60s " +
+          "and only 30s of the 1.5 min budget were left — --all measures every route",
+      });
+      expect(left[0]).not.toHaveProperty("trend");
+      expect(report.routes.every((r) => /^[0-9a-f]{64}$/.test(r.contentHash ?? ""))).toBe(true);
+    });
+
+    it("measures every route when there is no budget", async () => {
+      const { report: base } = await runWith(paths, [], {});
+      const baseHashes = new Map(base.routes.map((r) => [r.route, r.contentHash!] as const));
+      const { report, rituals } = await runWith(paths, [], {
+        history: new Map(paths.map((p) => [p, "stable"])),
+        baseContentHashes: baseHashes,
+      });
+      expect(rituals).toHaveLength(3);
+      expect(report.routes.every((r) => r.status === "measured")).toBe(true);
+    });
+  });
+
   it("always measures the first route, however short the budget", async () => {
     const { rituals, report } = await run(["/a", "/b"], { budgetMs: 1 });
     expect(rituals).toEqual(["ritual:/a"]);

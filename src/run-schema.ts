@@ -53,6 +53,8 @@ const runSchema: Parser<Run> = z.looseObject({
       /** Concrete path a measured route was requested at, and where it came from when the app showed it. */
       requestPath: z.optional(z.string()),
       requestPathFrom: z.optional(z.string()),
+      /** Hash of the route's built code, on a Turbopack build. */
+      contentHash: z.optional(z.string()),
       trend: z.optional(
         z.looseObject({ verdict, growthPerCycle: z.number(), deltas: z.array(z.number()) })
       ),
@@ -84,6 +86,7 @@ export type RunRoute = {
   requestsPerCycle?: number | undefined;
   requestPath?: string | undefined;
   requestPathFrom?: string | undefined;
+  contentHash?: string | undefined;
   trend?: { [key: string]: unknown; verdict: TrendVerdict; growthPerCycle: number; deltas: number[] } | undefined;
   confidence?:
     | {

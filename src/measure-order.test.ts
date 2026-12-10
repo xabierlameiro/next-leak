@@ -170,4 +170,66 @@ describe("orderForMeasuring", () => {
     expect(routes.map((r) => r.path)).toEqual(["/b", "/a"]);
     expect(ordered.map((r) => r.path).sort()).toEqual(["/a", "/b"]);
   });
+
+  describe("unchanged since the base run", () => {
+    const hashes = (entries: Record<string, string>) => new Map(Object.entries(entries));
+    const stable = (...paths: string[]) => new Map(paths.map((p) => [p, "stable"]));
+
+    it("puts a route with the base run's hash and a stable base verdict after every other tier", () => {
+      const routes = ["/a", "/b", "/c", "/d"].map(page);
+      const ordered = orderForMeasuring(routes, {
+        modeOf: staticModes(["/b"]),
+        history: stable("/a", "/b", "/c", "/d"),
+        contentHashes: hashes({ "/a": "1", "/b": "2", "/c": "2", "/d": "1" }),
+        baseContentHashes: hashes({ "/a": "1", "/b": "1", "/c": "1", "/d": "9" }),
+      });
+      expect(tiers(ordered)).toEqual([
+        "per-request:/b",
+        "static-representative:/c",
+        "static-member:/d",
+        "unchanged:/a",
+      ]);
+    });
+
+    it("measures in the usual order when there is no hash on either side", () => {
+      const routes = ["/a", "/b"].map(page);
+      const base = { modeOf: staticModes(), history: stable("/a", "/b") };
+      const usual = tiers(orderForMeasuring(routes, base));
+      expect(tiers(orderForMeasuring(routes, { ...base, contentHashes: hashes({ "/a": "1" }) }))).toEqual(usual);
+      expect(tiers(orderForMeasuring(routes, { ...base, baseContentHashes: hashes({ "/a": "1" }) }))).toEqual(usual);
+    });
+
+    it("keeps a route whose base verdict was not stable in the history tier, whatever its hash", () => {
+      const routes = ["/a", "/b"].map(page);
+      const ordered = orderForMeasuring(routes, {
+        modeOf: staticModes(),
+        history: new Map([["/a", "leak"], ["/b", "saturating"]]),
+        contentHashes: hashes({ "/a": "1", "/b": "1" }),
+        baseContentHashes: hashes({ "/a": "1", "/b": "1" }),
+      });
+      expect(tiers(ordered)).toEqual(["history:/a", "history:/b"]);
+    });
+
+    it("keeps a route the base run never saw in the history tier", () => {
+      const routes = ["/a", "/new"].map(page);
+      const ordered = orderForMeasuring(routes, {
+        modeOf: staticModes(),
+        history: stable("/a"),
+        contentHashes: hashes({ "/a": "1", "/new": "1" }),
+        baseContentHashes: hashes({ "/a": "1" }),
+      });
+      expect(tiers(ordered)).toEqual(["history:/new", "unchanged:/a"]);
+    });
+
+    it("does not choose a representative among the unchanged routes", () => {
+      const routes = ["/a", "/b"].map(page);
+      const ordered = orderForMeasuring(routes, {
+        modeOf: staticModes(),
+        history: stable("/a", "/b"),
+        contentHashes: hashes({ "/a": "1", "/b": "2" }),
+        baseContentHashes: hashes({ "/a": "1", "/b": "1" }),
+      });
+      expect(tiers(ordered)).toEqual(["static-representative:/b", "unchanged:/a"]);
+    });
+  });
 });
