@@ -116,7 +116,7 @@ the measured routes in `run.json`.
 | App (app commit, next-leak commit) | Discovered | Measured | Not selected | Skipped | Failed | Wall time | Verdicts |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [mui-docs](reports/real-apps/mui-docs/) (`fe97453`, `399124d`) | 522 | 30 | 492 | 0 | 0 | 1776 s | 16 saturating, 8 pressure, 6 stable |
-| [supabase-www](reports/real-apps/supabase-www/) (`4af253c`, `399124d`) | 134 | 10 | 82 | 37 | 5 | 2074 s | 5 saturating, 3 stable, 2 leak |
+| [supabase-www](reports/real-apps/supabase-www/) (`4af253c`, `399124d`) | 134 | 10 | 82 | 37 | 5 | 2074 s | 5 saturating, 3 stable, 2 inconclusive |
 | [leerob-site](reports/real-apps/leerob-site/) (`c9893c6`, `83dc6f4`) | 5 | 5 | 0 | 0 | 0 | 225 s | 5 stable |
 | [react-dev](reports/real-apps/react-dev/) (`3d9862b`, `83dc6f4`) | 5 | 4 | 0 | 1 | 0 | 528 s | 3 stable, 1 saturating |
 | [nodejs-org](reports/real-apps/nodejs-org/) (`7ccee39`, `3e817de`) | 9 | 8 | 0 | 1 | 0 | 2087 s | 3 stable, 3 saturating, 2 pressure |
@@ -133,8 +133,8 @@ The run ended in 1776 s with exit code 0.
 **supabase-www.** 8 routes that run code per request were not selected: `/contribute` and
 `/partners` would take about 134 min at 1.0 req/s, `/blog/[slug]` about 71 min at 1.9 req/s,
 `/careers` about 11 min at 12.5 req/s. 74 static pages were not selected either, with 4 min
-left and kept for repetitions. `/go/[slug]` and `/go/[...slug]` read `leak` and are marked
-unconfirmed: the re-measurement did not fit in the budget. Two dynamic routes were measured at
+left and kept for repetitions. `/go/[slug]` and `/go/[...slug]` are reported `inconclusive`,
+unconfirmed: the first pass could not call them and the re-measurement did not fit in the budget. Two dynamic routes were measured at
 a `slug` taken from `/blog/[slug]`.
 
 **leerob-site.** All 5 routes were measured and read `stable`, in 225 s.
