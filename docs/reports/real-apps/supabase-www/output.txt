@@ -1,0 +1,280 @@
+· module registry: 0 modules · next 16.4.6
+· preflight: 87 of 104 routes answer 2xx
+· found a path for 5 of 15 dynamic route(s) with no sample params
+· 134 routes discovered · 92 measurable · estimated ≈ 40m–1.9h (one pass per route at 250 req/s; a route measured again, confirmed and settled can take 10× as long)
+· budget 30 min: 17 routes run code per request, 75 static pages (one measured first)
+· proxy on the nodejs runtime: it runs before every route it matches
+· skipping /.well-known/security.txt (1/134): rewrite to localhost:3001 — measuring it sends the run's load to that origin; pass --routes /.well-known/security.txt to measure it
+· failed /api-v2/contribute/threads (2/134): the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: {"error":"Failed to fetch threads"}. The server logged: 'Error: connect ECONNREFUSED 127.0.0.1:54321\n' +
+· skipping /api-v2/hubspot-meetings/book (3/134): the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+· failed /api-v2/luma-events (4/134): the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: {"error":"API configuration error"}. The server logged: No Luma API key configured (LUMA_API_KEY)
+· skipping /api-v2/md-404/[[...path]] (5/134): the route answers 404 to /api-v2/md-404 with no path after its prefix: it needs a path to serve — give it sample params under "routes" in next-leak.config.json
+· skipping /api-v2/md/[...slug] (6/134): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /api-v2/opt-out/[ref] (7/134): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /api-v2/submit-form-apply-to-supasquad (8/134): the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+· skipping /api-v2/submit-form-compute-waitlist (9/134): the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+· skipping /api-v2/submit-form-contact-sales (10/134): the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+· skipping /api-v2/submit-form-newsletter (11/134): the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+· skipping /api-v2/submit-form-security-newsletter (12/134): the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+· skipping /api-v2/submit-form-sos2025-newsletter (13/134): the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+· skipping /api-v2/submit-form-subprocessor-updates (14/134): the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+· skipping /api-v2/submit-form-talk-to-partnership (15/134): the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+· skipping /api-v2/ticket-og (16/134): the route answers 400: it rejects the request as sent, most often for a query string it requires — give it one under "query" in next-leak.config.json. It said: {"error":"missing username param"}
+· skipping /api/ai/docs (17/134): the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+· skipping /builderday (18/134): rewrite to builderday.vercel.app — measuring it sends the run's load to that origin; pass --routes /builderday to measure it
+· failed /changelog (19/134): the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. The server logged: Error: [@octokit/auth-app] appId option is required
+· skipping /changelog/[slug] (20/134): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /contribute/t/[id] (21/134): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /contribute/u/[id] (22/134): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /dashboard (23/134): rewrite to localhost:8082 — measuring it sends the run's load to that origin; pass --routes /dashboard to measure it
+· skipping /design-system (24/134): rewrite to localhost:3003 — measuring it sends the run's load to that origin; pass --routes /design-system to measure it
+· skipping /evals (25/134): rewrite to supabase-evals.vercel.app — measuring it sends the run's load to that origin; pass --routes /evals to measure it
+· skipping /humans.txt (26/134): rewrite to localhost:3001 — measuring it sends the run's load to that origin; pass --routes /humans.txt to measure it
+· skipping /kb (27/134): rewrite to localhost:3008 — measuring it sends the run's load to that origin; pass --routes /kb to measure it
+· skipping /launch-week (28/134): rewrite to launch-week-16.vercel.app — measuring it sends the run's load to that origin; pass --routes /launch-week to measure it
+· skipping /launch-week.md (29/134): rewrite to launch-week-16.vercel.app — measuring it sends the run's load to that origin; pass --routes /launch-week.md to measure it
+· skipping /launch-week/tickets/[username] (30/134): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /lawyers.txt (31/134): rewrite to localhost:3001 — measuring it sends the run's load to that origin; pass --routes /lawyers.txt to measure it
+· skipping /library (32/134): rewrite to localhost:3004 — measuring it sends the run's load to that origin; pass --routes /library to measure it
+· failed /llms-full.txt (33/134): the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. The server logged: [cause]: Error: connect ECONNREFUSED 127.0.0.1:3001
+· failed /llms.txt (34/134): the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. The server logged: [cause]: Error: connect ECONNREFUSED 127.0.0.1:3001
+· skipping /llms/[slug] (35/134): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /migrate/instantdb (36/134): rewrite to instantdb-to-supabase.vercel.app — measuring it sends the run's load to that origin; pass --routes /migrate/instantdb to measure it
+· skipping /new-docs (37/134): rewrite to localhost:3010 — measuring it sends the run's load to that origin; pass --routes /new-docs to measure it
+· skipping /new-docs/ (38/134): rewrite to localhost:3010 — measuring it sends the run's load to that origin; pass --routes /new-docs/ to measure it
+· skipping /openapi.json (39/134): rewrite to api.supabase.com — measuring it sends the run's load to that origin; pass --routes /openapi.json to measure it
+· skipping /opt-out/[ref] (40/134): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /partners/[slug] (41/134): needs sample params for dynamic segments (next-leak.config.json)
+· skipping /partners/catalog/[slug] (42/134): needs sample params for dynamic segments (next-leak.config.json)
+· measuring /api-v2/blog-posts (43/134)
+· 25 routes left · ≈ 28m at the pace so far
+· removed 197.8 MB of snapshots for /api-v2/blog-posts (stable: never diffed; --keep-snapshots keeps them)
+· measuring /api-v2/hubspot-meetings/[slug] (44/134) as /api-v2/hubspot-meetings/automatic-embeddings (param "slug" from /blog/[slug]), 10 paths in turn
+· 24 routes left · ≈ 28m at the pace so far
+· removed 193.4 MB of snapshots for /api-v2/hubspot-meetings/[slug] (stable: never diffed; --keep-snapshots keeps them)
+· measuring /api-v2/hubspot-meetings/[slug]/availability (45/134) as /api-v2/hubspot-meetings/automatic-embeddings/availability (param "slug" from /blog/[slug]), 10 paths in turn
+· 22 routes left · ≈ 25m at the pace so far
+· removed 193.4 MB of snapshots for /api-v2/hubspot-meetings/[slug]/availability (stable: never diffed; --keep-snapshots keeps them)
+· measuring /blog (46/134)
+· deferring /blog (46/134): it answers 3.9 req/s, so its pass would take about 35 min of the 30 min budget — measuring it after the other routes
+· /blog/[slug] has no sample params: requesting the 50 path(s) the build prerendered for it, in turn (params with "{n}" in next-leak.config.json reach the ones it did not)
+· measuring /blog/[slug] (47/134) as /blog/1-the-supabase-hackathon
+· deferring /blog/[slug] (47/134): it answers 1.9 req/s, so its pass would take about 71 min of the 30 min budget — measuring it after the other routes
+· measuring /blog/authors/[author] (48/134) as /blog/authors/ant_wilson (linked from /blog/1-the-supabase-hackathon)
+· deferring /blog/authors/[author] (48/134): it answers 4.0 req/s, so its pass would take about 34 min of the 30 min budget — measuring it after the other routes
+· measuring /blog/categories/[category] (49/134) as /blog/categories/product (linked from /blog), 6 paths in turn
+· deferring /blog/categories/[category] (49/134): it answers 3.9 req/s, so its pass would take about 35 min of the 30 min budget — measuring it after the other routes
+· measuring /blog/tags/[tag] (50/134) as /blog/tags/launch-week (linked from /blog/1-the-supabase-hackathon), 2 paths in turn
+· deferring /blog/tags/[tag] (50/134): it answers 3.5 req/s, so its pass would take about 39 min of the 30 min budget — measuring it after the other routes
+· measuring /careers (51/134)
+· deferring /careers (51/134): it answers 12.5 req/s, so its pass would take about 11 min of the 30 min budget — measuring it after the other routes
+· measuring /contribute (52/134)
+· deferring /contribute (52/134): it answers 1.0 req/s, so its pass would take about 134 min of the 30 min budget — measuring it after the other routes
+· measuring /events (53/134)
+· withdrawing /events verdict: evidence does not support it
+· diffing snapshots for /events
+· queued the re-measurement of /events (53/134) (the first pass could not call it): every route gets its first pass before any repetition
+· 16 routes left · ≈ 20m at the pace so far
+· /go/[...slug] has no sample params: requesting the 35 path(s) the build prerendered for it, in turn (params with "{n}" in next-leak.config.json reach the ones it did not)
+· measuring /go/[...slug] (54/134) as /go/accenture-reinvention-2026/contest
+· withdrawing /go/[...slug] verdict: evidence does not support it
+· diffing snapshots for /go/[...slug]
+· queued the re-measurement of /go/[...slug] (54/134) (the first pass could not call it): every route gets its first pass before any repetition
+· 12 routes left · ≈ 18m at the pace so far — /go/[...slug] served 84.7 req/s, not the 250 the estimate assumed
+· /go/[slug] has no sample params: requesting the 9 path(s) the build prerendered for it, in turn (params with "{n}" in next-leak.config.json reach the ones it did not)
+· measuring /go/[slug] (55/134) as /go/ask-supabase-select
+· withdrawing /go/[slug] verdict: evidence does not support it
+· diffing snapshots for /go/[slug]
+· queued the re-measurement of /go/[slug] (55/134) (the first pass could not call it): every route gets its first pass before any repetition
+· 10 routes left · ≈ 16m at the pace so far
+· measuring /launch-week/15 (56/134)
+· /launch-week/15 (56/134) timed out under 100 connections (98 of 2000 requests): measuring it again with 10
+· diffing snapshots for /launch-week/15
+· 6 routes left · ≈ 12m at the pace so far — /launch-week/15 served 53.1 req/s, not the 250 the estimate assumed
+· measuring /open-source (57/134)
+· diffing snapshots for /open-source
+· 6 routes left · ≈ 11m at the pace so far
+· measuring /partners (58/134)
+· deferring /partners (58/134): it answers 1.0 req/s, so its pass would take about 134 min of the 30 min budget — measuring it after the other routes
+· measuring /partners/catalog (59/134)
+· /partners/catalog (59/134) timed out under 100 connections (76 of 2000 requests): measuring it again with 10
+· diffing snapshots for /partners/catalog
+· 3 routes left · ≈ 6m at the pace so far — /partners/catalog served 63.6 req/s, not the 250 the estimate assumed
+· measuring / (60/134)
+· / (60/134) timed out under 100 connections (68 of 2000 requests): measuring it again with 10
+· diffing snapshots for /
+· 1 route left · ≈ 2m at the pace so far — / served 80.2 req/s, not the 250 the estimate assumed
+· 4 min of the 30 min budget are left, kept for the repetitions already queued: 74 routes not selected — --all measures every route
+· not measuring /careers (51/134): its first pass would take about 11 min at 12.5 req/s and 4 min of the 30 min budget were left after the other routes — --requests lowers it, --all measures every route without a budget
+· not measuring /blog/authors/[author] (48/134): its first pass would take about 34 min at 4.0 req/s and 4 min of the 30 min budget were left after the other routes — --requests lowers it, --all measures every route without a budget
+· not measuring /blog/categories/[category] (49/134): its first pass would take about 35 min at 3.9 req/s and 4 min of the 30 min budget were left after the other routes — --requests lowers it, --all measures every route without a budget
+· not measuring /blog (46/134): its first pass would take about 35 min at 3.9 req/s and 4 min of the 30 min budget were left after the other routes — --requests lowers it, --all measures every route without a budget
+· not measuring /blog/tags/[tag] (50/134): its first pass would take about 39 min at 3.5 req/s and 4 min of the 30 min budget were left after the other routes — --requests lowers it, --all measures every route without a budget
+· not measuring /blog/[slug] (47/134): its first pass would take about 71 min at 1.9 req/s and 4 min of the 30 min budget were left after the other routes — --requests lowers it, --all measures every route without a budget
+· not measuring /partners (58/134): its first pass would take about 134 min at 1.0 req/s and 4 min of the 30 min budget were left after the other routes — --requests lowers it, --all measures every route without a budget
+· not measuring /contribute (52/134): its first pass would take about 134 min at 1.0 req/s and 4 min of the 30 min budget were left after the other routes — --requests lowers it, --all measures every route without a budget
+· repeating /events (1/3 queued): the first pass could not call it
+· re-measuring /events with 8 cycles: the first pass could not call it (≈ 2m at the pace of the first pass)
+· diffing snapshots for /events
+· not repeating /go/[...slug] (2/3 queued): the re-measurement would end after the 30 min time budget — raise --budget, or --all to measure without one
+· not repeating /go/[slug] (3/3 queued): the re-measurement would end after the 30 min time budget — raise --budget, or --all to measure without one
+next-leak — /tmp/apps/supabase/apps/www
+
+  ~ /  saturating  (+0.28 MB/1000 req)  heap 135.0 MB → 142.1 MB → 143.3 MB → 143.7 MB → 143.8 MB
+      loaded with 10 connections: the run's own setting timed out on this route. Retained growth reads the same; peaks under load are lower than they would be at full concurrency
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      culprit: Next.js/runtime internals
+      ↳ new [code] /tmp/apps/supabase/apps/www/.next/standalone/apps/www/.next/ 9.4 MB in 51 objects — acorn-jsx (dependency)
+      ↳ new [string] !function(){try{var a="u">typeof window?window:"u">typeof gl 8.4 MB — Next.js/runtime internals · 1 finding around it holds the same bytes
+      ↳ new [code] /tmp/apps/supabase/apps/www/.next/standalone/apps/www/.next/ 3.2 MB in 18 objects — Next.js/runtime internals
+  – /.well-known/security.txt  skipped: rewrite to localhost:3001 — measuring it sends the run's load to that origin; pass --routes /.well-known/security.txt to measure it
+  ✔ /api-v2/blog-posts  stable  (+0.00 MB/1000 req)  heap 136.0 MB → 154.4 MB → 151.6 MB → 150.6 MB → 150.9 MB
+  ✖ /api-v2/contribute/threads  failed: the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: {"error":"Failed to fetch threads"}. The server logged: 'Error: connect ECONNREFUSED 127.0.0.1:54321\n' +
+  ✔ /api-v2/hubspot-meetings/[slug]  stable  (+0.00 MB/1000 req)  heap 127.6 MB → 149.1 MB → 143.1 MB → 142.9 MB → 143.0 MB
+      measured at /api-v2/hubspot-meetings/automatic-embeddings (param "slug" from /blog/[slug]): no config or prerender entry named a path for it
+  ✔ /api-v2/hubspot-meetings/[slug]/availability  stable  (+0.00 MB/1000 req)  heap 127.6 MB → 149.2 MB → 143.1 MB → 142.8 MB → 143.0 MB
+      measured at /api-v2/hubspot-meetings/automatic-embeddings/availability (param "slug" from /blog/[slug]): no config or prerender entry named a path for it
+  – /api-v2/hubspot-meetings/book  skipped: the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+  ✖ /api-v2/luma-events  failed: the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: {"error":"API configuration error"}. The server logged: No Luma API key configured (LUMA_API_KEY)
+  – /api-v2/md-404/[[...path]]  skipped: the route answers 404 to /api-v2/md-404 with no path after its prefix: it needs a path to serve — give it sample params under "routes" in next-leak.config.json
+  – /api-v2/md/[...slug]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  – /api-v2/opt-out/[ref]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  – /api-v2/submit-form-apply-to-supasquad  skipped: the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+  – /api-v2/submit-form-compute-waitlist  skipped: the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+  – /api-v2/submit-form-contact-sales  skipped: the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+  – /api-v2/submit-form-newsletter  skipped: the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+  – /api-v2/submit-form-security-newsletter  skipped: the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+  – /api-v2/submit-form-sos2025-newsletter  skipped: the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+  – /api-v2/submit-form-subprocessor-updates  skipped: the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+  – /api-v2/submit-form-talk-to-partnership  skipped: the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+  – /api-v2/ticket-og  skipped: the route answers 400: it rejects the request as sent, most often for a query string it requires — give it one under "query" in next-leak.config.json. It said: {"error":"missing username param"}
+  – /api/ai/docs  skipped: the route answers 405 to GET: it has no GET handler to measure — name the method it does export, and the body it reads, under "requests" in next-leak.config.json
+  – /builderday  skipped: rewrite to builderday.vercel.app — measuring it sends the run's load to that origin; pass --routes /builderday to measure it
+  ✖ /changelog  failed: the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. The server logged: Error: [@octokit/auth-app] appId option is required
+  – /changelog/[slug]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  – /contribute/t/[id]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  – /contribute/u/[id]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  – /dashboard  skipped: rewrite to localhost:8082 — measuring it sends the run's load to that origin; pass --routes /dashboard to measure it
+  – /design-system  skipped: rewrite to localhost:3003 — measuring it sends the run's load to that origin; pass --routes /design-system to measure it
+  – /evals  skipped: rewrite to supabase-evals.vercel.app — measuring it sends the run's load to that origin; pass --routes /evals to measure it
+  ~ /events  saturating  (+0.13 MB/1000 req)  heap 164.4 MB → 151.3 MB → 152.2 MB → 152.6 MB → 152.8 MB → 152.9 MB → 153.0 MB → 153.1 MB → 153.1 MB  (resolved at 8 cycles)
+      driven through ISR revalidation (revalidates every 300s; without it the load would serve the cache) — this is Next's revalidation path, so a leak that only happens on the path your users take is not in this number
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      the load served keys this route had never cached, so some of this growth is cache residency; bound it with {n%N} in next-leak.config.json
+      on this route {n%N} does not isolate that: a bounded key set is served from the ISR cache, so the run would drive revalidation and measure a different path. Compare the two runs rather than trusting either number alone
+      ↳ new [code] (code) 2.0 MB in 267 objects — #code[.code]
+      ↳ grown [object] Object 0.9 MB — Next.js/runtime internals
+      ↳ new [object] Object 0.2 MB — next (framework) · 1 finding around it holds the same bytes
+  ? /go/[...slug]  inconclusive unconfirmed: the re-measurement did not fit in the time budget  (+0.44 MB/1000 req)  heap 162.4 MB → 160.6 MB → 162.0 MB → 162.5 MB → 163.2 MB
+      driven through ISR revalidation (caches each new key on its first request; without it the load would serve the cache) — this is Next's revalidation path, so a leak that only happens on the path your users take is not in this number
+      the load served keys this route had never cached, so some of this growth is cache residency; bound it with {n%N} in next-leak.config.json
+      on this route {n%N} does not isolate that: a bounded key set is served from the ISR cache, so the run would drive revalidation and measure a different path. Compare the two runs rather than trusting either number alone
+      measured leak, withdrawn: the run did not observe what that verdict needs
+      ⚠ low confidence: judged on 3 cycles, and its weakest grew 0.48 MB against a 0.25 MB gate — on that few cycles ordinary oscillation reaches that, and a repeat run often disagrees; measure more cycles to resolve it
+      ⚠ low confidence: every request asked this ISR route for a key it had never cached, so storing them is part of the 0.88 MB/cycle — and here the usual remedy does not apply: bounding the keys ({n%N}) hands the requests back to the ISR cache, so the run would drive revalidation and measure Next's other path rather than a cleaner version of this one. Run it both ways and compare before attributing this to anyone
+      ▲ unreclaimed: held 10.96 MB of arrayBuffers between collections that a GC took back (2.1x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      culprit: next (framework)
+      ↳ new [code] (code) 4.5 MB in 567 objects — next (framework)
+      ↳ new [object] Object 1.4 MB in 21 objects — LRUNode#object[.data] <- LRUNode#object[.next] <- LRUNode#object[.next] <- LRUNode#object[.next] <- LRUNode#object[.next] <- LRUNode#object[.next] <- LRUNode#object[.next]
+      ↳ new [object] Object 1.0 MB in 13 objects — LRUNode#object[.data] <- LRUNode#object[.prev] <- LRUNode#object[.prev] <- LRUNode#object[.prev] <- LRUNode#object[.prev] <- LRUNode#object[.prev] <- LRUNode#object[.prev]
+  ? /go/[slug]  inconclusive unconfirmed: the re-measurement did not fit in the time budget  (+0.40 MB/1000 req)  heap 162.1 MB → 159.1 MB → 160.3 MB → 160.9 MB → 161.5 MB
+      driven through ISR revalidation (revalidates every 30s; without it the load would serve the cache) — this is Next's revalidation path, so a leak that only happens on the path your users take is not in this number
+      the load served keys this route had never cached, so some of this growth is cache residency; bound it with {n%N} in next-leak.config.json
+      on this route {n%N} does not isolate that: a bounded key set is served from the ISR cache, so the run would drive revalidation and measure a different path. Compare the two runs rather than trusting either number alone
+      measured leak, withdrawn: the run did not observe what that verdict needs
+      ⚠ low confidence: judged on 3 cycles, and its weakest grew 0.62 MB against a 0.25 MB gate — on that few cycles ordinary oscillation reaches that, and a repeat run often disagrees; measure more cycles to resolve it
+      ⚠ low confidence: every request asked this ISR route for a key it had never cached, so storing them is part of the 0.80 MB/cycle — and here the usual remedy does not apply: bounding the keys ({n%N}) hands the requests back to the ISR cache, so the run would drive revalidation and measure Next's other path rather than a cleaner version of this one. Run it both ways and compare before attributing this to anyone
+      ▲ unreclaimed: held 6.92 MB of arrayBuffers between collections that a GC took back (1.6x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      culprit: next (framework)
+      ↳ new [code] (code) 3.5 MB in 430 objects — next (framework)
+      ↳ grown [object] Object 0.6 MB — Next.js/runtime internals
+      ↳ new [object] Object 0.5 MB in 2 objects — next (framework)
+  – /humans.txt  skipped: rewrite to localhost:3001 — measuring it sends the run's load to that origin; pass --routes /humans.txt to measure it
+  – /kb  skipped: rewrite to localhost:3008 — measuring it sends the run's load to that origin; pass --routes /kb to measure it
+  – /launch-week  skipped: rewrite to launch-week-16.vercel.app — measuring it sends the run's load to that origin; pass --routes /launch-week to measure it
+  – /launch-week.md  skipped: rewrite to launch-week-16.vercel.app — measuring it sends the run's load to that origin; pass --routes /launch-week.md to measure it
+  ~ /launch-week/15  saturating  (+0.64 MB/1000 req)  heap 118.2 MB → 145.9 MB → 148.0 MB → 149.2 MB → 149.7 MB
+      loaded with 10 connections: the run's own setting timed out on this route. Retained growth reads the same; peaks under load are lower than they would be at full concurrency
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      culprit: src/shared/lib/find-closest-quality.ts (your code)
+      ↳ new [code] /tmp/apps/supabase/apps/www/.next/standalone/apps/www/.next/ 11.7 MB in 45 objects — src/shared/lib/find-closest-quality.ts (your code)
+      ↳ new [string] !function(){try{var a="u">typeof window?window:"u">typeof gl 8.4 MB — Next.js/runtime internals · 1 finding around it holds the same bytes
+      ↳ new [code] /tmp/apps/supabase/apps/www/.next/standalone/apps/www/.next/ 6.6 MB in 12 objects — acorn (dependency)
+  – /launch-week/tickets/[username]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  – /lawyers.txt  skipped: rewrite to localhost:3001 — measuring it sends the run's load to that origin; pass --routes /lawyers.txt to measure it
+  – /library  skipped: rewrite to localhost:3004 — measuring it sends the run's load to that origin; pass --routes /library to measure it
+  ✖ /llms-full.txt  failed: the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. The server logged: [cause]: Error: connect ECONNREFUSED 127.0.0.1:3001
+  ✖ /llms.txt  failed: the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. The server logged: [cause]: Error: connect ECONNREFUSED 127.0.0.1:3001
+  – /llms/[slug]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  – /migrate/instantdb  skipped: rewrite to instantdb-to-supabase.vercel.app — measuring it sends the run's load to that origin; pass --routes /migrate/instantdb to measure it
+  – /new-docs  skipped: rewrite to localhost:3010 — measuring it sends the run's load to that origin; pass --routes /new-docs to measure it
+  – /new-docs/  skipped: rewrite to localhost:3010 — measuring it sends the run's load to that origin; pass --routes /new-docs/ to measure it
+  ~ /open-source  saturating  (+0.26 MB/1000 req)  heap 153.6 MB → 143.2 MB → 144.5 MB → 144.6 MB → 144.7 MB
+      driven through ISR revalidation (revalidates every 60s; without it the load would serve the cache) — this is Next's revalidation path, so a leak that only happens on the path your users take is not in this number
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      the load served keys this route had never cached, so some of this growth is cache residency; bound it with {n%N} in next-leak.config.json
+      on this route {n%N} does not isolate that: a bounded key set is served from the ISR cache, so the run would drive revalidation and measure a different path. Compare the two runs rather than trusting either number alone
+      culprit: next (Next server) (framework)
+      ↳ new [code] (code) 1.7 MB in 230 objects — next (Next server) (framework)
+      ↳ new [string] <!DOCTYPE html><html lang="en"><head><meta charSet="utf-8" d 0.3 MB — next (framework) · 2 findings around it hold the same bytes
+      ↳ grown [object] Object 0.2 MB — Next.js/runtime internals
+  – /openapi.json  skipped: rewrite to api.supabase.com — measuring it sends the run's load to that origin; pass --routes /openapi.json to measure it
+  – /opt-out/[ref]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  – /partners/[slug]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  ~ /partners/catalog  saturating  (+0.63 MB/1000 req)  heap 145.9 MB → 154.4 MB → 156.2 MB → 157.6 MB → 158.1 MB
+      loaded with 10 connections: the run's own setting timed out on this route. Retained growth reads the same; peaks under load are lower than they would be at full concurrency
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      ▲ unreclaimed: held 9.23 MB of arrayBuffers between collections that a GC took back (3.1x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      culprit: Next.js/runtime internals
+      ↳ new [code] /tmp/apps/supabase/apps/www/.next/standalone/apps/www/.next/ 9.0 MB in 45 objects — acorn-jsx (dependency)
+      ↳ new [string] !function(){try{var a="u">typeof window?window:"u">typeof gl 8.4 MB — Next.js/runtime internals · 1 finding around it holds the same bytes
+      ↳ new [code] (code) 6.1 MB in 687 objects — next (framework)
+  – /partners/catalog/[slug]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+
+11 route(s) need sample params. Write this to next-leak.config.json in the app directory: Replace each REPLACE-ME with the shape of a value that exists in your app, and keep the `-{n}` after it: a fixed value measures one cache entry and reads as flat whatever the route retains.
+  {
+    "routes": {
+      "/api-v2/md-404/[[...path]]": {
+        "path": "REPLACE-ME-{n}"
+      },
+      "/api-v2/md/[...slug]": {
+        "slug": "REPLACE-ME-{n}"
+      },
+      "/api-v2/opt-out/[ref]": {
+        "ref": "REPLACE-ME-{n}"
+      },
+      "/changelog/[slug]": {
+        "slug": "REPLACE-ME-{n}"
+      },
+      "/contribute/t/[id]": {
+        "id": "REPLACE-ME-{n}"
+      },
+      "/contribute/u/[id]": {
+        "id": "REPLACE-ME-{n}"
+      },
+      "/launch-week/tickets/[username]": {
+        "username": "REPLACE-ME-{n}"
+      },
+      "/llms/[slug]": {
+        "slug": "REPLACE-ME-{n}"
+      },
+      "/opt-out/[ref]": {
+        "ref": "REPLACE-ME-{n}"
+      },
+      "/partners/[slug]": {
+        "slug": "REPLACE-ME-{n}"
+      },
+      "/partners/catalog/[slug]": {
+        "slug": "REPLACE-ME-{n}"
+      }
+    }
+  }
+
+measured 10 of 134 discovered route(s) — 37 skipped, 5 failed, 82 not selected (budget): --all measures them; the rest is not a verdict about your app
+judged over 4 cycles (8 where resolved) × 2000 requests, growth gate 256 KiB/cycle (+0.13 MB/1000 req), heap cap 512 MB
+snapshots and run.json: /tmp/out-supabase-www/2026-12-10T01-07-54-914Z
+report: /tmp/out-supabase-www/2026-12-10T01-07-54-914Z/report.html
+
+hint: inconclusive means sustained sub-threshold growth — measure longer to resolve it:
+  next-leak /tmp/apps/supabase/apps/www --routes /go/[...slug],/go/[slug] --cycles 8
+· 19 heap snapshot(s) kept under /tmp/out-supabase-www/2026-12-10T01-07-54-914Z: they hold what was in the process's memory (tokens, cookies, user data). Do not attach them to public issues; run.json is enough
