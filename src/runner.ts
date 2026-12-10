@@ -709,8 +709,9 @@ export async function runMeasurement(
   /** Routes whose first pass was put after the others, and where each starts when it runs. */
   const deferred: Array<{ route: DiscoveredRoute; index: number; cause: PassDeferred }> = [];
   const startConnections = new Map<string, number>();
+  const startHeapMb = new Map<string, number>();
   const context: MeasurementContext = {
-    deps, options, target, workDir, routeConfig, registry, nextVersion, progress, found, startConnections,
+    deps, options, target, workDir, routeConfig, registry, nextVersion, progress, found, startConnections, startHeapMb,
     confirmBudget: { remainingMs: options.confirmBudgetMs ?? DEFAULT_CONFIRM_BUDGET_MS },
     checkpoint: async (inProgress) => {
       const partial: RouteReport =
@@ -921,6 +922,9 @@ export async function runMeasurement(
       if (cause.connections !== undefined) {
         startConnections.set(route.path, cause.connections);
       }
+      if (cause.heapMb !== undefined) {
+        startHeapMb.set(route.path, cause.heapMb);
+      }
       progress(
         `deferring ${route.path} (${index + 1}/${routes.length}): it answers ${cause.requestsPerSecond.toFixed(1)} req/s, ` +
           `so its pass would take about ${Math.round(cause.projectedSeconds / 60)} min of the ${budgetMs! / 60_000} min budget — ` +
@@ -1063,7 +1067,11 @@ function spanOf(seconds: number): string {
  * (null while it still waits).
  */
 function deferredReason(cause: PassDeferred, budgetMinutes: number, leftSeconds: number | null): string {
-  const needs = `its first pass would take about ${spanOf(cause.projectedSeconds)} at ${cause.requestsPerSecond.toFixed(1)} req/s`;
+  const larger =
+    cause.heapMb === undefined
+      ? ""
+      : ` (it ran out of heap at ${RITUAL_DEFAULTS.maxOldSpaceMb} MB, so the pass needs a ${cause.heapMb} MB heap)`;
+  const needs = `its first pass would take about ${spanOf(cause.projectedSeconds)} at ${cause.requestsPerSecond.toFixed(1)} req/s${larger}`;
   return leftSeconds === null
     ? `${needs}, over a fifth of the ${budgetMinutes} min budget: measured after the other routes if it fits`
     : `${needs} and ${spanOf(leftSeconds)} of the ${budgetMinutes} min budget were left after the other routes — ` +

@@ -118,14 +118,19 @@ export class PassDeferred extends Error {
   readonly projectedSeconds: number;
   /** Set when the pass would start at fewer connections than the default. */
   readonly connections?: number;
+  /** Set when the pass runs with a larger heap limit than the run's (MB), after the route ran out of heap at the run's. */
+  readonly heapMb?: number;
 
-  constructor(requestsPerSecond: number, projectedSeconds: number, connections?: number) {
+  constructor(requestsPerSecond: number, projectedSeconds: number, connections?: number, heapMb?: number) {
     super(`pass deferred: ${requestsPerSecond.toFixed(1)} req/s, about ${Math.round(projectedSeconds)} s`);
     this.name = "PassDeferred";
     this.requestsPerSecond = requestsPerSecond;
     this.projectedSeconds = projectedSeconds;
     if (connections !== undefined) {
       this.connections = connections;
+    }
+    if (heapMb !== undefined) {
+      this.heapMb = heapMb;
     }
   }
 }

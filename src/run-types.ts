@@ -473,6 +473,8 @@ export type MeasurementContext = {
   deferSlowPasses?: { othersWaiting: () => boolean; onlyRoute: () => boolean };
   /** Connections a route deferred from its 10-connection retry starts at, by route path. */
   startConnections?: ReadonlyMap<string, number>;
+  /** Heap limit (MB) a route deferred from its larger-heap retry starts at, by route path. */
+  startHeapMb?: ReadonlyMap<string, number>;
   /** Saves the route's best result so far, before a further pass starts. */
   checkpoint?: (inProgress: RouteReport) => Promise<void>;
 };
