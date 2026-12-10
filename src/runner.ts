@@ -347,7 +347,12 @@ const FULL_RUN_HINT_SECONDS = 60 * 60;
 /**
  * Under a budget, the share of it phase one leaves for the repetitions it
  * queued: a route's first pass is worth more than another look at a route
- * already measured.
+ * already measured. It stops the first passes of `static-member` routes only.
+ * The first passes of tiers `history`, `per-request` and `static-representative`
+ * run while their projected pass fits in the time left: measured 2026-12-10
+ * (supabase www, 30 min budget), 9 min were kept for repetitions and 798 s went
+ * to one route (`/go/[slug]`, 8 cycles, ended `inconclusive`) while the 41
+ * static representatives got no pass at all.
  */
 const REPETITION_RESERVE = 0.3;
 
@@ -356,9 +361,8 @@ const TIER_ORDER: readonly MeasureTier[] = ["history", "per-request", "static-re
 const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 
 /**
- * One line on what a time budget will be spent on, by tier. Static routes are
- * counted as groups: one representative is measured per group before a second
- * route of any group.
+ * One line on what a time budget will be spent on, by tier. Static pages are
+ * counted as pages: one is measured first for each kind of route (page, route handler), then the rest.
  */
 export function budgetLine(minutes: number, tiers: ReadonlyMap<string, MeasureTier>): string {
   const counts = new Map<MeasureTier, number>();
@@ -376,9 +380,8 @@ export function budgetLine(minutes: number, tiers: ReadonlyMap<string, MeasureTi
   }
   if (count("static-representative") > 0) {
     const pages = count("static-representative") + count("static-member");
-    parts.push(
-      `${plural(count("static-representative"), "group", "groups")} of static pages (${plural(pages, "page", "pages")})`
-    );
+    const first = count("static-representative") === 1 ? "one measured first" : "one measured first for each kind of route";
+    parts.push(`${plural(pages, "static page", "static pages")} (${first})`);
   }
   return `budget ${minutes} min: ${parts.length === 0 ? "no route to measure" : parts.join(", ")}`;
 }
@@ -801,7 +804,11 @@ export async function runMeasurement(
   const endsAtMs = budgetMs === undefined ? undefined : clock() + budgetMs;
   if (budgetMs !== undefined && endsAtMs !== undefined) {
     context.timeBudget = { endsAtMs, minutes: budgetMs / 60_000 };
-    context.deferSlowPasses = { othersWaiting: () => !cut && willRun.slice(currentIndex + 1).some(Boolean) };
+    context.deferSlowPasses = {
+      othersWaiting: () => !cut && willRun.slice(currentIndex + 1).some(Boolean),
+      // Nothing measured, nothing put after the others, nothing waiting.
+      onlyRoute: () => measuredCount === 0 && deferred.length === 0 && !willRun.slice(currentIndex + 1).some(Boolean),
+    };
   }
   /** What one more route is expected to take: the pace so far, else the up-front estimate. */
   const projectedRouteSeconds = (): number =>
@@ -813,7 +820,8 @@ export async function runMeasurement(
   const fitsBudget = (): boolean =>
     endsAtMs === undefined || measuredCount === 0 || projectedRouteSeconds() * 1000 <= endsAtMs - clock();
   /** Whether what is left is the share kept for queued repetitions, and some are queued. */
-  const reserveReached = (): boolean =>
+  const reserveReached = (route: DiscoveredRoute): boolean =>
+    tiers.get(route.path) === "static-member" &&
     endsAtMs !== undefined &&
     budgetMs !== undefined &&
     queue.length > 0 &&
@@ -854,7 +862,7 @@ export async function runMeasurement(
       await persist(buildReport());
       return;
     }
-    if (willRun[index] === true && (cut || (budgetMs !== undefined && (!fitsBudget() || reserveReached())))) {
+    if (willRun[index] === true && (cut || (budgetMs !== undefined && (!fitsBudget() || reserveReached(route))))) {
       const tier = tiers.get(route.path);
       if (!cut) {
         cut = true;
@@ -897,6 +905,16 @@ export async function runMeasurement(
       if (!(cause instanceof PassDeferred)) {
         throw cause;
       }
+      const tier = tiers.get(route.path);
+      if (!willRun.slice(index + 1).some(Boolean)) {
+        // The last route waiting: nothing to go after, and its pass would end
+        // after the budget.
+        const reason = deferredReason(cause, budgetMs! / 60_000, Math.max(0, endsAtMs! - clock()) / 1000);
+        progress(`not measuring ${route.path} (${index + 1}/${routes.length}): ${reason}`);
+        reports.push({ route: route.path, status: "not-selected", reason, ...(tier !== undefined && { tier }) });
+        await persist(buildReport());
+        return;
+      }
       // Put after the other routes: the pass is not run now. The report stands
       // in until it runs, and is what the route keeps if the run ends first.
       deferred.push({ route, index, cause });
@@ -908,7 +926,6 @@ export async function runMeasurement(
           `so its pass would take about ${Math.round(cause.projectedSeconds / 60)} min of the ${budgetMs! / 60_000} min budget — ` +
           `measuring it after the other routes`
       );
-      const tier = tiers.get(route.path);
       reports.push({
         route: route.path,
         status: "not-selected",
@@ -950,7 +967,11 @@ export async function runMeasurement(
   // The routes put after the others, shortest projection first, each only if
   // it fits in what is left: a first pass matters more than a second, so the
   // share kept for repetitions does not apply.
-  delete context.deferSlowPasses;
+  // A deferred route is asked again after its warm-up: if its pass is projected
+  // over what is left, it is not run.
+  if (context.deferSlowPasses !== undefined) {
+    context.deferSlowPasses = { othersWaiting: () => false, onlyRoute: () => false };
+  }
   const byProjection = [...deferred].sort(
     (a, b) => a.cause.projectedSeconds - b.cause.projectedSeconds || a.index - b.index
   );
@@ -967,7 +988,16 @@ export async function runMeasurement(
       reports[at] = { route: route.path, status: "not-selected", reason, ...(tier !== undefined && { tier }) };
     } else {
       progress(`measuring the deferred ${route.path} (${index + 1}/${routes.length}): ${spanOf(leftMs / 1000)} of the budget are left`);
-      reports[at] = await routeReportFor(context, route, index, routes.length, queueRepetition);
+      try {
+        reports[at] = await routeReportFor(context, route, index, routes.length, queueRepetition);
+      } catch (late) {
+        if (!(late instanceof PassDeferred)) {
+          throw late;
+        }
+        const reason = deferredReason(late, budgetMs! / 60_000, Math.max(0, endsAtMs! - clock()) / 1000);
+        progress(`not measuring ${route.path} (${index + 1}/${routes.length}): ${reason}`);
+        reports[at] = { route: route.path, status: "not-selected", reason, ...(tier !== undefined && { tier }) };
+      }
       if (!isPendingRepetition(reports[at]!)) {
         await dropUnusedSnapshots(reports, index, workDir, options, progress);
       }

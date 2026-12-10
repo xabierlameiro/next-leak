@@ -4219,7 +4219,16 @@ describe("time budget", () => {
 
   it("states the budget and how many routes are in each tier", async () => {
     const { progress } = await run(["/s1", "/s2", "/y", "/z"], { static: ["/s1", "/s2"], budgetMs: 30 * 60_000 });
-    expect(progress).toContain("budget 30 min: 2 routes run code per request, 2 groups of static pages (2 pages)");
+    expect(progress).toContain("budget 30 min: 2 routes run code per request, 2 static pages (one measured first)");
+  });
+
+  it("measures the same routes in the same order without a budget, whatever the tiers are named", async () => {
+    const paths = ["/a/1", "/a/2", "/b/1", "/b/2", "/live"];
+    const { rituals, report, progress } = await run(paths, { static: ["/a/1", "/a/2", "/b/1", "/b/2"] });
+    // per-request first, then the first static page, then one from each first segment before a second.
+    expect(rituals).toEqual(["ritual:/live", "ritual:/a/1", "ritual:/a/2", "ritual:/b/1", "ritual:/b/2"]);
+    expect(report.routes.every((r) => r.status === "measured")).toBe(true);
+    expect(progress.some((m) => m.startsWith("budget"))).toBe(false);
   });
 
   it("does not select the routes left when the budget ends, and starts no server for them", async () => {
@@ -4378,17 +4387,47 @@ describe("first passes before any repetition under a time budget", () => {
     expect(a?.status === "measured" && a.unconfirmed).toBe("the re-measurement is pending");
   });
 
+  const staticManifest = (paths: string[]) => ({
+    version: 4,
+    routes: Object.fromEntries(paths.map((p) => [p, { initialRevalidateSeconds: false, srcRoute: p }])),
+    dynamicRoutes: {},
+    preview: { previewModeId: "preview-id" },
+  });
+
   it("stops phase one at 30% of the budget left, but only when something is queued", async () => {
     const paths = ["/a", "/b", "/c", "/d", "/e", "/f", "/g", "/h", "/i", "/j"];
-    const queued = await run(paths, { "/a": inconclusive("/a") }, { budgetMs: 600_000 });
+    // /a runs code per request; the others are static, /b the representative.
+    const manifest = staticManifest(paths.slice(1));
+    const queued = await run(paths, { "/a": inconclusive("/a") }, { budgetMs: 600_000, manifest });
     expect(queued.report.routes.filter((r) => r.status === "not-selected").map((r) => r.route)).toEqual(["/i", "/j"]);
     expect(queued.progress.filter((m) => m.includes("not selected"))).toEqual([
       "2 min of the 10 min budget are left, kept for the repetitions already queued: 2 routes not selected — --all measures every route",
     ]);
     // Phase two still ran the repetition with what was kept back.
     expect(queued.rituals.at(-1)).toBe("/a#2");
-    const nothingQueued = await run(paths, {}, { budgetMs: 600_000 });
+    const nothingQueued = await run(paths, {}, { budgetMs: 600_000, manifest });
     expect(nothingQueued.report.routes.every((r) => r.status === "measured")).toBe(true);
+  });
+
+  // Measured 2026-12-10 (supabase www, 30 min budget): 9 min were kept for
+  // repetitions and spent on one route, while 41 static representatives got no pass.
+  it("lets the reserve stop static members but not per-request routes or the static representative", async () => {
+    const perRequest = ["/p0", "/p1", "/p2", "/p3", "/p4", "/p5", "/p6", "/p7"];
+    const statics = ["/s0", "/s1", "/s2"];
+    const { report, rituals } = await run(
+      [...perRequest, ...statics],
+      { "/p0": inconclusive("/p0") },
+      { budgetMs: 600_000, manifest: staticManifest(statics) }
+    );
+    // Eight passes leave 2 min, under the 3 kept: the representative still runs, its members do not.
+    expect(rituals.slice(0, 9)).toEqual([...perRequest, "/s0"].map((p) => `${p}#1`));
+    expect(report.routes.filter((r) => r.status === "not-selected").map((r) => [r.route, r.tier])).toEqual([
+      ["/s1", "static-member"],
+      ["/s2", "static-member"],
+    ]);
+    expect(measured(report, "/s0")).toBeDefined();
+    const cut = report.routes.find((r) => r.route === "/s1");
+    expect(cut?.status === "not-selected" && cut.reason).toContain("kept for the repetitions already queued");
   });
 
   it("runs the queued repetitions most serious first", async () => {
@@ -4457,7 +4496,7 @@ describe("first passes before any repetition under a time budget", () => {
 // `/[locale]/[...path]` took the whole budget. mui docs passes took 38-85 s.
 describe("a slow first pass under a time budget", () => {
   const SLOW = "/slow";
-  type Spec = { rate: number; passSeconds: number; timesOut?: { ok2xx: number; durationSeconds: number } };
+  type Spec = { rate: number; laterRate?: number; passSeconds: number; timesOut?: { ok2xx: number; durationSeconds: number } };
   async function drive(
     paths: string[],
     specs: Record<string, Spec>,
@@ -4487,13 +4526,14 @@ describe("a slow first pass under a time budget", () => {
           // Server start and warm-up.
           clockMs += 20_000;
           const stop = ritualOptions.afterWarmup?.({
-            requestsPerSecond: spec.rate,
+            requestsPerSecond: seen.has(`later:${ritualOptions.route}`) ? (spec.laterRate ?? spec.rate) : spec.rate,
             cycleConnections: 100,
             cycles: 4,
             loadRequests: ritualOptions.loadRequests ?? 5000,
             idleMs: ritualOptions.idleMs ?? 30_000,
           });
           if (stop !== null && stop !== undefined) {
+            seen.add(`later:${ritualOptions.route}`);
             throw new PassDeferred(spec.rate, stop.projectedSeconds);
           }
           if (spec.timesOut !== undefined && ritualOptions.connections === undefined && !seen.has(ritualOptions.route)) {
@@ -4570,6 +4610,36 @@ describe("a slow first pass under a time budget", () => {
     const { calls, status } = await drive([...others(2), SLOW], chakra, { budgetMs: 30 * 60_000, loadRequests: 2000 });
     expect(calls.filter((c) => c.startsWith(SLOW))).toHaveLength(1);
     expect(status(SLOW)).toMatchObject({ status: "measured" });
+  });
+
+  // supabase www with d425c96 ran 80 minutes on a 30 minute budget for the last
+  // route, `/blog/[slug]` (3.1 req/s).
+  it("does not run the last route waiting when its pass is projected over the time left", async () => {
+    // 9 x 70 s and the 20 s warm-up: 1150 s left against 1187 s.
+    const { calls, status, progress } = await drive([...others(9), SLOW], chakra, { budgetMs: 30 * 60_000, loadRequests: 2000 });
+    expect(calls.filter((c) => c.startsWith(SLOW))).toEqual([`${SLOW}@default`]);
+    expect(status(SLOW)).toMatchObject({ status: "not-selected", tier: "per-request" });
+    const reason = (status(SLOW) as { reason: string }).reason;
+    expect(reason).toContain("its first pass would take about 20 min at 7.5 req/s and 19 min of the 30 min budget were left after the other routes");
+    expect(progress.some((m) => m.startsWith("deferring /slow"))).toBe(false);
+    expect(progress.some((m) => m.startsWith("not measuring /slow"))).toBe(true);
+  });
+
+  it("does not run a deferred route whose pass is projected over the time left when its turn comes", async () => {
+    const first = "/a-slow";
+    const specs: Record<string, Spec> = { [first]: { rate: 7.5, laterRate: 3, passSeconds: 1156 } };
+    const { calls, status } = await drive([first, ...others(3)], specs, { budgetMs: 30 * 60_000, loadRequests: 2000 });
+    expect(calls.filter((c) => c.startsWith(first))).toHaveLength(2);
+    expect(status(first)).toMatchObject({ status: "not-selected" });
+  });
+
+  it("measures the run's only route anyway, and says it will take longer than the budget", async () => {
+    const { calls, status, progress } = await drive([SLOW], chakra, { budgetMs: 10 * 60_000, loadRequests: 2000 });
+    expect(calls).toEqual([`${SLOW}@default`]);
+    expect(status(SLOW)).toMatchObject({ status: "measured" });
+    expect(progress.filter((m) => m.includes("measuring it anyway"))).toEqual([
+      "/slow (1/1) is projected to take about 20 min, longer than the 10 min budget: measuring it anyway, it is the only route",
+    ]);
   });
 
   it("defers the 10-connection retry under a budget and starts the route there when its turn comes", async () => {

@@ -464,10 +464,13 @@ export type MeasurementContext = {
   /** The run's time budget, when one applies. */
   timeBudget?: { endsAtMs: number; minutes: number };
   /**
-   * Set while first passes may be put after the other routes (a time budget,
-   * routes still waiting): answers whether another route still waits for its first pass.
+   * Set under a time budget: whether another route still waits for its first
+   * pass (then a pass over a fifth of the budget is put after them), and
+   * whether this is the run's only route (then a pass over the time left is
+   * measured anyway). With no route waiting, a pass projected over the time
+   * left is not run.
    */
-  deferSlowPasses?: { othersWaiting: () => boolean };
+  deferSlowPasses?: { othersWaiting: () => boolean; onlyRoute: () => boolean };
   /** Connections a route deferred from its 10-connection retry starts at, by route path. */
   startConnections?: ReadonlyMap<string, number>;
   /** Saves the route's best result so far, before a further pass starts. */

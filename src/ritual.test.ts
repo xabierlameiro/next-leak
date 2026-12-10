@@ -8,7 +8,9 @@ import { requestMemory } from "./control-client.js";
 import type { LaunchedApp } from "./launcher.js";
 import type { LoadPhaseResult } from "./load.js";
 import {
+  EARLY_CHECK_SECONDS,
   HeapExhaustedError,
+  PassDeferred,
   runRitual,
   unreclaimedSettleFor,
   type RitualDeps,
@@ -198,6 +200,76 @@ async function baseOptions() {
     idleMs: 5,
   };
 }
+
+// Measured 2026-12-10 (supabase www, 30 min budget): the warm-up of 200
+// requests took about 145 s at 1.3-1.4 req/s, before it could say the route was slow.
+describe("the early check in a slow warm-up", () => {
+  /** A load that answers `rate` requests a second and calls `stopWhen` once a second. */
+  const slowWarmup = (rate: number, harnessDeps: RitualDeps, asked: number[]): RitualDeps => ({
+    ...harnessDeps,
+    load: async (options) => {
+      if (options.amount !== 200) {
+        return harnessDeps.load(options);
+      }
+      for (let second = 1; second <= 200 / rate; second += 1) {
+        const answered = Math.floor(second * rate);
+        asked.push(second);
+        if (options.stopWhen?.(answered, second) === true) {
+          return { sent: answered, ok2xx: answered, non2xx: 0, errors: 0, timeouts: 0, durationSeconds: second, stopped: true };
+        }
+      }
+      return { sent: 200, ok2xx: 200, non2xx: 0, errors: 0, timeouts: 0, durationSeconds: 200 / rate };
+    },
+  });
+
+  it("stops the warm-up and defers the pass at a slow rate, after 20 s and 10 requests", async () => {
+    harness = await makeHarness([29 * MB, 29 * MB]);
+    const asked: number[] = [];
+    const rates: number[] = [];
+    await expect(
+      runRitual(
+        {
+          ...(await baseOptions()),
+          afterWarmup: (warmup) => {
+            rates.push(warmup.requestsPerSecond);
+            return { projectedSeconds: 3000 };
+          },
+        },
+        slowWarmup(1.4, harness.deps, asked)
+      )
+    ).rejects.toBeInstanceOf(PassDeferred);
+    expect(asked.at(-1)).toBe(EARLY_CHECK_SECONDS);
+    expect(rates).toHaveLength(1);
+    expect(rates[0]).toBeCloseTo(28 / 20, 5);
+    expect(harness.closed()).toBe(true);
+    expect(harness.events.some((e) => e.startsWith("snapshot"))).toBe(false);
+  });
+
+  it("does not stop at a fast rate, and asks once more at the end of the warm-up", async () => {
+    harness = await makeHarness([29 * MB, 29 * MB, 29 * MB, 29 * MB, 29 * MB]);
+    const asked: number[] = [];
+    const calls: number[] = [];
+    await runRitual(
+      { ...(await baseOptions()), afterWarmup: (warmup) => (calls.push(warmup.requestsPerSecond), null) },
+      slowWarmup(7, harness.deps, asked)
+    );
+    // 200 requests at 7 req/s run 29 s: asked at 20 s (go on), then at the end.
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toBeCloseTo(7, 1);
+  });
+
+  it("does not ask early before 10 requests are answered", async () => {
+    harness = await makeHarness([29 * MB, 29 * MB, 29 * MB, 29 * MB, 29 * MB]);
+    const calls: number[] = [];
+    await runRitual(
+      { ...(await baseOptions()), afterWarmup: (warmup) => (calls.push(warmup.requestsPerSecond), null) },
+      slowWarmup(0.4, harness.deps, [])
+    );
+    // 0.4 req/s: 8 answered at 20 s, 10 at 25 s. The check waits for 10.
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toBeCloseTo(10 / 25, 5);
+  });
+});
 
 describe("runRitual", () => {
   it("loads only the listed paths that answer, and probes the render on the first of them", async () => {
