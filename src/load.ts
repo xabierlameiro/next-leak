@@ -154,6 +154,24 @@ export function lastLogged(serverLog: (() => string) | undefined): string {
   return `. The server logged: ${shown}`;
 }
 
+/**
+ * The error the server logged with this digest: Next prints the message, a
+ * stack, then the error's properties, `digest: 'N'` among them. Empty when the
+ * log holds no such block (it keeps only the start and end of the output).
+ */
+export function loggedForDigest(serverLog: (() => string) | undefined, digest: string): string {
+  const lines = (serverLog?.() ?? "").replace(ANSI, "").split("\n");
+  const at = lines.findIndex((line) => new RegExp(`\\bdigest\\W{1,3}${digest}\\b`).test(line));
+  if (at < 0) {
+    return "";
+  }
+  let start = at;
+  while (start > 0 && (/^\s/.test(lines[start] ?? "") || /^[})\]]/.test(lines[start] ?? ""))) {
+    start -= 1;
+  }
+  return lastLogged(() => lines.slice(start, at).join("\n"));
+}
+
 export type Probe = { status: number; body: string; location: string | null };
 
 /** One request shaped like the load's own, redirects not followed. */

@@ -934,7 +934,7 @@ describe("method and body reach every request the ritual sends", () => {
         return args[1];
       },
       inspectRender: async (...args) => {
-        probed.push(["render", ...args.slice(1)]);
+        probed.push(["render", ...args.slice(1, 3)]);
         return null;
       },
     };

@@ -296,7 +296,8 @@ export type RitualDeps = {
   inspectRender?: (
     url: string,
     headers: Record<string, string> | undefined,
-    request?: RouteRequest
+    request?: RouteRequest,
+    serverLog?: () => string
   ) => Promise<string | RenderRedirect | null>;
   /** The listed paths worth requesting: those that answer 2xx. */
   answeringPaths?: typeof answeringPaths;
@@ -477,7 +478,7 @@ const defaultDeps: RitualDeps = {
   abandon: runAbandonPhase,
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   readMemory: requestMemory,
-  inspectRender: (url, headers, request) => inspectRender(url, headers, fetch, request),
+  inspectRender: (url, headers, request, serverLog) => inspectRender(url, headers, fetch, request, serverLog),
   answeringPaths,
 };
 
@@ -661,7 +662,8 @@ export async function runRitual(
     const renderFailure = await deps.inspectRender?.(
       `${origin}${probeRequestPath(route)}`,
       options.headers,
-      options.request
+      options.request,
+      app.stderr
     );
     if (renderFailure instanceof RenderRedirect) {
       throw renderFailure;
