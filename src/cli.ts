@@ -19,7 +19,7 @@ import { checkRuntime } from "./guards.js";
 import { NodeBinaryError, resolveNodeBinaries, type NodeBinary } from "./node-binaries.js";
 import { runSelfCheck } from "./self-check.js";
 import { killActiveChildren } from "./launcher.js";
-import { compareWithFile, comparisonLines, historyFromFile } from "./compare.js";
+import { baseFromFile, compareWithFile, comparisonLines } from "./compare.js";
 import { formatMarkdown } from "./markdown-report.js";
 import { FAIL_ON_EXIT_CODE, failOnMatches, failOnSummary, onlyRegressions } from "./fail-on.js";
 import { formatReport } from "./report.js";
@@ -362,7 +362,8 @@ async function main(): Promise<void> {
   }
 
   const budgetMinutes = budgetMinutesFor(options);
-  const history = options.compare === null ? undefined : await historyFromFile(options.compare);
+  const base = options.compare === null ? undefined : await baseFromFile(options.compare);
+  const history = base?.history;
   const report = await runMeasurement({
     appDir: options.appDir,
     bootstrapPath,
@@ -373,6 +374,7 @@ async function main(): Promise<void> {
     ...(options.routes !== null && { routeFilter: options.routes }),
     ...(budgetMinutes !== null && { budgetMs: budgetMinutes * 60_000 }),
     ...(history !== undefined && history.size > 0 && { history }),
+    ...(base !== undefined && base.contentHashes.size > 0 && { baseContentHashes: base.contentHashes }),
     ...(options.repeat !== null && { repeat: options.repeat }),
     ...(nodeBinaries !== undefined && { nodeBinaries }),
     ...(options.dev && { dev: true }),

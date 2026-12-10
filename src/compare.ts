@@ -20,6 +20,7 @@ const baseRunSchema: Parser<BaseRun> = z.looseObject({
       route: z.string(),
       status: z.string(),
       growthPer1000Requests: z.optional(z.number()),
+      contentHash: z.optional(z.string()),
       trend: z.optional(z.looseObject({ verdict: z.enum(VERDICTS) })),
       confidence: z.optional(z.looseObject({ supersededVerdict: z.optional(z.enum(VERDICTS)) })),
     })
@@ -37,6 +38,7 @@ type BaseRun = {
     route: string;
     status: string;
     growthPer1000Requests?: number | undefined;
+    contentHash?: string | undefined;
     trend?: { [key: string]: unknown; verdict: TrendVerdict } | undefined;
     confidence?: { [key: string]: unknown; supersededVerdict?: TrendVerdict | undefined } | undefined;
   }[];
@@ -295,20 +297,32 @@ export async function historyFromFile(
   file: string,
   read: (file: string) => Promise<string> = (path) => readFile(path, "utf8")
 ): Promise<Map<string, string>> {
+  return (await baseFromFile(file, read)).history;
+}
+
+/** `historyFromFile` and the `contentHash` of each route of the base run that carries one. */
+export async function baseFromFile(
+  file: string,
+  read: (file: string) => Promise<string> = (path) => readFile(path, "utf8")
+): Promise<{ history: Map<string, string>; contentHashes: Map<string, string> }> {
   const history = new Map<string, string>();
+  const contentHashes = new Map<string, string>();
   try {
     const parsed = baseRunSchema.safeParse(JSON.parse(await read(file)));
     if (!parsed.success) {
-      return history;
+      return { history, contentHashes };
     }
     for (const route of parsed.data.routes) {
       // A route the base did not select was never seen, so it stays unknown.
       if (route.status !== "not-selected") {
         history.set(route.route, baseVerdictOf(route) ?? route.status);
+        if (route.contentHash !== undefined) {
+          contentHashes.set(route.route, route.contentHash);
+        }
       }
     }
   } catch {
     // Reported by compareWithFile.
   }
-  return history;
+  return { history, contentHashes };
 }

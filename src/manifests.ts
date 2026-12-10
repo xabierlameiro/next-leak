@@ -133,7 +133,7 @@ function unaddressableReason(routePath: string): string | undefined {
  * `/page` or `/route`, route groups `(group)`, and parallel-route slots
  * `@slot`. Returns null for keys that are not requestable routes.
  */
-function toRequestPath(manifestKey: string): { path: string; kind: RouteKind } | null {
+export function toRequestPath(manifestKey: string): { path: string; kind: RouteKind } | null {
   let kind: RouteKind;
   let withoutSuffix: string;
   if (manifestKey.endsWith("/page")) {

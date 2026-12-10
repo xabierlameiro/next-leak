@@ -1,7 +1,7 @@
 import type { DiscoveredRoute } from "./manifests.js";
 import type { RenderMode } from "./render-mode.js";
 
-export type MeasureTier = "history" | "per-request" | "static-representative" | "static-member";
+export type MeasureTier = "history" | "per-request" | "static-representative" | "static-member" | "unchanged";
 
 export type OrderedRoute = DiscoveredRoute & { tier: MeasureTier };
 
@@ -11,6 +11,9 @@ export type MeasureOrderInput = {
   history?: ReadonlyMap<string, string> | undefined;
   /** Paths with an entry in next-leak.config.json. */
   configured?: Iterable<string> | undefined;
+  /** Route → content hash of this build, and of the base run's. */
+  contentHashes?: ReadonlyMap<string, string> | undefined;
+  baseContentHashes?: ReadonlyMap<string, string> | undefined;
 };
 
 /** Verdicts that make a route worth measuring again before any other. */
@@ -45,6 +48,12 @@ function inHistoryTier(route: DiscoveredRoute, history: ReadonlyMap<string, stri
   return verdict === undefined || WORTH_REMEASURING.has(verdict);
 }
 
+/** The code is the one the base run measured, and that run read it as stable. */
+function isUnchanged(route: DiscoveredRoute, input: MeasureOrderInput): boolean {
+  const hash = input.contentHashes?.get(route.path);
+  return hash !== undefined && input.history?.get(route.path) === "stable" && input.baseContentHashes?.get(route.path) === hash;
+}
+
 /**
  * The order to measure routes in, so that a run cut short by a time budget
  * drops the routes where a leak is least likely.
@@ -64,6 +73,8 @@ function inHistoryTier(route: DiscoveredRoute, history: ReadonlyMap<string, stri
  *    first passes of about 65 s = 44 min, more than the budget, and none ran.
  * 4. `static-member`: every other static page, one from each first-segment
  *    group before a second from any.
+ * 5. `unchanged`: routes whose content hash equals the base run's and that
+ *    the base run read as `stable`. A route in tier 1 stays there.
  *
  * The result depends on the set of routes, not on the order they arrive in.
  */
@@ -76,10 +87,13 @@ export function orderForMeasuring(
 
   const flagged: OrderedRoute[] = [];
   const perRequest: OrderedRoute[] = [];
+  const unchanged: OrderedRoute[] = [];
   const groups = new Map<string, DiscoveredRoute[]>();
   for (const route of sorted) {
     if (inHistoryTier(route, input.history)) {
       flagged.push({ ...route, tier: "history" });
+    } else if (isUnchanged(route, input)) {
+      unchanged.push({ ...route, tier: "unchanged" });
     } else if (input.modeOf(route) === "static") {
       const members = groups.get(groupOf(route));
       if (members === undefined) {
@@ -131,5 +145,5 @@ export function orderForMeasuring(
     }
   }
 
-  return [...flagged, ...perRequest, ...representatives, ...members];
+  return [...flagged, ...perRequest, ...representatives, ...members, ...unchanged];
 }

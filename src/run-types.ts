@@ -54,7 +54,8 @@ export type DiedMidRun = {
   requestsPerCycle: number;
 };
 
-export type RouteReport =
+/** What a route came to; `RouteReport` adds the hash of its built code. */
+export type RouteOutcome =
   | { route: string; status: "skipped"; reason: string }
   | { route: string; status: "failed"; reason: string }
   /**
@@ -93,7 +94,7 @@ export type RouteReport =
       route: string;
       status: "not-selected";
       reason: string;
-      tier?: "history" | "per-request" | "static-representative" | "static-member";
+      tier?: "history" | "per-request" | "static-representative" | "static-member" | "unchanged";
     }
   | {
       route: string;
@@ -269,6 +270,9 @@ export type RouteReport =
       incomplete?: true;
     };
 
+/** `contentHash`: hex sha256 of the route's built code, on a Turbopack build that traced it. */
+export type RouteReport = RouteOutcome & { contentHash?: string };
+
 export type MeasuredRoute = Extract<RouteReport, { status: "measured" }>;
 
 export type RunParameters = {
@@ -391,6 +395,8 @@ export type RunOptions = {
    * flagged or never saw is measured first.
    */
   history?: ReadonlyMap<string, string>;
+  /** Route -> `contentHash` of the base run, for the routes that carry one. */
+  baseContentHashes?: ReadonlyMap<string, string>;
   /**
    * Node binaries the measured server runs on, checked up front. Several
    * measure each route once per binary; the first is the headline.

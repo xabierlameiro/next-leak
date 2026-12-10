@@ -46,6 +46,7 @@ import {
   type DeferRepetition,
   type PendingRepetition,
 } from "./route-passes.js";
+import { contentHashes as hashRoutes } from "./content-hash.js";
 import { orderForMeasuring, type MeasureTier } from "./measure-order.js";
 import { renderModeOf } from "./render-mode.js";
 import type {
@@ -339,6 +340,8 @@ type RunPlan = {
   tiers: Map<string, MeasureTier>;
   /** Paths the preflight found for routes nothing else named a path for. */
   found: Map<string, FoundPath>;
+  /** Content hash of each route of a Turbopack build that has a trace. */
+  contentHashes: Map<string, string>;
 };
 
 /** The fast bound of an estimate above which a run without a budget points at one. */
@@ -356,7 +359,7 @@ const FULL_RUN_HINT_SECONDS = 60 * 60;
  */
 const REPETITION_RESERVE = 0.3;
 
-const TIER_ORDER: readonly MeasureTier[] = ["history", "per-request", "static-representative", "static-member"];
+const TIER_ORDER: readonly MeasureTier[] = ["history", "per-request", "static-representative", "static-member", "unchanged"];
 
 const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 
@@ -382,6 +385,9 @@ export function budgetLine(minutes: number, tiers: ReadonlyMap<string, MeasureTi
     const pages = count("static-representative") + count("static-member");
     const first = count("static-representative") === 1 ? "one measured first" : "one measured first for each kind of route";
     parts.push(`${plural(pages, "static page", "static pages")} (${first})`);
+  }
+  if (count("unchanged") > 0) {
+    parts.push(`${plural(count("unchanged"), "route", "routes")} unchanged since the base run`);
   }
   return `budget ${minutes} min: ${parts.length === 0 ? "no route to measure" : parts.join(", ")}`;
 }
@@ -605,7 +611,10 @@ async function planRun(
   // and supabase www (104 measurable) 6 in ~26 min, in alphabetical order.
   const runs = (route: DiscoveredRoute): boolean =>
     skipReason(route, servedRequestPath(route, routeConfig, target, found)) === null && !settled.has(route.path);
+  const contentHashes = options.dev === true ? new Map<string, string>() : await hashesOf(routes, target);
   const ordered = orderForMeasuring(routes.filter(runs), {
+    contentHashes,
+    baseContentHashes: options.baseContentHashes,
     modeOf: (route) => renderModeOf(route, target),
     configured: [...Object.keys(routeConfig.routes ?? {}), ...Object.keys(routeConfig.requests ?? {})],
     history: options.history,
@@ -619,7 +628,7 @@ async function planRun(
   if (options.budgetMs !== undefined && tiers.size > 0) {
     progress(budgetLine(options.budgetMs / 60_000, tiers));
   }
-  return { routes: sequence, routeConfig, registry, nextVersion, parameters, settled, stopped, tiers, found };
+  return { routes: sequence, routeConfig, registry, nextVersion, parameters, settled, stopped, tiers, found, contentHashes };
 }
 
 /**
@@ -687,7 +696,7 @@ export async function runMeasurement(
     startedAt.toISOString().replace(/[:.]/g, "-")
   );
   await mkdir(workDir, { recursive: true });
-  const { routes, routeConfig, registry, nextVersion, parameters, settled, stopped, tiers, found } = await planRun(
+  const { routes, routeConfig, registry, nextVersion, parameters, settled, stopped, tiers, found, contentHashes } = await planRun(
     options,
     target,
     deps,
@@ -726,7 +735,7 @@ export async function runMeasurement(
             : partial;
         await persist({
           ...buildReport(),
-          routes: byRoute([...reports.filter((report) => report.route !== inProgress.route), shown]),
+          routes: byRoute([...reports.filter((report) => report.route !== inProgress.route), shown], contentHashes),
         });
       } catch (cause) {
         // A checkpoint is insurance; failing to write one is not a reason to stop.
@@ -768,7 +777,7 @@ export async function runMeasurement(
     parameters,
     // The order routes were measured in is the run's own; the report keeps the
     // order it always had.
-    routes: byRoute(reports),
+    routes: byRoute(reports, contentHashes),
     bundle: { htmlReport: path.join(workDir, "report.html"), issues: [] },
   });
   // Written aside and renamed into place: a kill mid-write must leave the
@@ -891,7 +900,7 @@ export async function runMeasurement(
       reports.push({
         route: route.path,
         status: "not-selected",
-        reason: cutReason,
+        reason: reasonFor(tier, cutReason),
         ...(tier !== undefined && { tier }),
       });
       await persist(buildReport());
@@ -912,7 +921,7 @@ export async function runMeasurement(
         // after the budget.
         const reason = deferredReason(cause, budgetMs! / 60_000, Math.max(0, endsAtMs! - clock()) / 1000);
         progress(`not measuring ${route.path} (${index + 1}/${routes.length}): ${reason}`);
-        reports.push({ route: route.path, status: "not-selected", reason, ...(tier !== undefined && { tier }) });
+        reports.push({ route: route.path, status: "not-selected", reason: reasonFor(tier, reason), ...(tier !== undefined && { tier }) });
         await persist(buildReport());
         return;
       }
@@ -933,7 +942,7 @@ export async function runMeasurement(
       reports.push({
         route: route.path,
         status: "not-selected",
-        reason: deferredReason(cause, budgetMs! / 60_000, null),
+        reason: reasonFor(tier, deferredReason(cause, budgetMs! / 60_000, null)),
         ...(tier !== undefined && { tier }),
       });
       await persist(buildReport());
@@ -989,7 +998,7 @@ export async function runMeasurement(
     } else if (cause.projectedSeconds * 1000 > leftMs) {
       const reason = deferredReason(cause, budgetMs! / 60_000, Math.max(0, leftMs) / 1000);
       progress(`not measuring ${route.path} (${index + 1}/${routes.length}): ${reason}`);
-      reports[at] = { route: route.path, status: "not-selected", reason, ...(tier !== undefined && { tier }) };
+      reports[at] = { route: route.path, status: "not-selected", reason: reasonFor(tier, reason), ...(tier !== undefined && { tier }) };
     } else {
       progress(`measuring the deferred ${route.path} (${index + 1}/${routes.length}): ${spanOf(leftMs / 1000)} of the budget are left`);
       try {
@@ -1000,7 +1009,7 @@ export async function runMeasurement(
         }
         const reason = deferredReason(late, budgetMs! / 60_000, Math.max(0, endsAtMs! - clock()) / 1000);
         progress(`not measuring ${route.path} (${index + 1}/${routes.length}): ${reason}`);
-        reports[at] = { route: route.path, status: "not-selected", reason, ...(tier !== undefined && { tier }) };
+        reports[at] = { route: route.path, status: "not-selected", reason: reasonFor(tier, reason), ...(tier !== undefined && { tier }) };
       }
       if (!isPendingRepetition(reports[at]!)) {
         await dropUnusedSnapshots(reports, index, workDir, options, progress);
@@ -1078,9 +1087,40 @@ function deferredReason(cause: PassDeferred, budgetMinutes: number, leftSeconds:
         `--requests lowers it, --all measures every route without a budget`;
 }
 
-/** Reports in route order, as every run has reported them. */
-function byRoute(reports: readonly RouteReport[]): RouteReport[] {
-  return [...reports].sort((a, b) => a.route.localeCompare(b.route));
+/** Reports in route order, as every run has reported them, each with its content hash if it has one. */
+function byRoute(reports: readonly RouteReport[], hashes: ReadonlyMap<string, string>): RouteReport[] {
+  return [...reports]
+    .sort((a, b) => a.route.localeCompare(b.route))
+    .map((report) => {
+      const contentHash = hashes.get(report.route);
+      return contentHash === undefined ? report : { ...report, contentHash };
+    });
+}
+
+/** A hash that cannot be computed is no hash: it never fails the run. */
+async function hashesOf(routes: readonly DiscoveredRoute[], target: ValidatedTarget): Promise<Map<string, string>> {
+  try {
+    return await hashRoutes(routes, {
+      appDir: target.appDir,
+      standaloneDir: path.dirname(target.standaloneServer),
+      appPaths: target.appPaths,
+      pages: target.pages,
+      locales: target.routes?.i18n?.locales ?? [],
+    });
+  } catch {
+    return new Map();
+  }
+}
+
+/** Why a route whose code is the base run's was not selected: that, and the reason the run gives. */
+function unchangedReason(reason: string): string {
+  const ending = reason.includes("--all measures every route") ? "" : " — --all measures every route";
+  return `its code is the same as in the base run, which read stable, and ${reason}${ending}`;
+}
+
+/** The reason a route is reported not-selected, by the tier it was in. */
+function reasonFor(tier: MeasureTier | undefined, reason: string): string {
+  return tier === "unchanged" ? unchangedReason(reason) : reason;
 }
 
 /** The heap of the last route measured: what the next snapshot will weigh. */
