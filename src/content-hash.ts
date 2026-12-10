@@ -56,6 +56,23 @@ function entriesByPath(
   return entries;
 }
 
+/** The first lockfile from `start` upward; the walk ends at a directory with `.git` (checked) or at the root. */
+async function nearestLockfile(start: string): Promise<{ file: string; name: string } | null> {
+  let dir = path.resolve(start);
+  for (;;) {
+    const names = await readdir(dir).catch(() => [] as string[]);
+    const name = LOCKFILES.find((candidate) => names.includes(candidate));
+    if (name !== undefined) {
+      return { file: path.join(dir, name), name };
+    }
+    const parent = path.dirname(dir);
+    if (names.includes(".git") || parent === dir) {
+      return null;
+    }
+    dir = parent;
+  }
+}
+
 export type ContentHashInput = {
   appDir: string;
   /** Where `server.js` is: `next.config.*` is looked for here when the app dir has none. */
@@ -63,13 +80,16 @@ export type ContentHashInput = {
   appPaths: Record<string, string>;
   pages: Record<string, string>;
   locales?: readonly string[];
+  /** The installed Next version, when known. */
+  nextVersion?: string | null;
 };
 
 /**
  * A hash of what a route is made of, to tell whether its code is the same as
  * in another build: sha256 over the sorted (path, content hash) of its server
  * entry and of the files its `.nft.json` trace lists outside `node_modules`,
- * plus `next.config.*` and the lockfile, which move no trace.
+ * plus `next.config.*`, the nearest lockfile up to the repository root and the
+ * Next version, which move no trace.
  *
  * Paths are relative to the app dir, so two builds in different directories
  * agree. Measured 2026-12-09 (Next 16.5.1, 11 routes, Turbopack): equal across
@@ -112,13 +132,15 @@ export async function contentHashes(
       }
     }
   }
-  const appNames = await readdir(input.appDir).catch(() => [] as string[]);
-  const lockfile = LOCKFILES.find((name) => appNames.includes(name));
-  if (lockfile !== undefined) {
-    const hash = await hashFile(path.join(input.appDir, lockfile));
+  const lock = await nearestLockfile(input.appDir);
+  if (lock !== null) {
+    const hash = await hashFile(lock.file);
     if (hash !== null) {
-      shared.push([`lockfile:${lockfile}`, hash]);
+      shared.push([`lockfile:${lock.name}`, hash]);
     }
+  }
+  if (input.nextVersion != null) {
+    shared.push([`next:${input.nextVersion}`, ""]);
   }
 
   for (const route of routes) {

@@ -43,6 +43,9 @@ async function buildApp(options: Build = {}): Promise<string> {
 const hashesOf = (appDir: string) =>
   contentHashes(routes, { appDir, standaloneDir: path.join(appDir, ".next", "standalone"), appPaths, pages: {} });
 
+const withVersion = (appDir: string, nextVersion: string | null) =>
+  contentHashes(routes, { appDir, standaloneDir: path.join(appDir, ".next", "standalone"), appPaths, pages: {}, nextVersion });
+
 describe("contentHashes", () => {
   it("gives the same hash to a copy of the build in another directory", async () => {
     const one = await buildApp({ config: "export default {}", lock: "lock v1" });
@@ -98,5 +101,43 @@ describe("contentHashes", () => {
     const appDir = await buildApp({ turbopack: false });
     await writeFile(path.join(appDir, ".next", "server", "chunks", "[turbopack]_runtime.js"), "");
     expect(await isTurbopackBuild(path.join(appDir, ".next"))).toBe(true);
+  });
+
+  it("finds the lockfile two levels up", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "next-leak-mono-"));
+    const nested = path.join(root, "apps", "web");
+    await mkdir(path.dirname(nested), { recursive: true });
+    await cp(await buildApp(), nested, { recursive: true });
+    await writeFile(path.join(root, "pnpm-lock.yaml"), "lock v1");
+    const before = await hashesOf(nested);
+    await writeFile(path.join(root, "pnpm-lock.yaml"), "lock v2");
+    const after = await hashesOf(nested);
+    expect(after.get("/a")).not.toBe(before.get("/a"));
+    expect(after.get("/b")).not.toBe(before.get("/b"));
+  });
+
+  it("stops at a .git directory and reads no lockfile above it", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "next-leak-git-"));
+    const nested = path.join(root, "repo", "web");
+    await mkdir(path.dirname(nested), { recursive: true });
+    await cp(await buildApp(), nested, { recursive: true });
+    await mkdir(path.join(root, "repo", ".git"));
+    await writeFile(path.join(root, "pnpm-lock.yaml"), "lock v1");
+    const before = await hashesOf(nested);
+    await writeFile(path.join(root, "pnpm-lock.yaml"), "lock v2");
+    expect(await hashesOf(nested)).toEqual(before);
+    await writeFile(path.join(root, "repo", "pnpm-lock.yaml"), "repo lock");
+    expect(await hashesOf(nested)).not.toEqual(before);
+  });
+
+  it("changes every hash with the Next version and keeps it for the same one", async () => {
+    const appDir = await buildApp();
+    const one = await withVersion(appDir, "16.5.1");
+    const two = await withVersion(appDir, "16.6.0");
+    expect(await withVersion(appDir, "16.5.1")).toEqual(one);
+    for (const route of ["/a", "/b"]) {
+      expect(two.get(route)).not.toBe(one.get(route));
+    }
+    expect(await withVersion(appDir, null)).toEqual(await hashesOf(appDir));
   });
 });

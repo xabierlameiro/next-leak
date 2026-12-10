@@ -611,7 +611,7 @@ async function planRun(
   // and supabase www (104 measurable) 6 in ~26 min, in alphabetical order.
   const runs = (route: DiscoveredRoute): boolean =>
     skipReason(route, servedRequestPath(route, routeConfig, target, found)) === null && !settled.has(route.path);
-  const contentHashes = options.dev === true ? new Map<string, string>() : await hashesOf(routes, target);
+  const contentHashes = options.dev === true ? new Map<string, string>() : await hashesOf(routes, target, nextVersion);
   const ordered = orderForMeasuring(routes.filter(runs), {
     contentHashes,
     baseContentHashes: options.baseContentHashes,
@@ -1098,7 +1098,11 @@ function byRoute(reports: readonly RouteReport[], hashes: ReadonlyMap<string, st
 }
 
 /** A hash that cannot be computed is no hash: it never fails the run. */
-async function hashesOf(routes: readonly DiscoveredRoute[], target: ValidatedTarget): Promise<Map<string, string>> {
+async function hashesOf(
+  routes: readonly DiscoveredRoute[],
+  target: ValidatedTarget,
+  nextVersion: string | null
+): Promise<Map<string, string>> {
   try {
     return await hashRoutes(routes, {
       appDir: target.appDir,
@@ -1106,6 +1110,7 @@ async function hashesOf(routes: readonly DiscoveredRoute[], target: ValidatedTar
       appPaths: target.appPaths,
       pages: target.pages,
       locales: target.routes?.i18n?.locales ?? [],
+      nextVersion,
     });
   } catch {
     return new Map();
