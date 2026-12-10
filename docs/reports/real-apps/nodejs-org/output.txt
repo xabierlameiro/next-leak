@@ -1,99 +1,117 @@
 · module registry: 1665 modules · next 16.4.6
 · preflight: 5 of 5 routes answer 2xx
-· found a path for 2 of 4 dynamic route(s) with no sample params
-· 9 routes discovered · 7 measurable · estimated ≈ 3m–9m (one pass per route at 250 req/s; a route measured again, confirmed and settled can take 10× as long)
-· budget 30 min: 4 routes run code per request, 3 groups of static pages (3 pages)
+· found a path for 3 of 4 dynamic route(s) with no sample params
+· 9 routes discovered · 8 measurable · estimated ≈ 3m–10m (one pass per route at 250 req/s; a route measured again, confirmed and settled can take 10× as long)
+· budget 30 min: 5 routes run code per request, 3 static pages (one measured first)
 · proxy on the edge runtime: it runs before every route it matches
-· skipping /[locale] (1/9): needs sample params for dynamic segments (next-leak.config.json)
-· skipping /[locale]/download/archive/[version] (2/9): needs sample params for dynamic segments (next-leak.config.json)
-· measuring /[locale]/[...path] (3/9) as /en/download/current (from sitemap.xml), 10 paths in turn
-· deferring /[locale]/[...path] (3/9): it answers 11.1 req/s, so its pass would take about 13 min of the 30 min budget — measuring it after the other routes
-· measuring /[locale]/blog/[...path] (4/9) as /en/blog/weekly/weekly-update2015-02-06 (from sitemap.xml), 10 paths in turn
+· skipping /[locale]/download/archive/[version] (1/9): needs sample params for dynamic segments (next-leak.config.json)
+· measuring /[locale] (2/9) as /en (param "locale" from /[locale]/feed/[feed])
+· deferring /[locale] (2/9): it answers 11.1 req/s, so its pass would take about 13 min of the 30 min budget — measuring it after the other routes
+· measuring /[locale]/[...path] (3/9) as /en/download/alpha (from sitemap.xml), 10 paths in turn
+· deferring /[locale]/[...path] (3/9): it answers 10.0 req/s, so its pass would take about 14 min of the 30 min budget — measuring it after the other routes
+· measuring /[locale]/blog/[...path] (4/9) as /en/blog/wg/diag-wg-update-2017-02 (from sitemap.xml), 10 paths in turn
 · deferring /[locale]/blog/[...path] (4/9): it answers 14.3 req/s, so its pass would take about 10 min of the 30 min budget — measuring it after the other routes
 · /[locale]/feed/[feed] has no sample params: requesting the 3 path(s) the build prerendered for it, in turn (params with "{n}" in next-leak.config.json reach the ones it did not)
 · measuring /[locale]/feed/[feed] (5/9) as /en/feed/blog.xml
-· withdrawing /[locale]/feed/[feed] verdict: evidence does not support it
-· diffing snapshots for /[locale]/feed/[feed]
-· queued the re-measurement of /[locale]/feed/[feed] (5/9) (the first pass could not call it): every route gets its first pass before any repetition
-· 4 routes left · ≈ 4m at the pace so far
+· 4 routes left · ≈ 3m at the pace so far
+· removed 57.4 MB of snapshots for /[locale]/feed/[feed] (stable: never diffed; --keep-snapshots keeps them)
 · /[locale]/next-data/og/[category]/[title] has no sample params: requesting the 1 path(s) the build prerendered for it, in turn (params with "{n}" in next-leak.config.json reach the ones it did not)
 · measuring /[locale]/next-data/og/[category]/[title] (6/9) as /en/next-data/og/announcement/Run%20JavaScript%20Everywhere
 · diffing snapshots for /[locale]/next-data/og/[category]/[title]
 · 3 routes left · ≈ 3m at the pace so far
 · measuring /robots.txt (7/9)
 · 2 routes left · ≈ 2m at the pace so far
-· removed 53.1 MB of snapshots for /robots.txt (stable: never diffed; --keep-snapshots keeps them)
+· removed 53.2 MB of snapshots for /robots.txt (stable: never diffed; --keep-snapshots keeps them)
 · measuring /site.json (8/9)
-· 1 route left · ≈ 48s at the pace so far
+· 1 route left · ≈ 47s at the pace so far
 · removed 53.1 MB of snapshots for /site.json (stable: never diffed; --keep-snapshots keeps them)
 · measuring /sitemap.xml (9/9)
 · diffing snapshots for /sitemap.xml
 · measuring the deferred /[locale]/blog/[...path] (4/9): 25 min of the budget are left
-· measuring /[locale]/blog/[...path] (4/9) as /en/blog/weekly/weekly-update2015-02-06 (from sitemap.xml), 10 paths in turn
-· withdrawing /[locale]/blog/[...path] verdict: evidence does not support it
+· measuring /[locale]/blog/[...path] (4/9) as /en/blog/wg/diag-wg-update-2017-02 (from sitemap.xml), 10 paths in turn
 · diffing snapshots for /[locale]/blog/[...path]
-· queued the re-measurement of /[locale]/blog/[...path] (4/9) (the first pass could not call it): every route gets its first pass before any repetition
-· measuring the deferred /[locale]/[...path] (3/9): 21 min of the budget are left
-· measuring /[locale]/[...path] (3/9) as /en/download/current (from sitemap.xml), 10 paths in turn
-· removed 457.8 MB of snapshots for /[locale]/[...path] (pressure: never diffed; --keep-snapshots keeps them)
-· repeating /[locale]/feed/[feed] (1/2 queued): the first pass could not call it
-· re-measuring /[locale]/feed/[feed] with 8 cycles: the first pass could not call it (≈ 2m at the pace of the first pass)
-· diffing snapshots for /[locale]/feed/[feed]
-· repeating /[locale]/blog/[...path] (2/2 queued): the first pass could not call it
-· re-measuring /[locale]/blog/[...path] with 8 cycles: the first pass could not call it (≈ 6m at the pace of the first pass)
-· removed 380.0 MB of snapshots for /[locale]/blog/[...path] (stable: never diffed; --keep-snapshots keeps them)
+· measuring the deferred /[locale] (2/9): 21 min of the budget are left
+· measuring /[locale] (2/9) as /en (param "locale" from /[locale]/feed/[feed])
+· removed 468.1 MB of snapshots for /[locale] (pressure: never diffed; --keep-snapshots keeps them)
+· measuring the deferred /[locale]/[...path] (3/9): 17 min of the budget are left
+· measuring /[locale]/[...path] (3/9) as /en/download/alpha (from sitemap.xml), 10 paths in turn
+· cycle 1: 329 of 2000 requests answered in 60s (5.5 req/s), about 6 min for the phase at that rate
+· cycle 1: 706 of 2000 requests answered in 120s (5.9 req/s), about 6 min for the phase at that rate
+· cycle 1: 1082 of 2000 requests answered in 180s (6.0 req/s), about 6 min for the phase at that rate
+· cycle 1: 1501 of 2000 requests answered in 240s (6.3 req/s), about 5 min for the phase at that rate
+· cycle 1: 1915 of 2000 requests answered in 300s (6.4 req/s), about 5 min for the phase at that rate
+· cycle 2: 428 of 2000 requests answered in 60s (7.1 req/s), about 5 min for the phase at that rate
+· cycle 2: 852 of 2000 requests answered in 120s (7.1 req/s), about 5 min for the phase at that rate
+· cycle 2: 1283 of 2000 requests answered in 180s (7.1 req/s), about 5 min for the phase at that rate
+· cycle 2: 1688 of 2000 requests answered in 240s (7.0 req/s), about 5 min for the phase at that rate
+· cycle 3: 376 of 2000 requests answered in 60s (6.3 req/s), about 5 min for the phase at that rate
+· cycle 3: 790 of 2000 requests answered in 120s (6.6 req/s), about 5 min for the phase at that rate
+· cycle 3: 1222 of 2000 requests answered in 180s (6.8 req/s), about 5 min for the phase at that rate
+· cycle 3: 1668 of 2000 requests answered in 240s (6.9 req/s), about 5 min for the phase at that rate
+· cycle 4: 438 of 2000 requests answered in 60s (7.3 req/s), about 5 min for the phase at that rate
+· cycle 4: 865 of 2000 requests answered in 120s (7.2 req/s), about 5 min for the phase at that rate
+· cycle 4: 1291 of 2000 requests answered in 180s (7.2 req/s), about 5 min for the phase at that rate
+· cycle 4: 1674 of 2000 requests answered in 240s (7.0 req/s), about 5 min for the phase at that rate
+· removed 485.8 MB of snapshots for /[locale]/[...path] (pressure: never diffed; --keep-snapshots keeps them)
 next-leak — /tmp/apps/nodejs/apps/site
 
-  – /[locale]  skipped: needs sample params for dynamic segments (next-leak.config.json)
-  ▲ /[locale]/[...path]  pressure  (+0.66 MB/1000 req)  heap 265.7 MB → 253.3 MB → 255.4 MB → 256.5 MB → 257.3 MB
-      measured at /en/download/current (from sitemap.xml): no config or prerender entry named a path for it
+  ▲ /[locale]  pressure  (+0.42 MB/1000 req)  heap 256.1 MB → 247.6 MB → 248.8 MB → 247.9 MB → 250.2 MB
+      measured at /en (param "locale" from /[locale]/feed/[feed]): no config or prerender entry named a path for it
+      driven through ISR revalidation (caches each new key on its first request; without it the load would serve the cache) — this is Next's revalidation path, so a leak that only happens on the path your users take is not in this number
+      the load served keys this route had never cached, so some of this growth is cache residency; bound it with {n%N} in next-leak.config.json
+      on this route {n%N} does not isolate that: a bounded key set is served from the ISR cache, so the run would drive revalidation and measure a different path. Compare the two runs rather than trusting either number alone
+      nothing was retained between cycles, so the rate above is flat: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
+      ▲ peak pressure: peaked at 430.7 MB heap under load against a 512.0 MB limit (retains 247.6 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 3.70 MB of arrayBuffers between collections that a GC took back (3.7x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  ▲ /[locale]/[...path]  pressure  (+1.11 MB/1000 req)  heap 274.0 MB → 259.2 MB → 262.5 MB → 264.4 MB → 265.8 MB
+      loaded with 10 connections: the run's own setting timed out on this route. Retained growth reads the same; peaks under load are lower than they would be at full concurrency
+      measured at /en/download/alpha (from sitemap.xml): no config or prerender entry named a path for it
       driven through ISR revalidation (caches each new key on its first request; without it the load would serve the cache) — this is Next's revalidation path, so a leak that only happens on the path your users take is not in this number
       the load served keys this route had never cached, so some of this growth is cache residency; bound it with {n%N} in next-leak.config.json
       on this route {n%N} does not isolate that: a bounded key set is served from the ISR cache, so the run would drive revalidation and measure a different path. Compare the two runs rather than trusting either number alone
       what it retains between cycles grows by less each time and is levelling off, so the rate above is not the finding: this verdict is about what the process reached while serving, which every sample here hides behind a forced GC that production never runs
-      ▲ peak pressure: peaked at 412.8 MB heap under load against a 512.0 MB limit (retains 253.3 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
-      ▲ unreclaimed: held 17.69 MB of arrayBuffers between collections that a GC took back (6.3x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
-  ✔ /[locale]/blog/[...path]  stable  (+0.23 MB/1000 req)  heap 136.1 MB → 127.8 MB → 129.3 MB → 129.9 MB → 134.7 MB → 130.6 MB → 131.6 MB → 130.8 MB → 131.1 MB  (resolved at 8 cycles)
-      measured at /en/blog/weekly/weekly-update2015-02-06 (from sitemap.xml): no config or prerender entry named a path for it
+      ▲ peak pressure: peaked at 419.8 MB heap under load against a 512.0 MB limit (retains 259.2 MB) — the run came close to the heap ceiling even though nothing was retained; peaks are the highest value sampled, not a guaranteed maximum
+      ▲ unreclaimed: held 13.81 MB of arrayBuffers between collections that a GC took back (4.1x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  ~ /[locale]/blog/[...path]  saturating  (+0.41 MB/1000 req)  heap 137.6 MB → 128.0 MB → 129.7 MB → 130.3 MB → 130.5 MB
+      measured at /en/blog/wg/diag-wg-update-2017-02 (from sitemap.xml): no config or prerender entry named a path for it
       driven through ISR revalidation (caches each new key on its first request; without it the load would serve the cache) — this is Next's revalidation path, so a leak that only happens on the path your users take is not in this number
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
       the load served keys this route had never cached, so some of this growth is cache residency; bound it with {n%N} in next-leak.config.json
       on this route {n%N} does not isolate that: a bounded key set is served from the ISR cache, so the run would drive revalidation and measure a different path. Compare the two runs rather than trusting either number alone
-      ⚠ low confidence: called stable although it grew 0.47 MB/cycle on average, over the 0.25 MB threshold — a cycle that gave memory back is what acquitted it; measure more cycles before trusting it
-      ▲ unreclaimed: held 11.44 MB of arrayBuffers between collections that a GC took back (3.1x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      ▲ unreclaimed: held 14.25 MB of arrayBuffers between collections that a GC took back (5.2x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      culprit: next (framework)
+      ↳ new [code] (code) 3.7 MB in 497 objects — next (framework)
+      ↳ new [object] Object 3.4 MB in 5 objects — next (framework)
+      ↳ new [object] Object 2.0 MB in 3 objects — next (framework)
   – /[locale]/download/archive/[version]  skipped: needs sample params for dynamic segments (next-leak.config.json)
-  ~ /[locale]/feed/[feed]  saturating  (+0.11 MB/1000 req)  heap 43.9 MB → 42.2 MB → 43.2 MB → 43.6 MB → 43.6 MB → 43.7 MB → 43.8 MB → 43.8 MB → 43.8 MB  (resolved at 8 cycles)
+  ✔ /[locale]/feed/[feed]  stable  (+0.19 MB/1000 req)  heap 44.0 MB → 42.3 MB → 43.3 MB → 43.6 MB → 43.4 MB
       driven through ISR revalidation (revalidates every 300s; without it the load would serve the cache) — this is Next's revalidation path, so a leak that only happens on the path your users take is not in this number
-      growth is decelerating, not linear (0.23 MB/cycle, under the 256 KiB/cycle growth gate this run measures against) — the shape of a bounded store filling up rather than memory going missing
       the load served keys this route had never cached, so some of this growth is cache residency; bound it with {n%N} in next-leak.config.json
       on this route {n%N} does not isolate that: a bounded key set is served from the ISR cache, so the run would drive revalidation and measure a different path. Compare the two runs rather than trusting either number alone
-      ▲ unreclaimed: held 11.51 MB of arrayBuffers between collections that a GC took back (11.5x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
-      ↳ new [code] (code) 1.6 MB in 229 objects — #code[.code]
-      ↳ new [object] Object 0.5 MB in 2 objects — next (framework)
-      ↳ new [native] system / JSArrayBufferData 0.3 MB — next (framework) · 3 findings around it hold the same bytes
-  ~ /[locale]/next-data/og/[category]/[title]  saturating  (+0.27 MB/1000 req)  heap 52.6 MB → 51.4 MB → 52.4 MB → 52.7 MB → 52.9 MB
+      ⚠ low confidence: called stable although it grew 0.39 MB/cycle on average, over the 0.25 MB threshold — a cycle that gave memory back is what acquitted it; measure more cycles before trusting it
+      ▲ unreclaimed: held 16.68 MB of arrayBuffers between collections that a GC took back (16.7x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  ~ /[locale]/next-data/og/[category]/[title]  saturating  (+0.27 MB/1000 req)  heap 52.6 MB → 51.3 MB → 52.4 MB → 52.7 MB → 53.0 MB
       driven through ISR revalidation (caches each new key on its first request; without it the load would serve the cache) — this is Next's revalidation path, so a leak that only happens on the path your users take is not in this number
       growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
       the load served keys this route had never cached, so some of this growth is cache residency; bound it with {n%N} in next-leak.config.json
       on this route {n%N} does not isolate that: a bounded key set is served from the ISR cache, so the run would drive revalidation and measure a different path. Compare the two runs rather than trusting either number alone
-      ▲ unreclaimed: held 2.75 MB of arrayBuffers between collections that a GC took back (2.7x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
-      ↳ new [code] (code) 1.9 MB in 277 objects — #code[.code]
-      ↳ grown [object] system / Context 0.4 MB — next (framework)
-      ↳ grown [object] Object 0.1 MB — system / Map#object shape[.prototype] <- Server#object[.map] <- system / Map#object shape[.prototype] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer] <- system / Map#object shape[.back_pointer]
-  ✔ /robots.txt  stable  (+0.00 MB/1000 req)  heap 41.7 MB → 42.4 MB → 41.2 MB → 41.7 MB → 41.8 MB
-  ✔ /site.json  stable  (+0.00 MB/1000 req)  heap 41.7 MB → 42.4 MB → 41.2 MB → 41.7 MB → 41.9 MB
-  ~ /sitemap.xml  saturating  (+0.24 MB/1000 req)  heap 38.6 MB → 40.5 MB → 41.3 MB → 41.7 MB → 41.9 MB
-      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
-      ▲ unreclaimed: held 11.21 MB of arrayBuffers between collections that a GC took back (6.7x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
-      ↳ new [code] (code) 1.5 MB in 227 objects — #code[.code]
+      ▲ unreclaimed: held 3.58 MB of arrayBuffers between collections that a GC took back (3.6x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      culprit: next (framework)
+      ↳ new [code] (code) 2.0 MB in 284 objects — next (framework)
       ↳ grown [object] Object 0.1 MB — next (framework)
+      ↳ new [native] system / JSArrayBufferData 0.1 MB — next (framework) · 4 findings around it hold the same bytes
+  ✔ /robots.txt  stable  (+0.00 MB/1000 req)  heap 41.8 MB → 42.4 MB → 41.3 MB → 41.7 MB → 41.8 MB
+  ✔ /site.json  stable  (+0.00 MB/1000 req)  heap 41.7 MB → 42.4 MB → 41.2 MB → 41.7 MB → 41.9 MB
+  ~ /sitemap.xml  saturating  (+0.23 MB/1000 req)  heap 38.6 MB → 40.4 MB → 41.3 MB → 41.7 MB → 41.8 MB
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      ▲ unreclaimed: held 32.03 MB of external memory between collections that a GC took back (6.1x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      ↳ new [code] (code) 1.5 MB in 214 objects — #code[.code]
+      ↳ grown [object] Object 0.2 MB — next (framework)
       ↳ new [native] Node / parser_buffer 0.1 MB — Detached Node / BindingData#synthetic[.parser_buffer] <- Node / BaseObjectList#native[.16] <- Node / PrincipalRealm#native[.base_object_list] <- Node / Environment#synthetic[.principal_realm] <- #synthetic[.6]
 
-2 route(s) need sample params. Write this to next-leak.config.json in the app directory: Replace each REPLACE-ME with the shape of a value that exists in your app, and keep the `-{n}` after it: a fixed value measures one cache entry and reads as flat whatever the route retains.
+1 route(s) need sample params. Write this to next-leak.config.json in the app directory: Replace each REPLACE-ME with the shape of a value that exists in your app, and keep the `-{n}` after it: a fixed value measures one cache entry and reads as flat whatever the route retains.
   {
     "routes": {
-      "/[locale]": {
-        "locale": "REPLACE-ME-{n}"
-      },
       "/[locale]/download/archive/[version]": {
         "locale": "REPLACE-ME-{n}",
         "version": "REPLACE-ME-{n}"
@@ -101,8 +119,8 @@ next-leak — /tmp/apps/nodejs/apps/site
     }
   }
 
-measured 7 of 9 discovered route(s) — 2 skipped; the rest is not a verdict about your app
-judged over 4 cycles (8 where resolved) × 2000 requests, growth gate 256 KiB/cycle (+0.13 MB/1000 req), heap cap 512 MB
-snapshots and run.json: /tmp/out-nodejs-org/2026-12-10T00-40-20-587Z
-report: /tmp/out-nodejs-org/2026-12-10T00-40-20-587Z/report.html
-· 8 heap snapshot(s) kept under /tmp/out-nodejs-org/2026-12-10T00-40-20-587Z: they hold what was in the process's memory (tokens, cookies, user data). Do not attach them to public issues; run.json is enough
+measured 8 of 9 discovered route(s) — 1 skipped; the rest is not a verdict about your app
+judged over 4 cycles × 2000 requests, growth gate 256 KiB/cycle (+0.13 MB/1000 req), heap cap 512 MB
+snapshots and run.json: /tmp/out-nodejs/2026-12-10T02-57-21-807Z
+report: /tmp/out-nodejs/2026-12-10T02-57-21-807Z/report.html
+· 6 heap snapshot(s) kept under /tmp/out-nodejs/2026-12-10T02-57-21-807Z: they hold what was in the process's memory (tokens, cookies, user data). Do not attach them to public issues; run.json is enough
