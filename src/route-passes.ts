@@ -824,15 +824,32 @@ export function aggregateRepetitions(passes: readonly RouteReport[]): RouteRepor
 function firstPass(
   suffix: string,
   nodePath: string | undefined,
-  extra: { connections?: number; afterWarmup?: (warmup: WarmupRate) => { projectedSeconds: number } | null } = {}
-): { dirSuffix: string; nodePath?: string; connections?: number; afterWarmup?: (warmup: WarmupRate) => { projectedSeconds: number } | null } | undefined {
-  if (suffix === "" && nodePath === undefined && extra.connections === undefined && extra.afterWarmup === undefined) {
+  extra: {
+    connections?: number;
+    maxOldSpaceMb?: number;
+    afterWarmup?: (warmup: WarmupRate) => { projectedSeconds: number } | null;
+  } = {}
+): {
+  dirSuffix: string;
+  nodePath?: string;
+  connections?: number;
+  maxOldSpaceMb?: number;
+  afterWarmup?: (warmup: WarmupRate) => { projectedSeconds: number } | null;
+} | undefined {
+  if (
+    suffix === "" &&
+    nodePath === undefined &&
+    extra.connections === undefined &&
+    extra.maxOldSpaceMb === undefined &&
+    extra.afterWarmup === undefined
+  ) {
     return undefined;
   }
   return {
     dirSuffix: suffix,
     ...(nodePath !== undefined && { nodePath }),
     ...(extra.connections !== undefined && { connections: extra.connections }),
+    ...(extra.maxOldSpaceMb !== undefined && { maxOldSpaceMb: extra.maxOldSpaceMb }),
     ...(extra.afterWarmup !== undefined && { afterWarmup: extra.afterWarmup }),
   };
 }
@@ -959,6 +976,9 @@ async function measureWithResolution(
     }
     const deferrable = mayDeferPass(context, repetitionSuffix, nodePath);
     const startAt = repetitionSuffix === "" ? context.startConnections?.get(route.path) : undefined;
+    // A route deferred from its larger-heap retry starts at that heap: at the
+    // run's it dies again before any sample.
+    const startHeap = repetitionSuffix === "" ? context.startHeapMb?.get(route.path) : undefined;
     const first = await measureRoute(
       context,
       route,
@@ -966,21 +986,28 @@ async function measureWithResolution(
       index,
       firstPass(repetitionSuffix, nodePath, {
         ...(startAt !== undefined && { connections: startAt }),
+        ...(startHeap !== undefined && { maxOldSpaceMb: startHeap }),
         ...(deferrable && { afterWarmup: projectAfterWarmup(context, label) }),
       }),
       checkpointFor(context, repetitionSuffix)
-    );
+    ).catch((cause: unknown) => {
+      throw withHeap(cause, startHeap, startAt);
+    });
     return await resolveFurther(context, route, requestPath, index, label, first, repetitionSuffix, nodePath, elapsedMs(), queue);
   } catch (cause) {
     if (cause instanceof PassDeferred) {
       throw cause;
     }
-    const unmeasured = (why: unknown) => unmeasuredReport(route, requestPath, label, why, progress, isAborted(context), heapLimitMb(context));
+    // Already at the larger heap (a deferred run): there is none larger to try.
+    const startHeap = repetitionSuffix === "" ? context.startHeapMb?.get(route.path) : undefined;
+    const unmeasured = (why: unknown) =>
+      unmeasuredReport(route, requestPath, label, why, progress, isAborted(context), startHeap ?? heapLimitMb(context));
+    const deferrable = mayDeferPass(context, repetitionSuffix, nodePath);
     // The slower pass can be the first one to get far enough to run out of
     // heap: cal.com's /event-types timed out at 100 connections (541 of 2000)
     // and died at 512 MB with 10.
     const roomierAfterSlowPass = (slowDeath: unknown) => {
-      const slowRoomier = roomierRetry(context, slowDeath);
+      const slowRoomier = startHeap === undefined ? roomierRetry(context, slowDeath) : null;
       if (slowRoomier === null || !retryFits("the roomier-heap pass")) {
         return unmeasured(slowDeath);
       }
@@ -990,6 +1017,7 @@ async function measureWithResolution(
         dirSuffix: `${repetitionSuffix}-slow-roomier`,
         nodePath,
         connections: SLOW_ROUTE_CONNECTIONS,
+        deferrable,
       });
     };
     /** A retry that would end after the time budget is not started: the death or failure stands. */
@@ -1003,13 +1031,14 @@ async function measureWithResolution(
       );
       return false;
     };
-    const roomier = roomierRetry(context, cause);
+    const roomier = startHeap === undefined ? roomierRetry(context, cause) : null;
     if (roomier !== null && retryFits("the roomier-heap pass")) {
       return measureWithRoomierHeap(context, route, requestPath, index, {
         ...roomier,
         label,
         dirSuffix: `${repetitionSuffix}-roomier`,
         nodePath,
+        deferrable,
       });
     }
     if (roomier !== null || !timedOutUnderLoad(context, cause) || !retryFits("the 10-connection pass")) {
@@ -1017,10 +1046,15 @@ async function measureWithResolution(
     }
     // The same check as after the warm-up, on the rate the load phase managed
     // while it timed out: a pass over the share goes after the other routes.
-    if (mayDeferPass(context, repetitionSuffix, nodePath)) {
+    if (deferrable) {
       const projectedSeconds = slowPassSeconds(context, cause.result) + idleSeconds(context);
       if (passIsStopped(context, projectedSeconds, label)) {
-        throw new PassDeferred(cause.result.ok2xx / cause.result.durationSeconds, projectedSeconds, SLOW_ROUTE_CONNECTIONS);
+        throw new PassDeferred(
+          cause.result.ok2xx / cause.result.durationSeconds,
+          projectedSeconds,
+          SLOW_ROUTE_CONNECTIONS,
+          startHeap
+        );
       }
     }
     progress(
@@ -1031,6 +1065,7 @@ async function measureWithResolution(
     return measureRoute(context, route, requestPath, index, {
       dirSuffix: `${repetitionSuffix}-slow`,
       connections: SLOW_ROUTE_CONNECTIONS,
+      ...(startHeap !== undefined && { maxOldSpaceMb: startHeap }),
       ...(nodePath !== undefined && { nodePath }),
     }).catch(roomierAfterSlowPass);
   }
@@ -1059,6 +1094,8 @@ async function measureWithRoomierHeap(
     nodePath: string | undefined;
     /** Set when the route already timed out at the default: the pass starts there. */
     connections?: number;
+    /** Whether the passes are held to the time budget like a first pass (see `mayDeferPass`). */
+    deferrable?: boolean;
   }
 ): Promise<RouteReport> {
   const { progress } = context;
@@ -1069,17 +1106,37 @@ async function measureWithRoomierHeap(
       (retry.baseline === null ? "before any sample was taken: " : "with a baseline already over half of it: ") +
       `measuring it again with ${roomierMb} MB`
   );
+  // Measured 2026-12-10 (heroui docs, 30 min budget): `/[lang]/docs/[[...slug]]`
+  // ran its 2048 MB pass, timed out at 100 connections (597 of 2000) and ran
+  // 4 cycles of 2000 at 6.2-7.3 req/s with 26 routes waiting: 1272 s. Under a
+  // budget these passes are asked after their warm-up like a first pass, and a
+  // deferred one starts at this heap (and these connections) after the others.
   const pass = (suffix: string, connections?: number) =>
     measureRoute(context, route, requestPath, index, {
       dirSuffix: `${dirSuffix}${suffix}`,
       maxOldSpaceMb: roomierMb,
       ...(connections !== undefined && { connections }),
       ...(nodePath !== undefined && { nodePath }),
+      ...(retry.deferrable === true && { afterWarmup: projectAfterWarmup(context, label) }),
+    }).catch((cause: unknown) => {
+      throw withHeap(cause, roomierMb, connections);
     });
   try {
     return await pass("", retry.connections).catch((cause: unknown) => {
       if (retry.connections !== undefined || !timedOutUnderLoad(context, cause)) {
         throw cause;
+      }
+      // The same check as in `measureWithResolution` before the 10-connection pass.
+      if (retry.deferrable === true) {
+        const projectedSeconds = slowPassSeconds(context, cause.result) + idleSeconds(context);
+        if (passIsStopped(context, projectedSeconds, label)) {
+          throw new PassDeferred(
+            cause.result.ok2xx / cause.result.durationSeconds,
+            projectedSeconds,
+            SLOW_ROUTE_CONNECTIONS,
+            roomierMb
+          );
+        }
       }
       progress(
         `${label} timed out under ${RITUAL_DEFAULTS.connections} connections ` +
@@ -1089,6 +1146,9 @@ async function measureWithRoomierHeap(
       return pass("-slow", SLOW_ROUTE_CONNECTIONS);
     });
   } catch (cause) {
+    if (cause instanceof PassDeferred) {
+      throw cause;
+    }
     if (cause instanceof HeapExhaustedError && cause.limit === "heap") {
       return unmeasuredReport(route, requestPath, label, cause, progress, isAborted(context), retry.roomierMb);
     }
@@ -1107,6 +1167,17 @@ async function measureWithRoomierHeap(
     progress(`failed ${label}: ${reason}`);
     return { route: route.path, status: "failed", reason };
   }
+}
+
+/**
+ * A deferral from a pass that runs with a heap or connections of its own
+ * carries them, so the route starts there when its turn comes.
+ */
+function withHeap(cause: unknown, heapMb: number | undefined, connections: number | undefined): unknown {
+  if (!(cause instanceof PassDeferred) || heapMb === undefined) {
+    return cause;
+  }
+  return new PassDeferred(cause.requestsPerSecond, cause.projectedSeconds, cause.connections ?? connections, heapMb);
 }
 
 /** How many times the run's heap limit a route that could not fit in it is given. */

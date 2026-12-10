@@ -4732,3 +4732,140 @@ describe("a heap death before any cycle", () => {
     expect((route as { reason: string }).reason).toContain("baseline of 100.0 MB");
   });
 });
+
+// Measured 2026-12-10 (heroui docs 6c75c9c, `--ci`, 30 min budget): wall 2256 s,
+// 11 routes measured, 26 not selected. `/[lang]/docs/[[...slug]]` (23/49) ran
+// out of heap at 512 MB before any sample, timed out under 100 connections at
+// 2048 MB (597 of 2000 requests) and then ran 4 cycles of 2000 requests at
+// 6.2-7.3 req/s: 1272 s, none of it checked against the budget.
+describe("the larger-heap pass of a route under a time budget", () => {
+  const SLOW = "/a-slow";
+  const noSample = () =>
+    new HeapExhaustedError("ran out of heap after 0 of 4 cycles", {
+      memorySamples: [],
+      peaks: [],
+      unreclaimedSamples: [],
+      cyclesCompleted: 0,
+      cyclesRequested: 4,
+      requestsPerCycle: 2000,
+      baselineSnapshot: "",
+    });
+  type Plan = {
+    /** Rate the 2048 MB warm-up answers at the first time, and the later times. */
+    warmupRate: number;
+    laterRate: number;
+    /** The first 2048 MB pass at 100 connections times out. */
+    timesOut: boolean;
+  };
+  async function drive(other: number, plan: Plan, budgetMs?: number) {
+    const paths = [SLOW, ...Array.from({ length: other }, (_, i) => `/r${String(i).padStart(2, "0")}`)];
+    const appDir = await makeAppDir(Object.fromEntries(paths.map((p) => [`${p}/page`, `app${p}/page.js`])));
+    const progress: string[] = [];
+    const calls: string[] = [];
+    let clockMs = 0;
+    let largerPasses = 0;
+    const report = await runMeasurement(
+      {
+        appDir,
+        bootstrapPath: "/fake/bootstrap.js",
+        resolveInconclusive: false,
+        onProgress: (m) => progress.push(m),
+        loadRequests: 2000,
+        ...(budgetMs !== undefined && { budgetMs }),
+      },
+      {
+        ...makeDeps([]),
+        memoryLimit: () => null,
+        now: () => clockMs,
+        ritual: async (ritualOptions) => {
+          const limit = ritualOptions.maxOldSpaceMb;
+          calls.push(`${ritualOptions.route}@${limit ?? 512}/${ritualOptions.connections ?? "default"}`);
+          clockMs += 20_000;
+          if (ritualOptions.route !== SLOW) {
+            return ritualResult(ritualOptions.route, [30 * MB, 30 * MB, 30 * MB, 30 * MB]);
+          }
+          if (limit === undefined) {
+            throw noSample();
+          }
+          largerPasses += 1;
+          const stop = ritualOptions.afterWarmup?.({
+            requestsPerSecond: largerPasses === 1 ? plan.warmupRate : plan.laterRate,
+            cycleConnections: 100,
+            cycles: 4,
+            loadRequests: 2000,
+            idleMs: 30_000,
+          });
+          if (stop !== null && stop !== undefined) {
+            throw new PassDeferred(plan.warmupRate, stop.projectedSeconds);
+          }
+          if (plan.timesOut && ritualOptions.connections === undefined) {
+            clockMs += 115_000;
+            throw new LoadError("597 of 2000 requests failed", {
+              sent: 2000, ok2xx: 760, non2xx: 0, errors: 597, timeouts: 597, durationSeconds: 115,
+            });
+          }
+          clockMs += 1300_000;
+          return ritualResult(ritualOptions.route, [200 * MB, 200 * MB, 200 * MB, 200 * MB]);
+        },
+      }
+    );
+    const slow = report.routes.find((r) => r.route === SLOW);
+    return { report, progress, calls, slow };
+  }
+  const fast: Plan = { warmupRate: 100, laterRate: 6.5, timesOut: true };
+
+  it("defers the 10-connection pass after the timeout, then measures at 2048 MB and 10 connections when it fits", async () => {
+    const { calls, progress, slow } = await drive(3, fast, 30 * 60_000);
+    expect(calls).toEqual([
+      "/a-slow@512/default",
+      "/a-slow@2048/default",
+      "/r00@512/default",
+      "/r01@512/default",
+      "/r02@512/default",
+      "/a-slow@2048/10",
+    ]);
+    expect(progress.some((m) => m.startsWith("deferring /a-slow"))).toBe(true);
+    expect(progress.some((m) => m.includes("timed out under 100 connections"))).toBe(false);
+    expect(slow).toMatchObject({ status: "measured", connections: 10, maxOldSpaceMb: 2048 });
+  });
+
+  it("does not select it, and says it needed the larger heap, when 25 routes leave too little", async () => {
+    const { calls, progress, slow } = await drive(25, fast, 30 * 60_000);
+    expect(calls.filter((c) => c.startsWith(SLOW))).toEqual(["/a-slow@512/default", "/a-slow@2048/default"]);
+    expect(slow).toMatchObject({ status: "not-selected" });
+    const reason = (slow as { reason: string }).reason;
+    expect(reason).toContain("at 6.6 req/s");
+    expect(reason).toContain("ran out of heap at 512 MB, so the pass needs a 2048 MB heap");
+    expect(reason).toContain("--requests");
+    expect(progress.some((m) => m.startsWith("not measuring /a-slow"))).toBe(true);
+  });
+
+  it("retries at once at 2048 MB and 10 connections without a budget, as before", async () => {
+    const { calls, progress, slow } = await drive(2, fast);
+    expect(calls).toEqual([
+      "/a-slow@512/default",
+      "/a-slow@2048/default",
+      "/a-slow@2048/10",
+      "/r00@512/default",
+      "/r01@512/default",
+    ]);
+    expect(progress.some((m) => m.startsWith("deferring"))).toBe(false);
+    expect(progress.some((m) => m.includes("ran out of heap at 512 MB before any sample was taken: measuring it again with 2048 MB"))).toBe(true);
+    expect(slow).toMatchObject({ status: "measured", connections: 10, maxOldSpaceMb: 2048 });
+  });
+
+  it("defers the 2048 MB pass after a slow warm-up and starts it at 2048 MB when its turn comes", async () => {
+    const plan: Plan = { warmupRate: 6.5, laterRate: 6.5, timesOut: false };
+    const { calls, progress, slow } = await drive(3, plan, 30 * 60_000);
+    expect(calls).toEqual([
+      "/a-slow@512/default",
+      "/a-slow@2048/default",
+      "/r00@512/default",
+      "/r01@512/default",
+      "/r02@512/default",
+      "/a-slow@2048/default",
+    ]);
+    expect(progress.some((m) => m.startsWith("deferring /a-slow"))).toBe(true);
+    expect(slow).toMatchObject({ status: "measured", maxOldSpaceMb: 2048 });
+  });
+});
