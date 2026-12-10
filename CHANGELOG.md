@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.35.0](https://github.com/xabierlameiro/next-leak/compare/v0.34.0...v0.35.0) (2026-12-10)
+
+
+### Features
+
+* measure routes whose code did not change since the base run last ([#253](https://github.com/xabierlameiro/next-leak/issues/253)) ([8361693](https://github.com/xabierlameiro/next-leak/commit/8361693864bd86fdeb94a5bebb778ed08702149e))
+
 ## [0.34.0](https://github.com/xabierlameiro/next-leak/compare/v0.33.2...v0.34.0) (2026-12-10)
 
 
