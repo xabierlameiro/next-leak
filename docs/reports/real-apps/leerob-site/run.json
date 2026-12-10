@@ -1,0 +1,1925 @@
+{
+  "schemaVersion": 1,
+  "appDir": "/tmp/apps/leerob",
+  "startedAt": "2026-12-09T20:33:44.624Z",
+  "workDir": "/tmp/out_1/2026-12-09T20-33-44-624Z",
+  "prerender": {
+    "routes": {
+      "/": {
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/",
+        "routeType": "page",
+        "response": "complete",
+        "compute": "static",
+        "htmlSize": 14477,
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "dataRoute": "/index.rsc",
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ]
+      },
+      "/_global-error": {
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/_global-error",
+        "routeType": "page",
+        "response": "complete",
+        "compute": "static",
+        "htmlSize": 8996,
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "dataRoute": "/_global-error.rsc",
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ],
+        "buildStatus": 500
+      },
+      "/_not-found": {
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/_not-found",
+        "initialStatus": 404,
+        "routeType": "page",
+        "response": "complete",
+        "compute": "static",
+        "htmlSize": 10890,
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "dataRoute": "/_not-found.rsc",
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ],
+        "buildStatus": 404
+      },
+      "/n/1": {
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/n/1",
+        "routeType": "page",
+        "response": "complete",
+        "compute": "static",
+        "htmlSize": 37155,
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "dataRoute": "/n/1.rsc",
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ]
+      },
+      "/n/2": {
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/n/2",
+        "routeType": "page",
+        "response": "complete",
+        "compute": "static",
+        "htmlSize": 124748,
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "dataRoute": "/n/2.rsc",
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ]
+      },
+      "/n/3": {
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/n/3",
+        "routeType": "page",
+        "response": "complete",
+        "compute": "static",
+        "htmlSize": 69622,
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "dataRoute": "/n/3.rsc",
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ]
+      },
+      "/sitemap.xml": {
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/sitemap.xml",
+        "initialHeaders": {
+          "cache-control": "public, max-age=0, must-revalidate",
+          "content-type": "application/xml",
+          "x-next-cache-tags": "_N_T_/layout,_N_T_/sitemap.xml/layout,_N_T_/sitemap.xml/route,_N_T_/sitemap.xml"
+        },
+        "routeType": "route",
+        "response": "complete",
+        "compute": "static",
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "dataRoute": null,
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ],
+        "buildStatus": 200
+      }
+    },
+    "dynamicRoutes": {},
+    "preview": {
+      "previewModeId": "aaa3e18aab294b0d7f42003e9f0b75d8",
+      "previewModeSigningKey": "726a217b3462e26f49f6902dd841e5ff0d924932708cea0b51eaaeb60a492fc7",
+      "previewModeEncryptionKey": "e633feb9eb7b10a58e67002870a4e373ac73b15eb33b235763feea2d3d5901b0"
+    },
+    "version": 4,
+    "notFoundRoutes": []
+  },
+  "harness": {
+    "verified": false
+  },
+  "environment": {
+    "nodeVersion": "v22.23.5",
+    "platform": "linux",
+    "arch": "x64",
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "totalMemoryBytes": 16868741120,
+    "memoryLimitBytes": 14338428928,
+    "nextVersion": "16.4.1",
+    "nextLeakVersion": "0.33.2"
+  },
+  "parameters": {
+    "warmupRequests": 200,
+    "loadRequests": 2000,
+    "connections": 100,
+    "cycles": 4,
+    "idleMs": 8000,
+    "maxOldSpaceMb": 512,
+    "minGrowthPerCycle": 262144
+  },
+  "routes": [
+    {
+      "route": "/",
+      "status": "measured",
+      "requestPath": "/",
+      "samples": [
+        26732568,
+        27432136,
+        26172192,
+        26543416,
+        26640888
+      ],
+      "memorySamples": [
+        {
+          "gcExposed": true,
+          "heapUsed": 26732568,
+          "rss": 111067136,
+          "external": 3920614,
+          "arrayBuffers": 96546,
+          "pid": 1179,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 27432136,
+          "rss": 254173184,
+          "external": 3913549,
+          "arrayBuffers": 96546,
+          "pid": 1179,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 2202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 26172192,
+          "rss": 266960896,
+          "external": 3913549,
+          "arrayBuffers": 96546,
+          "pid": 1179,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 4202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 26543416,
+          "rss": 270368768,
+          "external": 3913549,
+          "arrayBuffers": 96546,
+          "pid": 1179,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 6202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 26640888,
+          "rss": 274300928,
+          "external": 3913549,
+          "arrayBuffers": 96546,
+          "pid": 1179,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 8202
+        }
+      ],
+      "peaks": [
+        {
+          "phase": "cycle 1",
+          "heapUsed": 46020408,
+          "external": 3913551,
+          "arrayBuffers": 96548,
+          "rss": 254173184,
+          "polls": 9
+        },
+        {
+          "phase": "cycle 2",
+          "heapUsed": 51229224,
+          "external": 3913549,
+          "arrayBuffers": 96546,
+          "rss": 266960896,
+          "polls": 8
+        },
+        {
+          "phase": "cycle 3",
+          "heapUsed": 52233144,
+          "external": 3913549,
+          "arrayBuffers": 96546,
+          "rss": 270368768,
+          "polls": 8
+        },
+        {
+          "phase": "cycle 4",
+          "heapUsed": 39899960,
+          "external": 3913549,
+          "arrayBuffers": 96546,
+          "rss": 274300928,
+          "polls": 8
+        }
+      ],
+      "unreclaimedSamples": [
+        {
+          "gcExposed": true,
+          "heapUsed": 39956512,
+          "rss": 254173184,
+          "external": 3913549,
+          "arrayBuffers": 96546,
+          "pid": 1179,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 2202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 28237416,
+          "rss": 266960896,
+          "external": 3913549,
+          "arrayBuffers": 96546,
+          "pid": 1179,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 4202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 28148200,
+          "rss": 270368768,
+          "external": 3913549,
+          "arrayBuffers": 96546,
+          "pid": 1179,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 6202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 39909000,
+          "rss": 274300928,
+          "external": 3913549,
+          "arrayBuffers": 96546,
+          "pid": 1179,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 8202
+        }
+      ],
+      "unreclaimedTrend": {
+        "verdict": "inconclusive",
+        "growthPerCycle": 5835792,
+        "deltas": [
+          -89216,
+          11760800
+        ],
+        "source": "heap"
+      },
+      "requestsPerCycle": 2000,
+      "timings": [
+        {
+          "phase": "warm-up",
+          "seconds": 1
+        },
+        {
+          "phase": "baseline snapshot",
+          "seconds": 1.3
+        },
+        {
+          "phase": "cycle 1 load",
+          "seconds": 3.2
+        },
+        {
+          "phase": "cycle 1 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 1 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 2 load",
+          "seconds": 3.1
+        },
+        {
+          "phase": "cycle 2 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 2 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 3 load",
+          "seconds": 3
+        },
+        {
+          "phase": "cycle 3 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 3 settle",
+          "seconds": 6
+        },
+        {
+          "phase": "cycle 4 load",
+          "seconds": 3.1
+        },
+        {
+          "phase": "cycle 4 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 4 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "after snapshot",
+          "seconds": 1.1
+        }
+      ],
+      "loadOutcomes": [
+        {
+          "phase": "cycle 1",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 2",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 3",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 4",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        }
+      ],
+      "settleOutcomes": [
+        {
+          "phase": "cycle 1",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 2",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 3",
+          "status": "settled",
+          "polls": 3
+        },
+        {
+          "phase": "cycle 4",
+          "status": "settled",
+          "polls": 2
+        }
+      ],
+      "confidence": {
+        "level": "high",
+        "warnings": []
+      },
+      "trend": {
+        "verdict": "stable",
+        "growthPerCycle": 0,
+        "deltas": [
+          0,
+          0,
+          0
+        ],
+        "source": "external"
+      },
+      "growthPer1000Requests": 0,
+      "rssPer1000Requests": 3354624,
+      "baselineSnapshot": "/tmp/out_1/2026-12-09T20-33-44-624Z/01-root/baseline.heapsnapshot",
+      "afterSnapshot": "/tmp/out_1/2026-12-09T20-33-44-624Z/01-root/after.heapsnapshot",
+      "diff": null,
+      "attribution": null,
+      "signatures": [],
+      "snapshotsRemoved": true
+    },
+    {
+      "route": "/n/1",
+      "status": "measured",
+      "requestPath": "/n/1",
+      "samples": [
+        26779000,
+        27476056,
+        26213856,
+        26577648,
+        26712032
+      ],
+      "memorySamples": [
+        {
+          "gcExposed": true,
+          "heapUsed": 26779000,
+          "rss": 115589120,
+          "external": 3951964,
+          "arrayBuffers": 127896,
+          "pid": 1192,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 27476056,
+          "rss": 248979456,
+          "external": 3944899,
+          "arrayBuffers": 127896,
+          "pid": 1192,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 2202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 26213856,
+          "rss": 267034624,
+          "external": 3944899,
+          "arrayBuffers": 127896,
+          "pid": 1192,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 4202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 26577648,
+          "rss": 268607488,
+          "external": 3944899,
+          "arrayBuffers": 127896,
+          "pid": 1192,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 6202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 26712032,
+          "rss": 275292160,
+          "external": 3953091,
+          "arrayBuffers": 136088,
+          "pid": 1192,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 8202
+        }
+      ],
+      "peaks": [
+        {
+          "phase": "cycle 1",
+          "heapUsed": 53273168,
+          "external": 3944901,
+          "arrayBuffers": 127898,
+          "rss": 248979456,
+          "polls": 14
+        },
+        {
+          "phase": "cycle 2",
+          "heapUsed": 49536368,
+          "external": 3944899,
+          "arrayBuffers": 127896,
+          "rss": 267034624,
+          "polls": 9
+        },
+        {
+          "phase": "cycle 3",
+          "heapUsed": 45834328,
+          "external": 3944899,
+          "arrayBuffers": 127896,
+          "rss": 268607488,
+          "polls": 8
+        },
+        {
+          "phase": "cycle 4",
+          "heapUsed": 59783096,
+          "external": 3953091,
+          "arrayBuffers": 136088,
+          "rss": 275292160,
+          "polls": 7
+        }
+      ],
+      "unreclaimedSamples": [
+        {
+          "gcExposed": true,
+          "heapUsed": 43044280,
+          "rss": 248979456,
+          "external": 3944899,
+          "arrayBuffers": 127896,
+          "pid": 1192,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 2202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 41907696,
+          "rss": 267034624,
+          "external": 3944899,
+          "arrayBuffers": 127896,
+          "pid": 1192,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 4202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 34650920,
+          "rss": 268607488,
+          "external": 3944899,
+          "arrayBuffers": 127896,
+          "pid": 1192,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 6202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 59792856,
+          "rss": 275292160,
+          "external": 3953091,
+          "arrayBuffers": 136088,
+          "pid": 1192,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 8202
+        }
+      ],
+      "unreclaimedTrend": {
+        "verdict": "inconclusive",
+        "growthPerCycle": 8942580,
+        "deltas": [
+          -7256776,
+          25141936
+        ],
+        "source": "heap"
+      },
+      "requestsPerCycle": 2000,
+      "timings": [
+        {
+          "phase": "warm-up",
+          "seconds": 1
+        },
+        {
+          "phase": "baseline snapshot",
+          "seconds": 1.2
+        },
+        {
+          "phase": "cycle 1 load",
+          "seconds": 4
+        },
+        {
+          "phase": "cycle 1 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 1 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 2 load",
+          "seconds": 3
+        },
+        {
+          "phase": "cycle 2 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 2 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 3 load",
+          "seconds": 3.1
+        },
+        {
+          "phase": "cycle 3 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 3 settle",
+          "seconds": 6
+        },
+        {
+          "phase": "cycle 4 load",
+          "seconds": 3.2
+        },
+        {
+          "phase": "cycle 4 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 4 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "after snapshot",
+          "seconds": 1.1
+        }
+      ],
+      "loadOutcomes": [
+        {
+          "phase": "cycle 1",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 2",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 3",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 4",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        }
+      ],
+      "settleOutcomes": [
+        {
+          "phase": "cycle 1",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 2",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 3",
+          "status": "settled",
+          "polls": 3
+        },
+        {
+          "phase": "cycle 4",
+          "status": "settled",
+          "polls": 2
+        }
+      ],
+      "confidence": {
+        "level": "high",
+        "warnings": []
+      },
+      "trend": {
+        "verdict": "stable",
+        "growthPerCycle": 2730.6666666666665,
+        "deltas": [
+          0,
+          0,
+          8192
+        ],
+        "source": "external"
+      },
+      "growthPer1000Requests": 1365.3333333333333,
+      "rssPer1000Requests": 4385450.666666667,
+      "baselineSnapshot": "/tmp/out_1/2026-12-09T20-33-44-624Z/02-n_1/baseline.heapsnapshot",
+      "afterSnapshot": "/tmp/out_1/2026-12-09T20-33-44-624Z/02-n_1/after.heapsnapshot",
+      "diff": null,
+      "attribution": null,
+      "signatures": [],
+      "snapshotsRemoved": true
+    },
+    {
+      "route": "/n/2",
+      "status": "measured",
+      "requestPath": "/n/2",
+      "samples": [
+        26955840,
+        27661496,
+        26388736,
+        26764664,
+        26866896
+      ],
+      "memorySamples": [
+        {
+          "gcExposed": true,
+          "heapUsed": 26955840,
+          "rss": 102825984,
+          "external": 4063389,
+          "arrayBuffers": 239321,
+          "pid": 1216,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 27661496,
+          "rss": 239931392,
+          "external": 4056324,
+          "arrayBuffers": 239321,
+          "pid": 1216,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 2202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 26388736,
+          "rss": 263548928,
+          "external": 4056324,
+          "arrayBuffers": 239321,
+          "pid": 1216,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 4202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 26764664,
+          "rss": 264888320,
+          "external": 4064516,
+          "arrayBuffers": 247513,
+          "pid": 1216,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 6202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 26866896,
+          "rss": 267784192,
+          "external": 4064516,
+          "arrayBuffers": 247513,
+          "pid": 1216,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 8202
+        }
+      ],
+      "peaks": [
+        {
+          "phase": "cycle 1",
+          "heapUsed": 56440056,
+          "external": 4056326,
+          "arrayBuffers": 239323,
+          "rss": 257441792,
+          "polls": 15
+        },
+        {
+          "phase": "cycle 2",
+          "heapUsed": 59666416,
+          "external": 4056324,
+          "arrayBuffers": 239321,
+          "rss": 281292800,
+          "polls": 12
+        },
+        {
+          "phase": "cycle 3",
+          "heapUsed": 49024776,
+          "external": 4056324,
+          "arrayBuffers": 239321,
+          "rss": 279855104,
+          "polls": 12
+        },
+        {
+          "phase": "cycle 4",
+          "heapUsed": 57728336,
+          "external": 4064516,
+          "arrayBuffers": 247513,
+          "rss": 284807168,
+          "polls": 10
+        }
+      ],
+      "unreclaimedSamples": [
+        {
+          "gcExposed": true,
+          "heapUsed": 54630352,
+          "rss": 257441792,
+          "external": 4056324,
+          "arrayBuffers": 239321,
+          "pid": 1216,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 2202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 52043288,
+          "rss": 280272896,
+          "external": 4056324,
+          "arrayBuffers": 239321,
+          "pid": 1216,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 4202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 35241208,
+          "rss": 267350016,
+          "external": 4056324,
+          "arrayBuffers": 239321,
+          "pid": 1216,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 6202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 32592776,
+          "rss": 270823424,
+          "external": 4064516,
+          "arrayBuffers": 247513,
+          "pid": 1216,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 8202
+        }
+      ],
+      "unreclaimedTrend": {
+        "verdict": "stable",
+        "growthPerCycle": 4096,
+        "deltas": [
+          0,
+          8192
+        ],
+        "source": "external"
+      },
+      "requestsPerCycle": 2000,
+      "timings": [
+        {
+          "phase": "warm-up",
+          "seconds": 1
+        },
+        {
+          "phase": "baseline snapshot",
+          "seconds": 1.2
+        },
+        {
+          "phase": "cycle 1 load",
+          "seconds": 5.1
+        },
+        {
+          "phase": "cycle 1 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 1 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 2 load",
+          "seconds": 4.2
+        },
+        {
+          "phase": "cycle 2 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 2 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 3 load",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 3 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 3 settle",
+          "seconds": 6
+        },
+        {
+          "phase": "cycle 4 load",
+          "seconds": 4
+        },
+        {
+          "phase": "cycle 4 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 4 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "after snapshot",
+          "seconds": 1.1
+        }
+      ],
+      "loadOutcomes": [
+        {
+          "phase": "cycle 1",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 2",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 3",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 4",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        }
+      ],
+      "settleOutcomes": [
+        {
+          "phase": "cycle 1",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 2",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 3",
+          "status": "settled",
+          "polls": 3
+        },
+        {
+          "phase": "cycle 4",
+          "status": "settled",
+          "polls": 2
+        }
+      ],
+      "confidence": {
+        "level": "high",
+        "warnings": []
+      },
+      "trend": {
+        "verdict": "stable",
+        "growthPerCycle": 2730.6666666666665,
+        "deltas": [
+          0,
+          8192,
+          0
+        ],
+        "source": "external"
+      },
+      "growthPer1000Requests": 1365.3333333333333,
+      "rssPer1000Requests": 4642133.333333333,
+      "baselineSnapshot": "/tmp/out_1/2026-12-09T20-33-44-624Z/04-n_2/baseline.heapsnapshot",
+      "afterSnapshot": "/tmp/out_1/2026-12-09T20-33-44-624Z/04-n_2/after.heapsnapshot",
+      "diff": null,
+      "attribution": null,
+      "signatures": [],
+      "snapshotsRemoved": true
+    },
+    {
+      "route": "/n/3",
+      "status": "measured",
+      "requestPath": "/n/3",
+      "samples": [
+        26842536,
+        27548888,
+        26257960,
+        26624328,
+        26800496
+      ],
+      "memorySamples": [
+        {
+          "gcExposed": true,
+          "heapUsed": 26842536,
+          "rss": 106205184,
+          "external": 3993877,
+          "arrayBuffers": 169809,
+          "pid": 1227,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 27548888,
+          "rss": 251269120,
+          "external": 3986812,
+          "arrayBuffers": 169809,
+          "pid": 1227,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 2202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 26257960,
+          "rss": 267325440,
+          "external": 3986812,
+          "arrayBuffers": 169809,
+          "pid": 1227,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 4202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 26624328,
+          "rss": 272007168,
+          "external": 3986812,
+          "arrayBuffers": 169809,
+          "pid": 1227,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 6202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 26800496,
+          "rss": 273940480,
+          "external": 3995004,
+          "arrayBuffers": 178001,
+          "pid": 1227,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 8202
+        }
+      ],
+      "peaks": [
+        {
+          "phase": "cycle 1",
+          "heapUsed": 66801840,
+          "external": 3986814,
+          "arrayBuffers": 169811,
+          "rss": 264142848,
+          "polls": 13
+        },
+        {
+          "phase": "cycle 2",
+          "heapUsed": 60257536,
+          "external": 3986812,
+          "arrayBuffers": 169809,
+          "rss": 285298688,
+          "polls": 9
+        },
+        {
+          "phase": "cycle 3",
+          "heapUsed": 65228816,
+          "external": 3986812,
+          "arrayBuffers": 169809,
+          "rss": 290013184,
+          "polls": 11
+        },
+        {
+          "phase": "cycle 4",
+          "heapUsed": 62566616,
+          "external": 3995004,
+          "arrayBuffers": 178001,
+          "rss": 293703680,
+          "polls": 14
+        }
+      ],
+      "unreclaimedSamples": [
+        {
+          "gcExposed": true,
+          "heapUsed": 36557528,
+          "rss": 255741952,
+          "external": 3986812,
+          "arrayBuffers": 169809,
+          "pid": 1227,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 2202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 49213392,
+          "rss": 279793664,
+          "external": 3986812,
+          "arrayBuffers": 169809,
+          "pid": 1227,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 4202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 27030232,
+          "rss": 272007168,
+          "external": 3986812,
+          "arrayBuffers": 169809,
+          "pid": 1227,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 6202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 38686632,
+          "rss": 280805376,
+          "external": 3995004,
+          "arrayBuffers": 178001,
+          "pid": 1227,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 8202
+        }
+      ],
+      "unreclaimedTrend": {
+        "verdict": "stable",
+        "growthPerCycle": 4096,
+        "deltas": [
+          0,
+          8192
+        ],
+        "source": "external"
+      },
+      "requestsPerCycle": 2000,
+      "timings": [
+        {
+          "phase": "warm-up",
+          "seconds": 1
+        },
+        {
+          "phase": "baseline snapshot",
+          "seconds": 1
+        },
+        {
+          "phase": "cycle 1 load",
+          "seconds": 4.2
+        },
+        {
+          "phase": "cycle 1 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 1 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 2 load",
+          "seconds": 3.1
+        },
+        {
+          "phase": "cycle 2 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 2 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 3 load",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 3 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 3 settle",
+          "seconds": 6
+        },
+        {
+          "phase": "cycle 4 load",
+          "seconds": 4.2
+        },
+        {
+          "phase": "cycle 4 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 4 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "after snapshot",
+          "seconds": 1.2
+        }
+      ],
+      "loadOutcomes": [
+        {
+          "phase": "cycle 1",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 2",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 3",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 4",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        }
+      ],
+      "settleOutcomes": [
+        {
+          "phase": "cycle 1",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 2",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 3",
+          "status": "settled",
+          "polls": 3
+        },
+        {
+          "phase": "cycle 4",
+          "status": "settled",
+          "polls": 2
+        }
+      ],
+      "confidence": {
+        "level": "high",
+        "warnings": []
+      },
+      "trend": {
+        "verdict": "stable",
+        "growthPerCycle": 2730.6666666666665,
+        "deltas": [
+          0,
+          0,
+          8192
+        ],
+        "source": "external"
+      },
+      "growthPer1000Requests": 1365.3333333333333,
+      "rssPer1000Requests": 3778560,
+      "baselineSnapshot": "/tmp/out_1/2026-12-09T20-33-44-624Z/05-n_3/baseline.heapsnapshot",
+      "afterSnapshot": "/tmp/out_1/2026-12-09T20-33-44-624Z/05-n_3/after.heapsnapshot",
+      "diff": null,
+      "attribution": null,
+      "signatures": [],
+      "snapshotsRemoved": true
+    },
+    {
+      "route": "/sitemap.xml",
+      "status": "measured",
+      "requestPath": "/sitemap.xml",
+      "samples": [
+        27323704,
+        28164824,
+        27102760,
+        27513368,
+        27805080
+      ],
+      "memorySamples": [
+        {
+          "gcExposed": true,
+          "heapUsed": 27323704,
+          "rss": 116498432,
+          "external": 3896653,
+          "arrayBuffers": 72585,
+          "pid": 1203,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 28164824,
+          "rss": 254877696,
+          "external": 3889588,
+          "arrayBuffers": 72585,
+          "pid": 1203,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 2202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 27102760,
+          "rss": 265326592,
+          "external": 3889588,
+          "arrayBuffers": 72585,
+          "pid": 1203,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 4202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 27513368,
+          "rss": 269914112,
+          "external": 3889588,
+          "arrayBuffers": 72585,
+          "pid": 1203,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 6202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 27805080,
+          "rss": 270307328,
+          "external": 3897780,
+          "arrayBuffers": 80777,
+          "pid": 1203,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 8202
+        }
+      ],
+      "peaks": [
+        {
+          "phase": "cycle 1",
+          "heapUsed": 40258648,
+          "external": 3917992,
+          "arrayBuffers": 100989,
+          "rss": 254877696,
+          "polls": 12
+        },
+        {
+          "phase": "cycle 2",
+          "heapUsed": 48529408,
+          "external": 3946922,
+          "arrayBuffers": 129919,
+          "rss": 265326592,
+          "polls": 7
+        },
+        {
+          "phase": "cycle 3",
+          "heapUsed": 47559512,
+          "external": 3947974,
+          "arrayBuffers": 130971,
+          "rss": 269914112,
+          "polls": 9
+        },
+        {
+          "phase": "cycle 4",
+          "heapUsed": 50638952,
+          "external": 3949026,
+          "arrayBuffers": 132023,
+          "rss": 270307328,
+          "polls": 9
+        }
+      ],
+      "unreclaimedSamples": [
+        {
+          "gcExposed": true,
+          "heapUsed": 37543568,
+          "rss": 254877696,
+          "external": 3917992,
+          "arrayBuffers": 100989,
+          "pid": 1203,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 2202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 28389496,
+          "rss": 265326592,
+          "external": 3894322,
+          "arrayBuffers": 72585,
+          "pid": 1203,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 4202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 40283056,
+          "rss": 269914112,
+          "external": 3903264,
+          "arrayBuffers": 86261,
+          "pid": 1203,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 6202
+        },
+        {
+          "gcExposed": true,
+          "heapUsed": 44848424,
+          "rss": 270307328,
+          "external": 3920096,
+          "arrayBuffers": 103093,
+          "pid": 1203,
+          "ppid": 1155,
+          "argv": [
+            "/opt/node22/bin/node",
+            "/tmp/apps/leerob/.next/standalone/server.js"
+          ],
+          "cwd": "/tmp/apps/leerob/.next/standalone",
+          "servedRequests": 8202
+        }
+      ],
+      "unreclaimedTrend": {
+        "verdict": "leak",
+        "growthPerCycle": 8229464,
+        "deltas": [
+          11893560,
+          4565368
+        ],
+        "source": "heap"
+      },
+      "requestsPerCycle": 2000,
+      "timings": [
+        {
+          "phase": "warm-up",
+          "seconds": 1
+        },
+        {
+          "phase": "baseline snapshot",
+          "seconds": 1.2
+        },
+        {
+          "phase": "cycle 1 load",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 1 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 1 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 2 load",
+          "seconds": 3.1
+        },
+        {
+          "phase": "cycle 2 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 2 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 3 load",
+          "seconds": 3.2
+        },
+        {
+          "phase": "cycle 3 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 3 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "cycle 4 load",
+          "seconds": 3.1
+        },
+        {
+          "phase": "cycle 4 unreclaimed read",
+          "seconds": 2
+        },
+        {
+          "phase": "cycle 4 settle",
+          "seconds": 4.1
+        },
+        {
+          "phase": "after snapshot",
+          "seconds": 1.1
+        }
+      ],
+      "loadOutcomes": [
+        {
+          "phase": "cycle 1",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 2",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 3",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        },
+        {
+          "phase": "cycle 4",
+          "sent": 2000,
+          "ok2xx": 2000,
+          "non2xx": 0,
+          "errors": 0,
+          "timeouts": 0
+        }
+      ],
+      "settleOutcomes": [
+        {
+          "phase": "cycle 1",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 2",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 3",
+          "status": "settled",
+          "polls": 2
+        },
+        {
+          "phase": "cycle 4",
+          "status": "settled",
+          "polls": 2
+        }
+      ],
+      "confidence": {
+        "level": "high",
+        "warnings": []
+      },
+      "trend": {
+        "verdict": "stable",
+        "growthPerCycle": 2730.6666666666665,
+        "deltas": [
+          0,
+          0,
+          8192
+        ],
+        "source": "external"
+      },
+      "growthPer1000Requests": 1365.3333333333333,
+      "rssPer1000Requests": 2571605.3333333335,
+      "baselineSnapshot": "/tmp/out_1/2026-12-09T20-33-44-624Z/03-sitemap_xml-aefeeb/baseline.heapsnapshot",
+      "afterSnapshot": "/tmp/out_1/2026-12-09T20-33-44-624Z/03-sitemap_xml-aefeeb/after.heapsnapshot",
+      "diff": null,
+      "attribution": null,
+      "signatures": [],
+      "snapshotsRemoved": true
+    }
+  ],
+  "bundle": {
+    "htmlReport": "/tmp/out_1/2026-12-09T20-33-44-624Z/report.html",
+    "issues": []
+  }
+}

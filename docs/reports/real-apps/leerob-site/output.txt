@@ -1,0 +1,32 @@
+· module registry: 230 modules · next 16.4.1
+· preflight: 5 of 5 routes answer 2xx
+· 5 routes discovered · estimated ≈ 2m–6m (one pass per route at 250 req/s; a route measured again, confirmed and settled can take 10× as long)
+· budget 30 min: 3 groups of static pages (5 pages)
+· measuring / (1/5)
+· 4 routes left · ≈ 3m at the pace so far
+· removed 46.6 MB of snapshots for / (stable: never diffed; --keep-snapshots keeps them)
+· measuring /n/1 (2/5)
+· 3 routes left · ≈ 2m at the pace so far
+· removed 46.6 MB of snapshots for /n/1 (stable: never diffed; --keep-snapshots keeps them)
+· measuring /sitemap.xml (3/5)
+· 2 routes left · ≈ 86s at the pace so far
+· removed 47.8 MB of snapshots for /sitemap.xml (stable: never diffed; --keep-snapshots keeps them)
+· measuring /n/2 (4/5)
+· 1 route left · ≈ 44s at the pace so far
+· removed 46.6 MB of snapshots for /n/2 (stable: never diffed; --keep-snapshots keeps them)
+· measuring /n/3 (5/5)
+· removed 46.6 MB of snapshots for /n/3 (stable: never diffed; --keep-snapshots keeps them)
+next-leak — /tmp/apps/leerob
+
+  ✔ /  stable  (+0.00 MB/1000 req)  heap 25.5 MB → 26.2 MB → 25.0 MB → 25.3 MB → 25.4 MB
+  ✔ /n/1  stable  (+0.00 MB/1000 req)  heap 25.5 MB → 26.2 MB → 25.0 MB → 25.3 MB → 25.5 MB
+      ▲ unreclaimed: held 31.55 MB of heap between collections that a GC took back (1.2x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  ✔ /n/2  stable  (+0.00 MB/1000 req)  heap 25.7 MB → 26.4 MB → 25.2 MB → 25.5 MB → 25.6 MB
+  ✔ /n/3  stable  (+0.00 MB/1000 req)  heap 25.6 MB → 26.3 MB → 25.0 MB → 25.4 MB → 25.6 MB
+  ✔ /sitemap.xml  stable  (+0.00 MB/1000 req)  heap 26.1 MB → 26.9 MB → 25.8 MB → 26.2 MB → 26.5 MB
+
+measured all 5 discovered route(s)
+nothing verified the harness this session — a flat curve reads the same whether nothing leaks or nothing was measured; --self-check plants a leak and proves it
+judged over 4 cycles × 2000 requests, growth gate 256 KiB/cycle (+0.13 MB/1000 req), heap cap 512 MB
+snapshots and run.json: /tmp/out_1/2026-12-09T20-33-44-624Z
+report: /tmp/out_1/2026-12-09T20-33-44-624Z/report.html
