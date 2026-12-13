@@ -5,10 +5,12 @@ import { LoadError } from "./load.js";
 import { effectiveVerdict, resolveCycles, settleCycles, type WarningCode } from "./confidence.js";
 import { paceNote, passSecondsAt } from "./eta.js";
 import type { DiscoveredRoute } from "./manifests.js";
+import { resolveRoutePath } from "./route-config.js";
+import { prerenderedPathsFor } from "./route-guidance.js";
 import type { NodeBinary } from "./node-binaries.js";
-import { HeapExhaustedError, RITUAL_DEFAULTS } from "./ritual.js";
+import { HeapExhaustedError, PassDeferred, RITUAL_DEFAULTS, SLOW_ROUTE_CONNECTIONS, type WarmupRate } from "./ritual.js";
 import type { TrendVerdict } from "./trend.js";
-import { measureRoute } from "./route-measure.js";
+import { isRevalidationDriven, measureRoute } from "./route-measure.js";
 import type {
   MeasuredRoute,
   MeasurementContext,
@@ -16,6 +18,243 @@ import type {
   RepetitionSummary,
   RouteReport,
 } from "./run-types.js";
+
+/**
+ * Milliseconds left in the run's time budget; infinite when it has none.
+ *
+ * Measured 2026-12-09 with `--quick` on 4 cores: a route took 58-253 s, and a
+ * second pass costs about as much again, so a repetition started near the end
+ * of the budget would overrun it by minutes.
+ */
+export function timeLeftMs(context: MeasurementContext): number {
+  const budget = context.timeBudget;
+  return budget === undefined ? Number.POSITIVE_INFINITY : budget.endsAtMs - clock(context)();
+}
+
+/** Whether a repetition projected to take `projectedMs` ends inside the time budget. */
+function fitsTimeBudget(context: MeasurementContext, projectedMs: number): boolean {
+  return projectedMs <= timeLeftMs(context);
+}
+
+/**
+ * The route keeps the verdict it has, marked as not confirmed by a repetition
+ * the time budget had no room for; `--fail-on` does not act on those.
+ */
+function unconfirmedFor(report: RouteReport, what: string): RouteReport {
+  return report.status === "measured" && report.unconfirmed === undefined
+    ? { ...report, unconfirmed: `${what} did not fit in the time budget` }
+    : report;
+}
+
+function budgetMinutes(context: MeasurementContext): number {
+  return context.timeBudget?.minutes ?? 0;
+}
+
+/**
+ * Under a time budget, the share of it one route's first pass may take while
+ * other routes still wait for theirs: one fifth, 6 min of 30. Measured
+ * 2026-12-09 with `--ci`: chakra-ui www `/blog/[slug]` took 1271 s of 1402 and
+ * left 23 of 26 routes unmeasured, nodejs.org `/[locale]/[...path]` about
+ * 1500 s and left 6 of 7, against a mean first pass of 50.5 s (38-85 s) on the
+ * 32 routes mui docs measured in 1762 s. A pass over a fifth of the budget is
+ * put after the other routes; it runs then if it fits in what is left. The
+ * route pays its server start and its warm-up twice.
+ */
+export const SLOW_FIRST_PASS_SHARE = 1 / 5;
+
+/** Seconds of the budget one first pass may take while other routes wait. */
+function slowFirstPassLimitSeconds(context: MeasurementContext): number {
+  return budgetMinutes(context) * 60 * SLOW_FIRST_PASS_SHARE;
+}
+
+/** Seconds a pass spends idle between and after its cycles. */
+function idleSeconds(context: MeasurementContext): number {
+  const { options } = context;
+  return ((options.cycles ?? RITUAL_DEFAULTS.cycles) * (options.idleMs ?? RITUAL_DEFAULTS.idleMs)) / 1000;
+}
+
+/**
+ * Whether this first pass may be stopped after its warm-up: a budget, and a
+ * first pass. With routes waiting it is put after them; with none waiting (the
+ * last route, or a deferred one running after the others) it is not run when
+ * it does not fit in what is left.
+ */
+function mayDeferPass(context: MeasurementContext, suffix: string, nodePath: string | undefined): boolean {
+  return (
+    context.timeBudget !== undefined &&
+    context.deferSlowPasses !== undefined &&
+    suffix === "" &&
+    nodePath === undefined &&
+    context.options.signal?.aborted !== true
+  );
+}
+
+/**
+ * Whether a first pass projected to take `projectedSeconds` is not run now.
+ *
+ * With routes waiting: over a fifth of the budget, it goes after them. With
+ * none waiting there is nothing to go after, and a pass over what is left would
+ * end after the budget: supabase www with d425c96 ran 80 minutes on a 30
+ * minute budget for the last route, `/blog/[slug]` (3.1 req/s, projected 44
+ * min). The run's only route is measured anyway, with one line saying so: a run
+ * that measures nothing is worse.
+ */
+function passIsStopped(context: MeasurementContext, projectedSeconds: number, label: string): boolean {
+  const waiting = context.deferSlowPasses;
+  if (waiting === undefined) {
+    return false;
+  }
+  if (waiting.othersWaiting()) {
+    return projectedSeconds > slowFirstPassLimitSeconds(context);
+  }
+  const leftMs = timeLeftMs(context);
+  if (projectedSeconds * 1000 <= leftMs) {
+    return false;
+  }
+  if (waiting.onlyRoute()) {
+    context.progress(
+      `${label} is projected to take about ${Math.round(projectedSeconds / 60)} min, longer than the ` +
+        `${budgetMinutes(context)} min budget: measuring it anyway, it is the only route`
+    );
+    return false;
+  }
+  return true;
+}
+
+/**
+ * What the ritual asks after the warm-up (and once early in a slow one): the
+ * pass projected at the rate the warm-up answered (cycles x requests per cycle
+ * / rate, plus the idle time), stopped when `passIsStopped` says so.
+ */
+function projectAfterWarmup(
+  context: MeasurementContext,
+  label: string
+): (warmup: WarmupRate) => { projectedSeconds: number } | null {
+  // The only-route line is said once, not at the early check and again at the end.
+  let said = false;
+  return (warmup) => {
+    const projectedSeconds =
+      (warmup.cycles * warmup.loadRequests) / warmup.requestsPerSecond + (warmup.cycles * warmup.idleMs) / 1000;
+    const once: MeasurementContext = {
+      ...context,
+      progress: (message) => {
+        if (!said) {
+          said = true;
+          context.progress(message);
+        }
+      },
+    };
+    const stop = passIsStopped(once, projectedSeconds, label);
+    return stop ? { projectedSeconds } : null;
+  };
+}
+
+/**
+ * A repetition a run with a time budget left for after every route has had its
+ * first pass. Measured 2026-12-09 (`--quick`, 4 cores): on react.dev one route
+ * spent ~13 of 17 minutes re-measuring, confirming and settling to refine a
+ * `saturating` of +0.07 MB/1000 req, and on the heroui docs `/[lang]/about`
+ * spent ~15 of 31 minutes in confirm and settle passes while 38 of 49 routes
+ * were never started.
+ */
+export type PendingRepetition = {
+  /** The first step of the chain still to run; confirmation and settling follow it as ever. */
+  kind: "re-measurement" | "confirmation";
+  reason: string;
+  route: DiscoveredRoute;
+  requestPath: string;
+  index: number;
+  label: string;
+  /** The first pass, marked `unconfirmed` as a run.json written now must show it. */
+  first: MeasuredRoute;
+  /** What the first pass took: the projection for confirming it. */
+  firstPassMs: number;
+};
+
+/** Called instead of running a repetition; the route is reported on its first pass. */
+export type DeferRepetition = (pending: PendingRepetition) => void;
+
+const pendingMarker = (kind: PendingRepetition["kind"]): string => `the ${kind} is pending`;
+
+/** Whether a report carries the mark of a repetition queued and not yet run. */
+export function isPendingRepetition(report: RouteReport): boolean {
+  return report.status === "measured" && report.unconfirmed?.endsWith(" is pending") === true;
+}
+
+function defer(
+  context: MeasurementContext,
+  queue: DeferRepetition,
+  pending: Omit<PendingRepetition, "first"> & { first: MeasuredRoute }
+): MeasuredRoute {
+  const marked: MeasuredRoute = { ...pending.first, unconfirmed: pendingMarker(pending.kind) };
+  queue({ ...pending, first: marked });
+  context.progress(
+    `queued the ${pending.kind} of ${pending.label} (${pending.reason}): ` +
+      `every route gets its first pass before any repetition`
+  );
+  return marked;
+}
+
+/**
+ * How serious a queued first-pass verdict is, lowest first: a `leak` (its
+ * confirmation guards an accusation), then `inconclusive`, then `saturating` or
+ * `pressure` growing above the gate the report prints, then the rest.
+ */
+export function repetitionRank(pending: PendingRepetition, minGrowthPerCycle: number): number {
+  const verdict = effectiveVerdict(pending.first);
+  if (verdict === "leak") {
+    return 0;
+  }
+  if (verdict === "inconclusive") {
+    return 1;
+  }
+  if (verdict === "saturating" || verdict === "pressure") {
+    return pending.first.trend.growthPerCycle > minGrowthPerCycle ? 2 : 3;
+  }
+  return 4;
+}
+
+function withoutUnconfirmed(report: MeasuredRoute): MeasuredRoute {
+  const { unconfirmed: _pending, ...rest } = report;
+  return rest;
+}
+
+/**
+ * Runs one queued repetition through the same steps a run without a budget
+ * takes after its first pass: re-measure, confirm, settle, each checked against
+ * the time left. One whose first step is projected to end after the budget does
+ * not start, and the route keeps its first-pass verdict, unconfirmed.
+ */
+export async function repeatQueued(
+  context: MeasurementContext,
+  pending: PendingRepetition,
+  position: { n: number; total: number }
+): Promise<RouteReport> {
+  const { route, requestPath, index, label, kind, firstPassMs } = pending;
+  const first = withoutUnconfirmed(pending.first);
+  const cycles = resolveCycles(context.options.cycles ?? RITUAL_DEFAULTS.cycles);
+  const projectedMs = kind === "re-measurement" ? (passSecondsAt(first.timings, cycles) ?? firstPassMs / 1000) * 1000 : firstPassMs;
+  if (!fitsTimeBudget(context, projectedMs)) {
+    context.progress(
+      `not repeating ${route.path} (${position.n}/${position.total} queued): the ${kind} would end after the ` +
+        `${budgetMinutes(context)} min time budget — raise --budget, or --all to measure without one`
+    );
+    return unconfirmedFor(first, `the ${kind}`);
+  }
+  context.progress(`repeating ${route.path} (${position.n}/${position.total} queued): ${pending.reason}`);
+  const started = clock(context)();
+  const resolved =
+    kind === "re-measurement"
+      ? await resolveFurther(context, route, requestPath, index, label, first, "", undefined, firstPassMs)
+      : first;
+  if (isAborted(context)) {
+    return resolved;
+  }
+  return confirmBorderline(context, route, requestPath, index, label, resolved, {
+    suffix: "",
+    firstPassMs: kind === "re-measurement" ? firstPassMs + (clock(context)() - started) : firstPassMs,
+  });
+}
 
 /**
  * Why a route earns a second, longer pass — or null when the first one settles it.
@@ -68,13 +307,19 @@ function reasonToResolve(verdict: TrendVerdict, promotedFrom?: TrendVerdict): st
  * re-measurement included. Suppressing that would mean the repetitions are not
  * measuring what a normal run measures, so their agreement would say nothing
  * about a normal run.
+ *
+ * With `queue` (a run with a time budget) the re-measurement or confirmation a
+ * first pass earns is handed to it instead of run. `--repeat` above 1 and
+ * several `--node` binaries stay inline whatever `queue` is: their repetitions
+ * are the measurement the user asked for, not a refinement of a verdict.
  */
 export async function measureRepeatedly(
   context: MeasurementContext,
   route: DiscoveredRoute,
   requestPath: string,
   index: number,
-  label: string
+  label: string,
+  queue?: DeferRepetition
 ): Promise<RouteReport> {
   const binaries = context.options.nodeBinaries ?? [];
   if (binaries.length > 1) {
@@ -83,10 +328,22 @@ export async function measureRepeatedly(
   const repeat = context.options.repeat ?? 1;
   if (repeat <= 1) {
     const started = clock(context)();
-    const first = await measureWithResolution(context, route, requestPath, index, label);
+    let queued = false;
+    const toQueue: DeferRepetition | undefined =
+      queue === undefined
+        ? undefined
+        : (pending) => {
+            queued = true;
+            queue(pending);
+          };
+    const first = await measureWithResolution(context, route, requestPath, index, label, "", undefined, toQueue);
+    if (queued) {
+      return first;
+    }
     return confirmBorderline(context, route, requestPath, index, label, first, {
       suffix: "",
       firstPassMs: clock(context)() - started,
+      ...(toQueue !== undefined && { queue: toQueue }),
     });
   }
 
@@ -277,7 +534,7 @@ async function confirmBorderline(
   index: number,
   label: string,
   first: RouteReport,
-  pass: { suffix: string; nodePath?: string; firstPassMs: number }
+  pass: { suffix: string; nodePath?: string; firstPassMs: number; queue?: DeferRepetition }
 ): Promise<RouteReport> {
   const confirmation = confirmationFor(first);
   if (
@@ -288,7 +545,26 @@ async function confirmBorderline(
   ) {
     return first;
   }
+  if (pass.queue !== undefined && first.status === "measured") {
+    return defer(context, pass.queue, {
+      kind: "confirmation",
+      reason: confirmation.reason,
+      route,
+      requestPath,
+      index,
+      label,
+      first,
+      firstPassMs: pass.firstPassMs,
+    });
+  }
   const budget = context.confirmBudget;
+  if (!fitsTimeBudget(context, pass.firstPassMs)) {
+    context.progress(
+      `not confirming ${label} (${confirmation.reason}): the confirmation would end after the ` +
+        `${budgetMinutes(context)} min time budget — raise --budget, or --all to measure without one`
+    );
+    return unconfirmedFor(first, "the confirmation");
+  }
   if (confirmation.budgeted && pass.firstPassMs > budget.remainingMs) {
     context.progress(
       `not confirming ${label} (${confirmation.reason}): the confirmation budget is spent — ` +
@@ -326,8 +602,9 @@ async function confirmBorderline(
   if (!disagreed(judged) && !(acquittedGrowth(first) && acquittedGrowth(second))) {
     return judged;
   }
+  const { queue: _queue, ...inline } = pass;
   return settleDisagreement(context, route, requestPath, index, label, judged, {
-    ...pass,
+    ...inline,
     why: disagreed(judged)
       ? "the two passes disagreed"
       : "both passes were stable while growing over the threshold",
@@ -347,6 +624,22 @@ function checkpointFor(
   suffix: string
 ): MeasurementContext["checkpoint"] {
   return suffix === "" ? context.checkpoint : undefined;
+}
+
+function heapLimitMb(context: MeasurementContext): number {
+  return context.options.maxOldSpaceMb ?? RITUAL_DEFAULTS.maxOldSpaceMb;
+}
+
+/**
+ * Whether the route is measured at a path the running app showed, a case the
+ * runner announces with the source of the path before the pass starts.
+ */
+function pathAnnounced(context: MeasurementContext, route: DiscoveredRoute): boolean {
+  return (
+    resolveRoutePath(route.path, context.routeConfig) === null &&
+    prerenderedPathsFor(context.target.prerender, route.path).length === 0 &&
+    context.found?.get(route.path) !== undefined
+  );
 }
 
 function isAborted(context: MeasurementContext): boolean {
@@ -405,6 +698,13 @@ async function settleDisagreement(
   }
   const projectedMs = (passSecondsAt(judged.timings, cycles) ?? pass.firstPassMs / 1000) * 1000;
   const budget = context.confirmBudget;
+  if (!fitsTimeBudget(context, projectedMs)) {
+    context.progress(
+      `not settling ${label} over ${cycles} cycles: it would end after the ` +
+        `${budgetMinutes(context)} min time budget — raise --budget, or --all to measure without one`
+    );
+    return unconfirmedFor(judged, "the settling pass");
+  }
   if (projectedMs > budget.remainingMs) {
     context.progress(
       `not settling ${label} over ${cycles} cycles: the confirmation budget is spent — ` +
@@ -426,6 +726,12 @@ async function settleDisagreement(
       ...(pass.nodePath !== undefined && { nodePath: pass.nodePath }),
     });
   } catch (cause) {
+    if (cause instanceof HeapExhaustedError && cause.evidence.cyclesCompleted === 0) {
+      // No cycle finished, so there is nothing to say about growth: the verdict
+      // in hand stands.
+      context.progress(`settling ${label} ran out of heap before the first cycle finished — keeping the disagreement`);
+      return judged;
+    }
     if (cause instanceof HeapExhaustedError) {
       // The longer look ran out of heap: stronger than either short pass.
       context.progress(`leak ${label}: ${cause.message}`);
@@ -517,12 +823,35 @@ export function aggregateRepetitions(passes: readonly RouteReport[]): RouteRepor
 /** The first pass of a measurement: the defaults unless it is a repetition or on a chosen Node. */
 function firstPass(
   suffix: string,
-  nodePath: string | undefined
-): { dirSuffix: string; nodePath?: string } | undefined {
-  if (suffix === "" && nodePath === undefined) {
+  nodePath: string | undefined,
+  extra: {
+    connections?: number;
+    maxOldSpaceMb?: number;
+    afterWarmup?: (warmup: WarmupRate) => { projectedSeconds: number } | null;
+  } = {}
+): {
+  dirSuffix: string;
+  nodePath?: string;
+  connections?: number;
+  maxOldSpaceMb?: number;
+  afterWarmup?: (warmup: WarmupRate) => { projectedSeconds: number } | null;
+} | undefined {
+  if (
+    suffix === "" &&
+    nodePath === undefined &&
+    extra.connections === undefined &&
+    extra.maxOldSpaceMb === undefined &&
+    extra.afterWarmup === undefined
+  ) {
     return undefined;
   }
-  return { dirSuffix: suffix, ...(nodePath !== undefined && { nodePath }) };
+  return {
+    dirSuffix: suffix,
+    ...(nodePath !== undefined && { nodePath }),
+    ...(extra.connections !== undefined && { connections: extra.connections }),
+    ...(extra.maxOldSpaceMb !== undefined && { maxOldSpaceMb: extra.maxOldSpaceMb }),
+    ...(extra.afterWarmup !== undefined && { afterWarmup: extra.afterWarmup }),
+  };
 }
 
 function diedOfHeap(
@@ -544,6 +873,86 @@ function diedOfHeap(
   };
 }
 
+/**
+ * What follows a first pass: the re-measurement with more cycles an undecided
+ * or still-bending verdict earns. `firstPassMs` is what that pass took, the
+ * projection when its timings say nothing. With `queue` the re-measurement is
+ * handed over instead of run, and the first pass is returned marked pending.
+ */
+async function resolveFurther(
+  context: MeasurementContext,
+  route: DiscoveredRoute,
+  requestPath: string,
+  index: number,
+  label: string,
+  first: RouteReport,
+  repetitionSuffix: string,
+  nodePath: string | undefined,
+  firstPassMs: number,
+  queue?: DeferRepetition
+): Promise<RouteReport> {
+  const { progress } = context;
+  const reason =
+    first.status === "measured"
+      ? reasonToResolve(effectiveVerdict(first), first.trend.promotedFrom)
+      : null;
+  if (
+    first.status !== "measured" ||
+    context.options.resolveInconclusive === false ||
+    reason === null ||
+    !earnsSecondPass(context, first)
+  ) {
+    return first;
+  }
+  // A Ctrl+C that lands after the first pass must not start a second one:
+  // the user asked the run to stop, and an inconclusive result is still a
+  // result worth keeping.
+  if (context.options.signal?.aborted === true) {
+    return first;
+  }
+  if (queue !== undefined) {
+    return defer(context, queue, {
+      kind: "re-measurement",
+      reason,
+      route,
+      requestPath,
+      index,
+      label,
+      first,
+      firstPassMs,
+    });
+  }
+  const cycles = resolveCycles(context.options.cycles ?? RITUAL_DEFAULTS.cycles);
+  const projectedMs = (passSecondsAt(first.timings, cycles) ?? firstPassMs / 1000) * 1000;
+  if (!fitsTimeBudget(context, projectedMs)) {
+    progress(
+      `not re-measuring ${route.path} with ${cycles} cycles (${reason}): it would end after the ` +
+        `${budgetMinutes(context)} min time budget — raise --budget, or --all to measure without one`
+    );
+    return unconfirmedFor(first, "the re-measurement");
+  }
+  await checkpointFor(context, repetitionSuffix)?.(first);
+  progress(
+    `re-measuring ${route.path} with ${cycles} cycles: ${reason}` +
+      paceNote(passSecondsAt(first.timings, cycles), "at the pace of the first pass")
+  );
+  try {
+    return await measureRoute(context, route, requestPath, index, {
+      cycles,
+      dirSuffix: `${repetitionSuffix}-resolve`,
+      ...(nodePath !== undefined && { nodePath }),
+    });
+  } catch (cause) {
+    // The second pass is a bonus, not a bet: losing it (port race lost
+    // twice, the app dying under the longer run, an interrupt mid-pass)
+    // must not discard the valid measurement already in hand.
+    progress(
+      `re-measurement of ${route.path} failed (${cause instanceof Error ? cause.message : String(cause)}) — keeping the first pass`
+    );
+    return first;
+  }
+}
+
 async function measureWithResolution(
   context: MeasurementContext,
   route: DiscoveredRoute,
@@ -551,67 +960,55 @@ async function measureWithResolution(
   index: number,
   label: string,
   repetitionSuffix = "",
-  nodePath?: string
+  nodePath?: string,
+  queue?: DeferRepetition
 ): Promise<RouteReport> {
   const { progress } = context;
+  const startedMs = clock(context)();
+  /** What the attempt in hand took: the projection for repeating it. */
+  const elapsedMs = () => clock(context)() - startedMs;
   try {
     const asPath = requestPath === route.path ? "" : ` as ${requestPath}`;
-    progress(`measuring ${label}${asPath}`);
+    // A path the running app showed was already announced, with its source, by
+    // the line that says where it came from.
+    if (!(repetitionSuffix === "" && pathAnnounced(context, route))) {
+      progress(`measuring ${label}${asPath}`);
+    }
+    const deferrable = mayDeferPass(context, repetitionSuffix, nodePath);
+    const startAt = repetitionSuffix === "" ? context.startConnections?.get(route.path) : undefined;
+    // A route deferred from its larger-heap retry starts at that heap: at the
+    // run's it dies again before any sample.
+    const startHeap = repetitionSuffix === "" ? context.startHeapMb?.get(route.path) : undefined;
     const first = await measureRoute(
       context,
       route,
       requestPath,
       index,
-      firstPass(repetitionSuffix, nodePath),
+      firstPass(repetitionSuffix, nodePath, {
+        ...(startAt !== undefined && { connections: startAt }),
+        ...(startHeap !== undefined && { maxOldSpaceMb: startHeap }),
+        ...(deferrable && { afterWarmup: projectAfterWarmup(context, label) }),
+      }),
       checkpointFor(context, repetitionSuffix)
-    );
-    const reason =
-      first.status === "measured"
-        ? reasonToResolve(effectiveVerdict(first), first.trend.promotedFrom)
-        : null;
-    if (
-      first.status !== "measured" ||
-      context.options.resolveInconclusive === false ||
-      reason === null ||
-      !earnsSecondPass(context, first)
-    ) {
-      return first;
-    }
-    // A Ctrl+C that lands after the first pass must not start a second one:
-    // the user asked the run to stop, and an inconclusive result is still a
-    // result worth keeping.
-    if (context.options.signal?.aborted === true) {
-      return first;
-    }
-    const cycles = resolveCycles(context.options.cycles ?? RITUAL_DEFAULTS.cycles);
-    await checkpointFor(context, repetitionSuffix)?.(first);
-    progress(
-      `re-measuring ${route.path} with ${cycles} cycles: ${reason}` +
-        paceNote(passSecondsAt(first.timings, cycles), "at the pace of the first pass")
-    );
-    try {
-      return await measureRoute(context, route, requestPath, index, {
-        cycles,
-        dirSuffix: `${repetitionSuffix}-resolve`,
-        ...(nodePath !== undefined && { nodePath }),
-      });
-    } catch (cause) {
-      // The second pass is a bonus, not a bet: losing it (port race lost
-      // twice, the app dying under the longer run, an interrupt mid-pass)
-      // must not discard the valid measurement already in hand.
-      progress(
-        `re-measurement of ${route.path} failed (${cause instanceof Error ? cause.message : String(cause)}) — keeping the first pass`
-      );
-      return first;
-    }
+    ).catch((cause: unknown) => {
+      throw withHeap(cause, startHeap, startAt);
+    });
+    return await resolveFurther(context, route, requestPath, index, label, first, repetitionSuffix, nodePath, elapsedMs(), queue);
   } catch (cause) {
-    const unmeasured = (why: unknown) => unmeasuredReport(route, requestPath, label, why, progress);
+    if (cause instanceof PassDeferred) {
+      throw cause;
+    }
+    // Already at the larger heap (a deferred run): there is none larger to try.
+    const startHeap = repetitionSuffix === "" ? context.startHeapMb?.get(route.path) : undefined;
+    const unmeasured = (why: unknown) =>
+      unmeasuredReport(route, requestPath, label, why, progress, isAborted(context), startHeap ?? heapLimitMb(context));
+    const deferrable = mayDeferPass(context, repetitionSuffix, nodePath);
     // The slower pass can be the first one to get far enough to run out of
     // heap: cal.com's /event-types timed out at 100 connections (541 of 2000)
     // and died at 512 MB with 10.
     const roomierAfterSlowPass = (slowDeath: unknown) => {
-      const slowRoomier = roomierRetry(context, slowDeath);
-      if (slowRoomier === null) {
+      const slowRoomier = startHeap === undefined ? roomierRetry(context, slowDeath) : null;
+      if (slowRoomier === null || !retryFits("the roomier-heap pass")) {
         return unmeasured(slowDeath);
       }
       return measureWithRoomierHeap(context, route, requestPath, index, {
@@ -620,19 +1017,45 @@ async function measureWithResolution(
         dirSuffix: `${repetitionSuffix}-slow-roomier`,
         nodePath,
         connections: SLOW_ROUTE_CONNECTIONS,
+        deferrable,
       });
     };
-    const roomier = roomierRetry(context, cause);
-    if (roomier !== null) {
+    /** A retry that would end after the time budget is not started: the death or failure stands. */
+    const retryFits = (what: string): boolean => {
+      if (fitsTimeBudget(context, elapsedMs())) {
+        return true;
+      }
+      progress(
+        `not starting ${what} for ${label}: it would end after the ${budgetMinutes(context)} min time budget — ` +
+          `raise --budget, or --all to measure without one`
+      );
+      return false;
+    };
+    const roomier = startHeap === undefined ? roomierRetry(context, cause) : null;
+    if (roomier !== null && retryFits("the roomier-heap pass")) {
       return measureWithRoomierHeap(context, route, requestPath, index, {
         ...roomier,
         label,
         dirSuffix: `${repetitionSuffix}-roomier`,
         nodePath,
+        deferrable,
       });
     }
-    if (!timedOutUnderLoad(context, cause)) {
-      return unmeasured(cause);
+    if (roomier !== null || !timedOutUnderLoad(context, cause) || !retryFits("the 10-connection pass")) {
+      return unmeasured(withProjection(context, route, requestPath, cause));
+    }
+    // The same check as after the warm-up, on the rate the load phase managed
+    // while it timed out: a pass over the share goes after the other routes.
+    if (deferrable) {
+      const projectedSeconds = slowPassSeconds(context, cause.result) + idleSeconds(context);
+      if (passIsStopped(context, projectedSeconds, label)) {
+        throw new PassDeferred(
+          cause.result.ok2xx / cause.result.durationSeconds,
+          projectedSeconds,
+          SLOW_ROUTE_CONNECTIONS,
+          startHeap
+        );
+      }
     }
     progress(
       `${label} timed out under ${RITUAL_DEFAULTS.connections} connections ` +
@@ -642,6 +1065,7 @@ async function measureWithResolution(
     return measureRoute(context, route, requestPath, index, {
       dirSuffix: `${repetitionSuffix}-slow`,
       connections: SLOW_ROUTE_CONNECTIONS,
+      ...(startHeap !== undefined && { maxOldSpaceMb: startHeap }),
       ...(nodePath !== undefined && { nodePath }),
     }).catch(roomierAfterSlowPass);
   }
@@ -664,32 +1088,55 @@ async function measureWithRoomierHeap(
   retry: {
     label: string;
     roomierMb: number;
-    /** The heap the route held before any load, in bytes. */
-    baseline: number;
+    /** The heap the route held before any load, in bytes; null when no sample was taken. */
+    baseline: number | null;
     dirSuffix: string;
     nodePath: string | undefined;
     /** Set when the route already timed out at the default: the pass starts there. */
     connections?: number;
+    /** Whether the passes are held to the time budget like a first pass (see `mayDeferPass`). */
+    deferrable?: boolean;
   }
 ): Promise<RouteReport> {
   const { progress } = context;
   const { label, roomierMb, dirSuffix, nodePath } = retry;
   const limitMb = RITUAL_DEFAULTS.maxOldSpaceMb;
   progress(
-    `${label} ran out of heap at ${limitMb} MB with a baseline already over half of it: ` +
+    `${label} ran out of heap at ${limitMb} MB ` +
+      (retry.baseline === null ? "before any sample was taken: " : "with a baseline already over half of it: ") +
       `measuring it again with ${roomierMb} MB`
   );
+  // Measured 2026-12-10 (heroui docs, 30 min budget): `/[lang]/docs/[[...slug]]`
+  // ran its 2048 MB pass, timed out at 100 connections (597 of 2000) and ran
+  // 4 cycles of 2000 at 6.2-7.3 req/s with 26 routes waiting: 1272 s. Under a
+  // budget these passes are asked after their warm-up like a first pass, and a
+  // deferred one starts at this heap (and these connections) after the others.
   const pass = (suffix: string, connections?: number) =>
     measureRoute(context, route, requestPath, index, {
       dirSuffix: `${dirSuffix}${suffix}`,
       maxOldSpaceMb: roomierMb,
       ...(connections !== undefined && { connections }),
       ...(nodePath !== undefined && { nodePath }),
+      ...(retry.deferrable === true && { afterWarmup: projectAfterWarmup(context, label) }),
+    }).catch((cause: unknown) => {
+      throw withHeap(cause, roomierMb, connections);
     });
   try {
     return await pass("", retry.connections).catch((cause: unknown) => {
       if (retry.connections !== undefined || !timedOutUnderLoad(context, cause)) {
         throw cause;
+      }
+      // The same check as in `measureWithResolution` before the 10-connection pass.
+      if (retry.deferrable === true) {
+        const projectedSeconds = slowPassSeconds(context, cause.result) + idleSeconds(context);
+        if (passIsStopped(context, projectedSeconds, label)) {
+          throw new PassDeferred(
+            cause.result.ok2xx / cause.result.durationSeconds,
+            projectedSeconds,
+            SLOW_ROUTE_CONNECTIONS,
+            roomierMb
+          );
+        }
       }
       progress(
         `${label} timed out under ${RITUAL_DEFAULTS.connections} connections ` +
@@ -699,22 +1146,38 @@ async function measureWithRoomierHeap(
       return pass("-slow", SLOW_ROUTE_CONNECTIONS);
     });
   } catch (cause) {
+    if (cause instanceof PassDeferred) {
+      throw cause;
+    }
     if (cause instanceof HeapExhaustedError && cause.limit === "heap") {
-      return unmeasuredReport(route, requestPath, label, cause, progress);
+      return unmeasuredReport(route, requestPath, label, cause, progress, isAborted(context), retry.roomierMb);
     }
     // The death at the run's limit is not kept as the finding: with a baseline
     // already over half of that limit it says the app did not fit, not that it
     // leaks. cal.com's /settings/my-account/general died at 512 MB from a
     // 272.2 MB baseline and timed out at 2048 MB (1873 of 2000 requests).
     const why = cause instanceof Error ? cause.message : String(cause);
-    const baselineMb = (retry.baseline / MB).toFixed(1);
     const reason =
-      `ran out of heap at ${limitMb} MB with a baseline of ${baselineMb} MB, already over half of it, ` +
-      `and the ${roomierMb} MB pass did not measure (${why}). Neither is a verdict about the route: ` +
+      `ran out of heap at ${limitMb} MB ` +
+      (retry.baseline === null
+        ? "before any sample was taken"
+        : `with a baseline of ${(retry.baseline / MB).toFixed(1)} MB, already over half of it`) +
+      `, and the ${roomierMb} MB pass did not measure (${why}). Neither is a verdict about the route: ` +
       `pass --max-old-space <mb> to match your deployment`;
     progress(`failed ${label}: ${reason}`);
     return { route: route.path, status: "failed", reason };
   }
+}
+
+/**
+ * A deferral from a pass that runs with a heap or connections of its own
+ * carries them, so the route starts there when its turn comes.
+ */
+function withHeap(cause: unknown, heapMb: number | undefined, connections: number | undefined): unknown {
+  if (!(cause instanceof PassDeferred) || heapMb === undefined) {
+    return cause;
+  }
+  return new PassDeferred(cause.requestsPerSecond, cause.projectedSeconds, cause.connections ?? connections, heapMb);
 }
 
 /** How many times the run's heap limit a route that could not fit in it is given. */
@@ -734,7 +1197,7 @@ const ROOMIER_HEAP_FACTOR = 4;
 function roomierRetry(
   context: MeasurementContext,
   cause: unknown
-): { roomierMb: number; baseline: number } | null {
+): { roomierMb: number; baseline: number | null } | null {
   const { options, deps } = context;
   if (
     !(cause instanceof HeapExhaustedError) ||
@@ -746,27 +1209,17 @@ function roomierRetry(
   }
   const limitMb = RITUAL_DEFAULTS.maxOldSpaceMb;
   const baseline = cause.evidence.memorySamples[0]?.heapUsed;
-  if (baseline === undefined || baseline <= (limitMb * MB) / 2) {
+  // With no sample the baseline cannot be known, and a death before the first
+  // cycle says the app may not fit: the roomier pass is what finds out.
+  if (baseline === undefined ? cause.evidence.cyclesCompleted !== 0 : baseline <= (limitMb * MB) / 2) {
     return null;
   }
   const roomierMb = limitMb * ROOMIER_HEAP_FACTOR;
   const machineBytes = (deps.memoryLimit ?? memoryLimitBytes)() ?? os.totalmem();
-  return (roomierMb + HEADROOM_PER_PROCESS_MB) * MB <= machineBytes ? { roomierMb, baseline } : null;
+  return (roomierMb + HEADROOM_PER_PROCESS_MB) * MB <= machineBytes ? { roomierMb, baseline: baseline ?? null } : null;
 }
 
 const MB = 1024 * 1024;
-
-/**
- * Connections a route is loaded with after it timed out at the run's default.
- *
- * The default of 100 assumes a route that answers in milliseconds. A page that
- * renders for tens of milliseconds of CPU queues behind itself instead: on
- * tailwindcss.com, `/docs/installation/framework-guides/[...slug]` answers in
- * 0.13–0.26 s alone and lost 80 of 2000 requests to autocannon's 10 s timeout at
- * 100 connections, and `/docs/[slug]` served 22.4 req/s. Ten is what warm-up
- * already uses, and every one of those routes passed warm-up.
- */
-const SLOW_ROUTE_CONNECTIONS = 10;
 
 /**
  * Whether a first pass failed only because requests timed out at a concurrency
@@ -778,11 +1231,46 @@ function timedOutUnderLoad(context: MeasurementContext, cause: unknown): cause i
     cause instanceof LoadError &&
     cause.result.timeouts > 0 &&
     cause.result.non2xx === 0 &&
+    // A pass that already ran at 10 (the ritual started there) has nothing
+    // fewer to be retried with.
+    (cause.connections === undefined || cause.connections > SLOW_ROUTE_CONNECTIONS) &&
     context.options.connections === undefined &&
     context.routeConfig.abandonAfterMs === undefined &&
     context.options.signal?.aborted !== true &&
     slowPassSeconds(context, cause.result) <= SLOW_PASS_LIMIT_SECONDS
   );
+}
+
+/**
+ * Adds to the failure of a revalidation-driven route what the 10-connection
+ * pass would have cost, when that is the reason it was not started: the
+ * 30-minute limit. Fewer connections do not make a render faster (chakra-ui
+ * `/blog/[slug]`: 8000 renders at ~10 req/s), so the answer is fewer requests.
+ */
+export function withProjection(
+  context: MeasurementContext,
+  route: DiscoveredRoute,
+  requestPath: string,
+  cause: unknown
+): unknown {
+  if (
+    !(cause instanceof LoadError) ||
+    cause.result.timeouts === 0 ||
+    cause.result.non2xx !== 0 ||
+    context.options.connections !== undefined ||
+    !isRevalidationDriven(context, route, requestPath)
+  ) {
+    return cause;
+  }
+  const seconds = slowPassSeconds(context, cause.result);
+  if (!Number.isFinite(seconds) || seconds <= SLOW_PASS_LIMIT_SECONDS) {
+    return cause;
+  }
+  cause.message =
+    `${cause.message}. Measuring it again with ${SLOW_ROUTE_CONNECTIONS} connections was not started: at ` +
+    `the pace it answered the pass would take about ${Math.round(seconds / 60)} min, over the ` +
+    `${SLOW_PASS_LIMIT_SECONDS / 60} min limit — lower --requests`;
+  return cause;
 }
 
 /**
@@ -815,8 +1303,25 @@ function unmeasuredReport(
   requestPath: string,
   label: string,
   cause: unknown,
-  progress: (message: string) => void
+  progress: (message: string) => void,
+  interrupted: boolean,
+  limitMb: number
 ): RouteReport {
+  // Measured on heroui docs: the heap starts at about 371 MB, the run caps it
+  // at 512 MB, and `/[lang]/docs/[[...slug]]` was reported `leak` with `ran out
+  // of heap after 0 of 4 cycles`; run again it had no sample at all. With no
+  // completed cycle there is no growth series, so it is not evidence of a
+  // leak, whatever the baseline: the app did not fit in the heap the run gave
+  // it. `skipped` carries the reason; there is no status for it.
+  if (cause instanceof HeapExhaustedError && cause.limit === "heap" && cause.evidence.cyclesCompleted === 0) {
+    const baseline = cause.evidence.memorySamples[0]?.heapUsed;
+    const reason =
+      `the process ran out of heap at ${limitMb} MB before the first cycle finished, ` +
+      (baseline === undefined ? "and no heap sample was taken" : `with a baseline of ${(baseline / MB).toFixed(1)} MB`) +
+      `, so there is no growth to judge — not measured. Pass --max-old-space <mb> to match your deployment`;
+    progress(`skipping ${label}: ${reason}`);
+    return { route: route.path, status: "skipped", reason };
+  }
   if (cause instanceof HeapExhaustedError) {
     // Not a failure: the route was measured right up to the point where it
     // stopped fitting, which is the strongest evidence a run can produce.
@@ -833,6 +1338,13 @@ function unmeasuredReport(
   if (cause instanceof RenderRedirect) {
     progress(`skipping ${label}: ${cause.message}`);
     return { route: route.path, status: "skipped", reason: cause.message };
+  }
+  // Ctrl+C reaches the measured process with the tool, so the pass in progress
+  // ends with `the measured process exited mid-run`: it was interrupted, not
+  // failed, and routes not reached are reported as `interrupted` the same way.
+  if (interrupted) {
+    progress(`interrupted ${label}`);
+    return { route: route.path, status: "skipped", reason: "interrupted" };
   }
   const failure = cause instanceof Error ? cause.message : String(cause);
   progress(`failed ${label}: ${failure}`);

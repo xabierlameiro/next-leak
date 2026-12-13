@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseCliArgs, type CliRunOptions } from "./cli-args.js";
-import { measurementOptionsFrom, selfCheckOptionsFrom } from "./cli-run-options.js";
+import { budgetMinutesFor, measurementOptionsFrom, selfCheckOptionsFrom } from "./cli-run-options.js";
 
 const optionsOf = (...argv: string[]): CliRunOptions => {
   const parsed = parseCliArgs(["./app", ...argv]);
@@ -52,5 +52,38 @@ describe("the --ci preset", () => {
 
   it("yields to explicit flags", () => {
     expect(measurementOptionsFrom(optionsOf("--ci", "--cycles", "6")).cycles).toBe(6);
+  });
+});
+
+describe("budgetMinutesFor", () => {
+  const parse = (...args: string[]) => {
+    const parsed = parseCliArgs(["app", ...args]);
+    if (parsed.kind !== "run") throw new Error(`expected run, got ${parsed.kind}`);
+    return budgetMinutesFor(parsed.options);
+  };
+
+  it("gives --quick and --ci 30 minutes and a plain run none", () => {
+    expect(parse("--quick")).toBe(30);
+    expect(parse("--ci")).toBe(30);
+    expect(parse()).toBeNull();
+  });
+
+  it("takes --budget, and 0 or --all as no limit", () => {
+    expect(parse("--quick", "--budget", "5")).toBe(5);
+    expect(parse("--budget", "12")).toBe(12);
+    expect(parse("--quick", "--budget", "0")).toBeNull();
+    expect(parse("--quick", "--all")).toBeNull();
+    expect(parse("--all", "--budget", "0")).toBeNull();
+  });
+
+  it("does not apply the default to --routes, only an explicit --budget", () => {
+    expect(parse("--quick", "--routes", "/a")).toBeNull();
+    expect(parse("--quick", "--routes", "/a", "--budget", "10")).toBe(10);
+  });
+
+  it("rejects --all with a budget, and --budget on a build", () => {
+    expect(parseCliArgs(["app", "--all", "--budget", "10"]).kind).toBe("error");
+    expect(parseCliArgs(["build", "app", "--budget", "10"]).kind).toBe("error");
+    expect(parseCliArgs(["app", "--budget", "-1"]).kind).toBe("error");
   });
 });

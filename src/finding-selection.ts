@@ -29,13 +29,23 @@ export type ShownFinding = {
  * wrap last — on #100492 fourth, one place past what the terminal shows. A
  * container whose growth is almost all one held finding is replaced by it,
  * following the chain to the innermost. Everything else keeps its place.
+ *
+ * Grown and new findings are walked together by size, not one list after the
+ * other. Listing every grown node first put a 23.1 MB LRU ahead of a 33.1 MB
+ * group of new objects on the vercel/next.js#99077 reproduction, and the
+ * terminal, which shows three, could drop the larger one altogether. A grown
+ * node's delta and a new node's size are both bytes the run added, so they
+ * compare. A tie keeps the grown node first.
  */
 export function shownFindings(diff: Pick<HeapDiff, "grownNodes" | "newNodes">): ShownFinding[] {
   const all = [...diff.grownNodes, ...diff.newNodes];
   const explainedBy = explainers(all);
   const shown: ShownFinding[] = [];
   const named = new Set<number>();
-  for (const index of all.keys()) {
+  const bySize = all
+    .map((finding, index) => ({ index, bytes: finding.retainedBytes }))
+    .sort((a, b) => b.bytes - a.bytes);
+  for (const { index } of bySize) {
     const { representative, enclosing } = innermost(index, explainedBy);
     const finding = all[representative];
     if (finding === undefined || named.has(representative)) {

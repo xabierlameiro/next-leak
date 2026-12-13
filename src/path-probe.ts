@@ -1,3 +1,5 @@
+import { probeInit, type RouteRequest } from "./route-config.js";
+
 /** Generous on purpose: the probes go out together, and a slow page is not a missing one. */
 const PROBE_TIMEOUT_MS = 30_000;
 
@@ -14,18 +16,26 @@ const PROBE_TIMEOUT_MS = 30_000;
 export async function answeringPaths(
   origin: string,
   paths: readonly string[],
-  headers: Record<string, string> | undefined
+  headers: Record<string, string> | undefined,
+  request?: RouteRequest
 ): Promise<readonly string[]> {
-  const answers = await Promise.all(paths.map((path) => answers2xx(`${origin}${path}`, headers)));
+  const answers = await Promise.all(paths.map((path) => answers2xx(`${origin}${path}`, headers, request)));
   const kept = paths.filter((_, index) => answers[index] === true);
   return kept.length === 0 ? paths : kept;
 }
 
-async function answers2xx(url: string, headers: Record<string, string> | undefined): Promise<boolean> {
+async function answers2xx(
+  url: string,
+  headers: Record<string, string> | undefined,
+  request: RouteRequest | undefined
+): Promise<boolean> {
   try {
     const response = await fetch(url, {
       redirect: "manual",
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+      // Asked the way the load will ask: a path that answers a GET says
+      // nothing about whether it answers the POST the route is measured with.
+      ...probeInit(request),
       ...(headers !== undefined && { headers }),
     });
     await response.body?.cancel();

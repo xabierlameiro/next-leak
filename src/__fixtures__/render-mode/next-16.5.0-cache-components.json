@@ -1,0 +1,71 @@
+{
+  "next": "16.5.0 with cacheComponents: true",
+  "appPaths": {
+    "/_global-error/page": "app/_global-error/page.js",
+    "/_not-found/page": "app/_not-found/page.js",
+    "/dyn-true/[id]/page": "app/dyn-true/[id]/page.js",
+    "/ppr/page": "app/ppr/page.js",
+    "/static/page": "app/static/page.js"
+  },
+  "pages": {},
+  "prerender": {
+    "version": 4,
+    "routes": {
+      "/_global-error": {
+        "routeType": "page",
+        "compute": "static",
+        "response": "complete",
+        "renderingMode": "PARTIALLY_STATIC",
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/_global-error"
+      },
+      "/_not-found": {
+        "routeType": "page",
+        "compute": "static",
+        "response": "complete",
+        "renderingMode": "PARTIALLY_STATIC",
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/_not-found"
+      },
+      "/dyn-true/a": {
+        "routeType": "page",
+        "compute": "static",
+        "response": "complete",
+        "renderingMode": "PARTIALLY_STATIC",
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/dyn-true/[id]"
+      },
+      "/dyn-true/b": {
+        "routeType": "page",
+        "compute": "static",
+        "response": "complete",
+        "renderingMode": "PARTIALLY_STATIC",
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/dyn-true/[id]"
+      },
+      "/ppr": {
+        "routeType": "page",
+        "compute": "resuming",
+        "response": "initial",
+        "renderingMode": "PARTIALLY_STATIC",
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/ppr"
+      },
+      "/static": {
+        "routeType": "page",
+        "compute": "static",
+        "response": "complete",
+        "renderingMode": "PARTIALLY_STATIC",
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/static"
+      }
+    },
+    "dynamicRoutes": {
+      "/dyn-true/[id]": {
+        "routeType": "page",
+        "compute": "dynamic",
+        "fallback": null
+      }
+    }
+  }
+}

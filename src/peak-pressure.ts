@@ -233,9 +233,7 @@ function sustainedClass(input: PeakPressureInput): PeakPressureClass | null {
  *   decide — promoting *that* to an accusation would be inventing a finding out
  *   of a measurement that failed.
  * - **Every settled cycle reached the same ceiling**, not just the highest one.
- *   This is the condition that makes the verdict safe, and it contains the one
- *   that used to stand beside it: if every settled cycle reached a ceiling, so
- *   did the highest reading of the run. A single high peak is an
+ *   This is the condition that makes the verdict safe. A single high peak is an
  *   episode and gets only the note; a process that returns to the ceiling every
  *   time it serves traffic is describing what it does under load, which is the
  *   thing a container is sized against.

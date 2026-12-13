@@ -1,0 +1,55 @@
+· module registry: 0 modules · next 15.1.12
+· preflight: 4 of 4 routes answer 2xx
+· found a path for 0 of 1 dynamic route(s) with no sample params
+· 5 routes discovered · 4 measurable · estimated ≈ 2m–5m (one pass per route at 250 req/s; a route measured again, confirmed and settled can take 10× as long)
+· budget 30 min: 2 routes run code per request, 2 groups of static pages (2 pages)
+· skipping /api/md/[...path] (1/5): needs sample params for dynamic segments (next-leak.config.json)
+· /errors/[errorCode] has no sample params: requesting the 50 path(s) the build prerendered for it, in turn (params with "{n}" in next-leak.config.json reach the ones it did not)
+· measuring /errors/[errorCode] (2/5) as /errors/0
+· withdrawing /errors/[errorCode] verdict: evidence does not support it
+· diffing snapshots for /errors/[errorCode]
+· queued the re-measurement of /errors/[errorCode] (2/5) (the first pass could not call it): every route gets its first pass before any repetition
+· 3 routes left · ≈ 7m at the pace so far — /errors/[errorCode] served 89.0 req/s, not the 250 the estimate assumed
+· measuring /llms.txt (3/5)
+· 2 routes left · ≈ 3m at the pace so far
+· removed 46.9 MB of snapshots for /llms.txt (stable: never diffed; --keep-snapshots keeps them)
+· measuring /[[...markdownPath]] (4/5) as /
+· 1 route left · ≈ 82s at the pace so far
+· removed 46.8 MB of snapshots for /[[...markdownPath]] (stable: never diffed; --keep-snapshots keeps them)
+· measuring /errors (5/5)
+· removed 46.8 MB of snapshots for /errors (stable: never diffed; --keep-snapshots keeps them)
+· repeating /errors/[errorCode] (1/1 queued): the first pass could not call it
+· re-measuring /errors/[errorCode] with 8 cycles: the first pass could not call it (≈ 4m at the pace of the first pass)
+· diffing snapshots for /errors/[errorCode]
+next-leak — /tmp/apps/react.dev
+
+  ✔ /[[...markdownPath]]  stable  (+0.00 MB/1000 req)  heap 29.5 MB → 30.3 MB → 29.2 MB → 29.5 MB → 29.5 MB
+  – /api/md/[...path]  skipped: needs sample params for dynamic segments (next-leak.config.json)
+  ✔ /errors  stable  (+0.00 MB/1000 req)  heap 29.0 MB → 29.9 MB → 30.4 MB → 29.5 MB → 29.1 MB
+      ▲ unreclaimed: held 35.12 MB of heap between collections that a GC took back (1.2x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+  ~ /errors/[errorCode]  saturating  (+0.16 MB/1000 req)  heap 38.1 MB → 39.6 MB → 40.4 MB → 40.6 MB → 41.2 MB → 41.5 MB → 41.7 MB → 41.7 MB → 41.8 MB  (resolved at 8 cycles)
+      driven through ISR revalidation (caches each new key on its first request; without it the load would serve the cache) — this is Next's revalidation path, so a leak that only happens on the path your users take is not in this number
+      growth is decelerating, not linear — the shape of a bounded store filling up rather than memory going missing
+      the load served keys this route had never cached, so some of this growth is cache residency; bound it with {n%N} in next-leak.config.json
+      on this route {n%N} does not isolate that: a bounded key set is served from the ISR cache, so the run would drive revalidation and measure a different path. Compare the two runs rather than trusting either number alone
+      ▲ unreclaimed: held 4.82 MB of arrayBuffers between collections that a GC took back (4.8x what it retains) — a forced GC reclaims this, a long-running process may not run one often enough to; read seconds after load, so it also includes memory not yet collected
+      culprit: next (framework)
+      ↳ new [array]  6.5 MB — next (framework)
+      ↳ new [code] (code) 2.7 MB in 332 objects — #code[.code]
+      ↳ new [object] Object 0.1 MB — next (framework) · 1 finding around it holds the same bytes
+  ✔ /llms.txt  stable  (+0.00 MB/1000 req)  heap 29.0 MB → 29.9 MB → 28.7 MB → 29.0 MB → 29.1 MB
+
+1 route(s) need sample params. Write this to next-leak.config.json in the app directory: Replace each REPLACE-ME with the shape of a value that exists in your app, and keep the `-{n}` after it: a fixed value measures one cache entry and reads as flat whatever the route retains.
+  {
+    "routes": {
+      "/api/md/[...path]": {
+        "path": "REPLACE-ME-{n}"
+      }
+    }
+  }
+
+measured 4 of 5 discovered route(s) — 1 skipped; the rest is not a verdict about your app
+judged over 4 cycles (8 where resolved) × 2000 requests, growth gate 256 KiB/cycle (+0.13 MB/1000 req), heap cap 512 MB
+snapshots and run.json: /tmp/out_2/2026-12-09T20-44-31-481Z
+report: /tmp/out_2/2026-12-09T20-44-31-481Z/report.html
+· 4 heap snapshot(s) kept under /tmp/out_2/2026-12-09T20-44-31-481Z: they hold what was in the process's memory (tokens, cookies, user data). Do not attach them to public issues; run.json is enough

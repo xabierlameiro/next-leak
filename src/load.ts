@@ -1,5 +1,13 @@
+import { REVALIDATE_HEADER } from "./isr.js";
 import autocannon from "autocannon";
-import { boundedMarkerOf, ROUTE_CONFIG_FILE, UNIQUE_MARKER } from "./route-config.js";
+import {
+  boundedBody,
+  boundedMarkerOf,
+  probeInit,
+  ROUTE_CONFIG_FILE,
+  UNIQUE_MARKER,
+  type RouteRequest,
+} from "./route-config.js";
 
 export type LoadPhaseOptions = {
   url: string;
@@ -8,6 +16,8 @@ export type LoadPhaseOptions = {
   connections: number;
   /** Sent with every request (compression, cookies, auth). */
   headers?: Record<string, string>;
+  /** Method and body of every request. Default: a GET with no body. */
+  request?: RouteRequest;
   /** Request these paths in turn instead of the one in `url`. */
   paths?: readonly string[];
   /**
@@ -16,6 +26,32 @@ export type LoadPhaseOptions = {
    * silently measure garbage. Default: 0.01 (1%).
    */
   maxErrorRatio?: number;
+  /**
+   * What the measured server has written to stderr so far. Read only when a
+   * route answers 5xx, to quote the line the app logged for it.
+   */
+  serverLog?: () => string;
+  /**
+   * The load is driven through revalidation: every request carries the build's
+   * revalidation header and re-renders the page. Only changes what a failure by
+   * timeouts says, never what is sent.
+   */
+  revalidationDriven?: boolean;
+  /** What one driven render took, in ms, when known from an earlier phase. */
+  renderMs?: number;
+  /** Names the phase in progress lines ("cycle 2 load"). */
+  label?: string;
+  /** Receives a line at most once a minute while the phase runs long. */
+  onProgress?: (message: string) => void;
+  /** Clock for the progress lines, in ms. Default: Date.now. */
+  now?: () => number;
+  /**
+   * Asked on every tick (about once a second) with the requests answered so
+   * far and the seconds the phase has run. Returning true stops the phase
+   * there: it resolves with what it has, marked `stopped`, and the error-ratio
+   * check does not apply to the requests that were never sent.
+   */
+  stopWhen?: (answered: number, seconds: number) => boolean;
 };
 
 export type LoadPhaseResult = {
@@ -25,28 +61,34 @@ export type LoadPhaseResult = {
   errors: number;
   timeouts: number;
   durationSeconds: number;
+  /** Set when `stopWhen` ended the phase before its amount was sent. */
+  stopped?: true;
 };
 
 export class LoadError extends Error {
   readonly result: LoadPhaseResult;
   /**
    * Set when every failure is the route turning the request away for a reason
-   * that is not a fault in it (a redirect, missing credentials, no GET handler).
+   * that is not a fault in it (a redirect, missing credentials, no handler for
+   * the method sent).
    */
   readonly notAFault: string | undefined;
+  /** The connections the failed phase ran with. */
+  readonly connections: number | undefined;
 
-  constructor(message: string, result: LoadPhaseResult, notAFault?: string) {
+  constructor(message: string, result: LoadPhaseResult, notAFault?: string, connections?: number) {
     super(message);
     this.name = "LoadError";
     this.result = result;
     this.notAFault = notAFault;
+    this.connections = connections;
   }
 }
 
 const QUOTED_BODY_LIMIT = 160;
 
 /** The start of an error body, quoted, when it is short text worth showing. */
-function saying(body: string): string {
+export function saying(body: string): string {
   const text = body.replace(/\s+/g, " ").trim();
   if (text === "" || text.startsWith("<")) {
     return "";
@@ -55,48 +97,286 @@ function saying(body: string): string {
   return `. It said: ${shown}`;
 }
 
+const ANSI = /\u001b\[[0-9;]*[A-Za-z]/g;
+const ERROR_LINE = /^\s*(?:⨯\s*)?(?:[A-Za-z]*Error|Uncaught [A-Za-z]*Error)\b.*:/;
+// An error marker anywhere in the line: `[auth][error] ...`, `[Error: ...]`,
+// `TypeError: ...` after a prefix, `Error [AuthError]: ...`.
+const ERROR_MARKER = /\[error\]|\b[A-Za-z]*Error\b(?:\s*\[[^\]]*\])?\s*:|\bError\s*\[/i;
+const STACK_FRAME = /^at\s/;
+const ONLY_PUNCTUATION = /^[\s{}[\]()<>,;:.'"`|\\/-]*$/;
+
 /**
- * What a route that answers no request with a 2xx is telling the client, when
- * that is not a fault in the route.
- *
- * A localized app answers `/` with a 307 to `/es`. A product's API answers 401
- * until the request carries a session, and a handler that only exports `POST`
- * answers 405 to the GET this tool sends: on umami, every `/api/auth/*` and
- * `/api/admin/*` route came back as "a fault in the route — fix that before
- * measuring it", which is advice for a different problem. One extra request
- * turns each of those into an instruction.
+ * The line of a captured stderr worth quoting: the last one that reads as an
+ * error message, else the first line of the last error block (a line at the
+ * left margin, before the indented properties of a printed object), else the
+ * last that is neither only punctuation nor a stack frame; "" when nothing
+ * qualifies. Measured 2026-12-09 on turborepo docs `/feed.xml` without
+ * OG_IMAGE_SECRET: Next prints a multi-line error object, so the last line was
+ * `}` and the useful `Error: OG_IMAGE_SECRET is not configured` sat eight lines
+ * above it. On ai-chatbot `/api/auth/guest` the object ended in
+ * `provider: 'guest'`, a property of the error and not the error.
  */
-async function describeAnswer(
+export function usefulLogLine(log: string): string {
+  const raw = log
+    .replace(ANSI, "")
+    .split("\n")
+    .map((part) => part.replace(/\s+$/, ""))
+    .filter((part) => part.trim() !== "");
+  const lines = raw.map((part) => part.trim());
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const line = lines[i] ?? "";
+    if (!STACK_FRAME.test(line) && (ERROR_LINE.test(line) || ERROR_MARKER.test(line))) {
+      return line.replace(/^⨯\s*/, "");
+    }
+  }
+  for (let i = raw.length - 1; i >= 0; i -= 1) {
+    const line = lines[i] ?? "";
+    if (!/^\s/.test(raw[i] ?? "") && !ONLY_PUNCTUATION.test(line) && !STACK_FRAME.test(line)) {
+      return line;
+    }
+  }
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const line = lines[i] ?? "";
+    if (!ONLY_PUNCTUATION.test(line) && !STACK_FRAME.test(line)) {
+      return line;
+    }
+  }
+  return "";
+}
+
+/** The line the server logged worth quoting, bounded like a quoted body. */
+export function lastLogged(serverLog: (() => string) | undefined): string {
+  const line = usefulLogLine(serverLog?.() ?? "");
+  if (line === "") {
+    return "";
+  }
+  const shown = line.length > QUOTED_BODY_LIMIT ? `${line.slice(0, QUOTED_BODY_LIMIT)}…` : line;
+  return `. The server logged: ${shown}`;
+}
+
+/**
+ * The error the server logged with this digest: Next prints the message, a
+ * stack, then the error's properties, `digest: 'N'` among them. Empty when the
+ * log holds no such block (it keeps only the start and end of the output).
+ */
+export function loggedForDigest(serverLog: (() => string) | undefined, digest: string): string {
+  const lines = (serverLog?.() ?? "").replace(ANSI, "").split("\n");
+  const at = lines.findIndex((line) => new RegExp(`\\bdigest\\W{1,3}${digest}\\b`).test(line));
+  if (at < 0) {
+    return "";
+  }
+  let start = at;
+  while (start > 0 && (/^\s/.test(lines[start] ?? "") || /^[})\]]/.test(lines[start] ?? ""))) {
+    start -= 1;
+  }
+  return lastLogged(() => lines.slice(start, at).join("\n"));
+}
+
+export type Probe = { status: number; body: string; location: string | null };
+
+/** One request shaped like the load's own, redirects not followed. */
+export async function probeRoute(
   url: string,
-  headers: Record<string, string> | undefined
-): Promise<string | null> {
+  headers: Record<string, string> | undefined,
+  request: RouteRequest | undefined
+): Promise<Probe | null> {
   try {
-    const response = await fetch(url, { redirect: "manual", ...(headers !== undefined && { headers }) });
+    const response = await fetch(url, {
+      redirect: "manual",
+      signal: AbortSignal.timeout(10_000),
+      ...probeInit(request),
+      ...(headers !== undefined && { headers }),
+    });
     const body = await response.text().catch(() => "");
-    const { status } = response;
-    const location = response.headers.get("location");
-    if (status >= 300 && status < 400 && location !== null) {
-      return `the route redirects (${status}) to "${location}" — measure that route instead`;
-    }
-    if (status === 401 || status === 403) {
-      return (
-        `the route answers ${status}: it wants credentials this run did not send — set the ` +
-        `header it expects (a cookie, an authorization token) under "headers" in ${ROUTE_CONFIG_FILE}`
-      );
-    }
-    if (status === 400 || status === 422) {
-      return (
-        `the route answers ${status}: it rejects the request as sent, most often for a query ` +
-        `string it requires — give it one under "query" in ${ROUTE_CONFIG_FILE}${saying(body)}`
-      );
-    }
-    if (status === 405) {
-      return `the route answers 405 to GET, the only method this run sends: it has no GET handler to measure`;
-    }
-    return null;
+    return { status: response.status, body, location: response.headers.get("location") };
   } catch {
     return null;
   }
+}
+
+/**
+ * A route that throws on the server. Measured: lobe-chat started without
+ * KEY_VAULTS_SECRET answered 500 on all 34 routes, supabase www answers 500
+ * `{"error":"API configuration error"}` on routes whose external service is not
+ * configured, and ai-chatbot's `/api/auth/guest` answers 500 in 0.3 s when
+ * Postgres is unreachable. In each the app said why and the run did not.
+ */
+export function describeServerError(
+  probe: Probe,
+  serverLog: (() => string) | undefined,
+  headers?: Record<string, string>
+): string {
+  // Measured 2026-12-09 on turborepo docs `/feed.xml` (ISR, 2592000 s): the
+  // header made Next re-run the handler, which threw; a server started by hand
+  // answered 200 from the prerendered copy, so curl could not reproduce the 500.
+  const revalidated = Object.keys(headers ?? {}).some((name) => name.toLowerCase() === REVALIDATE_HEADER)
+    ? `. next-leak asked this route to re-render on every request (header ${REVALIDATE_HEADER}); ` +
+      `a plain request may still be served the prerendered copy`
+    : "";
+  return (
+    `the route answers ${probe.status}: it threw on the server, and the usual causes are an ` +
+    `environment variable or a service (a database, an API key) this run did not have — ` +
+    `next-leak starts the build with the environment it was launched from, so launch it with ` +
+    `what the route needs${saying(probe.body)}${lastLogged(serverLog)}${revalidated}`
+  );
+}
+
+/**
+ * What a route that answers no request with a 2xx is telling the client, and
+ * whether that is not a fault in the route.
+ *
+ * A localized app answers `/` with a 307 to `/es`. A product's API answers 401
+ * until the request carries a session, and a handler that only exports `POST`
+ * answers 405 to the GET this tool sends by default: on umami, every
+ * `/api/auth/*` and `/api/admin/*` route came back as "a fault in the route —
+ * fix that before measuring it", which is advice for a different problem. One
+ * extra request turns each of those into an instruction.
+ *
+ * The request is the load's own, method and body included: asked with a GET, a
+ * route measured with POST would have its GET handler's answer explained.
+ */
+async function describeAnswer(
+  url: string,
+  headers: Record<string, string> | undefined,
+  request: RouteRequest | undefined,
+  serverLog?: () => string
+): Promise<{ message: string; notAFault: boolean } | null> {
+  const probe = await probeRoute(url, headers, request);
+  return probe === null ? null : describeProbe(probe, { url, request, serverLog, headers });
+}
+
+/** What the redirect advice needs beyond the answer itself. */
+export type ProbeContext = {
+  url: string;
+  request: RouteRequest | undefined;
+  serverLog: (() => string) | undefined;
+  /** The headers the request carried, to tell a revalidation-driven request from a plain one. */
+  headers?: Record<string, string> | undefined;
+  /**
+   * The status a redirect's target answered when it was asked as well, by path,
+   * or undefined when it was not asked. Without it the target is assumed fine.
+   */
+  statusOf?: (path: string) => number | undefined;
+};
+
+/** The path and query a `location` points to on the same host as `url`, or null when it leaves it. */
+function sameHostPath(location: string, url: string): string | null {
+  try {
+    const base = new URL(url);
+    const target = new URL(location, base);
+    return target.host === base.host ? `${target.pathname}${target.search}` : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The path (no query) a redirect leads to on the same host as `url`, or null when it leaves it. */
+export function redirectPath(location: string, url: string): string | null {
+  const target = sameHostPath(location, url);
+  return target === null ? null : target.replace(/[?#].*$/, "");
+}
+
+/** Whether a redirect leads back to the very URL that was asked. */
+export function redirectsToItself(location: string, url: string): boolean {
+  const target = sameHostPath(location, url);
+  return target !== null && target === sameHostPath(url, url);
+}
+
+/** The status a redirect's target answered when it was asked too, or undefined. */
+export function redirectTargetStatus(location: string, context: ProbeContext): number | undefined {
+  const target = sameHostPath(location, context.url);
+  if (target === null) {
+    return undefined;
+  }
+  // ai-chatbot redirects to `/api/auth/guest?redirectUrl=<the route>`: the
+  // query differs per route, the destination that answered 500 is one path.
+  return context.statusOf?.(target) ?? context.statusOf?.(target.replace(/[?#].*$/, ""));
+}
+
+/** Whether a status is an answer that leaves nothing to measure at the target. */
+export const isNotServing = (status: number): boolean => status < 200 || status >= 300;
+
+/**
+ * The advice for a redirect. `measure that route instead` is only true when
+ * the target is another path that serves: turborepo's docs skipped `/icon.png`
+ * and `/apple-icon.png` pointing each at its own path, and ai-chatbot sends
+ * every route to `/api/auth/guest`, which answers 500.
+ */
+function describeRedirect(status: number, location: string, context: ProbeContext): string {
+  if (redirectsToItself(location, context.url)) {
+    return (
+      `the route redirects (${status}) to itself ("${location}") for this request — the answer ` +
+      `most often depends on a header such as Accept or Host, so there is no other route to ` +
+      `measure instead; set the header it wants under "headers" in ${ROUTE_CONFIG_FILE}`
+    );
+  }
+  const answered = redirectTargetStatus(location, context);
+  if (answered !== undefined && isNotServing(answered)) {
+    return `the route redirects (${status}) to "${location}", which answers ${answered} itself — there is nothing there to measure instead`;
+  }
+  return `the route redirects (${status}) to "${location}" — measure that route instead`;
+}
+
+/** The decision `describeAnswer` takes from one answer; pure, so a preflight can reuse it. */
+export function describeProbe(
+  probe: Probe,
+  context: ProbeContext
+): { message: string; notAFault: boolean } | null {
+  const method = context.request?.method ?? "GET";
+  const request = context.request;
+  const serverLog = context.serverLog;
+  const url = context.url;
+  const { status, body, location } = probe;
+  const turnedAway = (message: string) => ({ message, notAFault: true });
+  if (status >= 300 && status < 400 && location !== null) {
+    return turnedAway(describeRedirect(status, location, context));
+  }
+  if (status === 401 || status === 403) {
+    return turnedAway(
+      `the route answers ${status}: it wants credentials this run did not send — set the ` +
+        `header it expects (a cookie, an authorization token) under "headers" in ${ROUTE_CONFIG_FILE}`
+    );
+  }
+  if (status === 400 || status === 422) {
+    // With a body configured, the body is what the route read and refused;
+    // pointing at "query" then has someone fixing the wrong key.
+    return turnedAway(
+      request?.body === undefined
+        ? `the route answers ${status}: it rejects the request as sent, most often for a query ` +
+            `string it requires — give it one under "query" in ${ROUTE_CONFIG_FILE}${saying(body)}`
+        : `the route answers ${status}: it rejects the request as sent, most often for its body — ` +
+            `check the "body" this route has under "requests" in ${ROUTE_CONFIG_FILE}, and the ` +
+            `content-type it expects under "headers"${saying(body)}`
+    );
+  }
+  if (status === 405) {
+    return turnedAway(
+      `the route answers 405 to ${method}: it has no ${method} handler to measure — name the ` +
+        `method it does export, and the body it reads, under "requests" in ${ROUTE_CONFIG_FILE}`
+    );
+  }
+  // Below here the route is at fault or the run is mis-aimed: not a reason to
+  // skip the route quietly, so these stay failures.
+  if (status >= 500) {
+    return { message: describeServerError(probe, serverLog, context.headers), notAFault: false };
+  }
+  if (status === 404) {
+    let path = url;
+    try {
+      const parsed = new URL(url);
+      path = `${parsed.pathname}${parsed.search}`;
+    } catch {
+      // Keep the url as given.
+    }
+    return {
+      message:
+        `the route answers 404 to ${path}: nothing is served at that path — a route that only ` +
+        `exists for certain params or behind a rewrite needs its path under "routes" in ` +
+        `${ROUTE_CONFIG_FILE}${saying(body)}`,
+      notAFault: false,
+    };
+  }
+  return null;
 }
 
 /**
@@ -117,17 +397,26 @@ async function describeAnswer(
  * `dynamicParams` at build time when it is enabled, so those apps always render
  * on demand.
  */
-export async function describeUnprerenderedParams(url: string): Promise<string | null> {
+export async function describeUnprerenderedParams(
+  url: string,
+  request?: RouteRequest,
+  headers?: Record<string, string>
+): Promise<string | null> {
   const bounded = boundedMarkerOf(url);
   const marker = bounded === null ? UNIQUE_MARKER : bounded.marker;
   if (!url.includes(marker)) {
     return null;
   }
+  // A route measured with its own method and body is probed with them, and
+  // with the headers that go with the body: a GET would compare the answers of
+  // a handler the load never calls.
+  const init =
+    request === undefined ? {} : { ...probeInit(request), ...(headers !== undefined && { headers }) };
   // A high value the build is very unlikely to have prerendered, against the
   // first one it almost certainly did.
   const probe = async (value: string): Promise<number | null> => {
     try {
-      const response = await fetch(url.split(marker).join(value), { redirect: "manual" });
+      const response = await fetch(url.split(marker).join(value), { redirect: "manual", ...init });
       return response.status;
     } catch {
       return null;
@@ -151,49 +440,53 @@ export async function describeUnprerenderedParams(url: string): Promise<string |
   return null;
 }
 
+type RequestSequence = { origin: string; requests: Array<Record<string, unknown>> };
+
 /**
- * Cycles a request path through exactly `bound` distinct values.
+ * One request at a time, for a phase that a single fixed request does not
+ * describe: a list of paths requested in turn, a path cycling through exactly
+ * `bound` distinct values, a body doing the same.
  *
  * The counter is shared across connections on purpose: what matters is how many
  * distinct keys the app sees over the phase, not which connection sent which.
+ * It is also shared between path and body, so a route keyed by both sees the
+ * same value in each.
  */
-function boundedRequestSequence(
+function requestSequence(
   fullUrl: string,
-  bounded: { marker: string; bound: number }
-): { origin: string; requests: Array<Record<string, unknown>> } {
+  paths: readonly string[] | undefined,
+  body: string | undefined
+): RequestSequence | undefined {
+  const bounded = paths === undefined ? boundedMarkerOf(fullUrl) : null;
+  const variedBody = body !== undefined && boundedMarkerOf(body) !== null ? body : undefined;
+  if (paths === undefined && bounded === null && variedBody === undefined) {
+    return undefined;
+  }
   // Deliberately not `parsed.pathname`: that returns the percent-encoded form,
   // where `{n%5}` has become `%7Bn%255%7D` and the marker no longer matches.
   const parsed = new URL(fullUrl);
   const template = fullUrl.slice(parsed.origin.length);
+  const pathOf = (counter: number): string | undefined => {
+    if (paths !== undefined) {
+      return paths[counter % paths.length];
+    }
+    return bounded === null
+      ? template
+      : template.split(bounded.marker).join(String(counter % bounded.bound));
+  };
   let counter = 0;
   return {
     origin: parsed.origin,
     requests: [
       {
         setupRequest: (request: Record<string, unknown>) => {
-          const value = String(counter % bounded.bound);
+          const current = counter;
           counter += 1;
-          return { ...request, path: template.split(bounded.marker).join(value) };
-        },
-      },
-    ],
-  };
-}
-
-/** Cycles through a fixed list of paths, one per request, shared across connections. */
-function listedRequestSequence(
-  fullUrl: string,
-  paths: readonly string[]
-): { origin: string; requests: Array<Record<string, unknown>> } {
-  let counter = 0;
-  return {
-    origin: new URL(fullUrl).origin,
-    requests: [
-      {
-        setupRequest: (request: Record<string, unknown>) => {
-          const path = paths[counter % paths.length];
-          counter += 1;
-          return { ...request, path };
+          return {
+            ...request,
+            path: pathOf(current),
+            ...(variedBody !== undefined && { body: boundedBody(variedBody, current) }),
+          };
         },
       },
     ],
@@ -230,7 +523,11 @@ export function slowRouteNote(result: LoadPhaseResult): string {
  * file a bug against their own app; reading it as saturation sends them to
  * lower the load, which is what actually gets a measurement.
  */
-function diagnoseFailure(result: LoadPhaseResult, connections: number): string {
+export function diagnoseFailure(result: LoadPhaseResult, options: LoadPhaseOptions): string {
+  const connections = options.connections;
+  if (result.timeouts > result.non2xx && options.revalidationDriven === true) {
+    return drivenTimeouts(result, options);
+  }
   if (result.timeouts > result.non2xx) {
     return (
       ` — the failures are timeouts rather than error responses, so the load may ` +
@@ -249,6 +546,59 @@ function diagnoseFailure(result: LoadPhaseResult, connections: number): string {
 }
 
 /**
+ * What timeouts mean on a route driven through revalidation. Measured
+ * 2026-12-09 on chakra-ui apps/www: `/docs/[...slug]` answers in 5 ms from the
+ * cache and in 50-250 ms with the header (230 ms for a 665 KB page), so 100
+ * connections queue each request 10-25 s behind one thread, over autocannon's
+ * 10 s request timeout. The generic advice blames the app; here the renders
+ * are the measurement.
+ */
+function drivenTimeouts(result: LoadPhaseResult, options: LoadPhaseOptions): string {
+  const render =
+    options.renderMs === undefined ? "" : ` (one such render took ${Math.round(options.renderMs)} ms)`;
+  return (
+    ` — the failures are timeouts, and this route is driven through revalidation: every request ` +
+    `carries ${REVALIDATE_HEADER} and re-renders the page${render}, which is what is measured and ` +
+    `not a fault of the app. Lower --connections (currently ${options.connections}; 10 usually ` +
+    `fits) or --requests${slowRouteNote(result)}`
+  );
+}
+
+/**
+ * Progress for a phase that runs long: how many requests answered, at what
+ * rate, and how long the whole phase takes at that rate. The first line comes
+ * after a minute, then at most one a minute. A 10-connection pass of 8000
+ * renders at ~10 req/s is 13 minutes, which printed nothing before.
+ */
+export const LOAD_PROGRESS_INTERVAL_MS = 60_000;
+
+export function createLoadProgress(config: {
+  label: string;
+  amount: number;
+  now: () => number;
+  emit: (message: string) => void;
+}): { tick: (answered: number) => void } {
+  const startedMs = config.now();
+  let lastMs = startedMs;
+  return {
+    tick(answered) {
+      const nowMs = config.now();
+      if (nowMs - lastMs < LOAD_PROGRESS_INTERVAL_MS || answered <= 0) {
+        return;
+      }
+      lastMs = nowMs;
+      const seconds = (nowMs - startedMs) / 1000;
+      const rate = answered / seconds;
+      const minutes = config.amount / rate / 60;
+      config.emit(
+        `${config.label}: ${answered} of ${config.amount} requests answered in ${Math.round(seconds)}s ` +
+          `(${rate.toFixed(1)} req/s), about ${minutes < 1 ? "<1" : Math.round(minutes)} min for the phase at that rate`
+      );
+    },
+  };
+}
+
+/**
  * What the app's own answers say about a failed phase: params it never
  * prerendered, or a redirect. `redirect` is set only when nothing but
  * redirects came back, since a route that also errors is a failure.
@@ -259,53 +609,97 @@ async function explainNon2xx(
   failures: number
 ): Promise<{ explained: string | null; notAFault: string | undefined }> {
   if (result.non2xx === 0) {
+    // ai-chatbot's `/api/auth/guest` answers 500 in 0.3 s with nobody asking,
+    // yet under load 186 of 200 requests timed out and the advice was to lower
+    // --connections. One idle request tells the two apart: a route that fails
+    // alone is not failing for traffic.
+    if (result.timeouts > 0) {
+      const probe = await probeRoute(options.url, options.headers, options.request);
+      if (probe !== null && probe.status >= 500) {
+        return { explained: describeServerError(probe, options.serverLog, options.headers), notAFault: undefined };
+      }
+    }
     return { explained: null, notAFault: undefined };
   }
-  const unprerendered = await describeUnprerenderedParams(options.url);
+  const unprerendered = await describeUnprerenderedParams(options.url, options.request, options.headers);
   if (unprerendered !== null) {
     return { explained: unprerendered, notAFault: undefined };
   }
-  const answer = await describeAnswer(options.url, options.headers);
+  const answer = await describeAnswer(options.url, options.headers, options.request, options.serverLog);
   return {
-    explained: answer,
-    notAFault: answer !== null && result.non2xx === failures ? answer : undefined,
+    explained: answer?.message ?? null,
+    notAFault: answer?.notAFault === true && result.non2xx === failures ? answer.message : undefined,
   };
 }
 
-/** The per-request path sequence a phase needs, when one URL is not what it sends. */
-function requestSequenceFor(
-  options: LoadPhaseOptions,
-  bounded: ReturnType<typeof boundedMarkerOf>
-): ReturnType<typeof boundedRequestSequence> | undefined {
-  if (options.paths !== undefined && options.paths.length > 0) {
-    return listedRequestSequence(options.url, options.paths);
-  }
-  return bounded === null ? undefined : boundedRequestSequence(options.url, bounded);
-}
+/** `{n}` as autocannon spells it: one generated id per request, wherever the tag appears. */
+const uniquePerRequest = (value: string): string => value.split(UNIQUE_MARKER).join("[<id>]");
 
 /** Runs one bounded load phase and fails when the error budget is exceeded. */
 export async function runLoadPhase(options: LoadPhaseOptions): Promise<LoadPhaseResult> {
   // `{n}` in the path means "every request must be a distinct URL" — the only
   // way to exercise leaks keyed by URL (route caches, LRUs). autocannon does
   // this natively through `[<id>]` + idReplacement, one unique id per request.
-  const unique = options.url.includes(UNIQUE_MARKER);
-  const url = unique ? options.url.split(UNIQUE_MARKER).join("[<id>]") : options.url;
+  // The same tag works in the body, where autocannon also corrects the
+  // Content-Length for the id it writes, and a request carrying it in both
+  // places gets the same id in each.
+  const body = options.request?.body;
+  const unique = options.url.includes(UNIQUE_MARKER) || body?.includes(UNIQUE_MARKER) === true;
+  const url = unique ? uniquePerRequest(options.url) : options.url;
+  const sentBody = body !== undefined && unique ? uniquePerRequest(body) : body;
 
-  // `{n%N}` needs a *bounded* set of distinct URLs, revisited across cycles —
+  // `{n%N}` needs a *bounded* set of distinct values, revisited across cycles —
   // the shape a real ISR cache or a keyed LRU actually has. autocannon's
   // idReplacement is unbounded by construction, so the sequence is generated
-  // here instead, one path per request.
-  const bounded = boundedMarkerOf(options.url);
-  const boundedRequests = requestSequenceFor(options, bounded);
+  // here instead, one request at a time.
+  const listed = options.paths !== undefined && options.paths.length > 0 ? options.paths : undefined;
+  const sequence = requestSequence(url, listed, sentBody);
 
-  const raw = await autocannon({
-    url: boundedRequests === undefined ? url : boundedRequests.origin,
+  const run = autocannon({
+    url: sequence === undefined ? url : sequence.origin,
     amount: options.amount,
     connections: options.connections,
     ...(options.headers !== undefined && { headers: options.headers }),
+    ...(options.request !== undefined && { method: options.request.method }),
+    ...(sentBody !== undefined && { body: sentBody }),
     ...(unique && { idReplacement: true }),
-    ...(boundedRequests !== undefined && { requests: boundedRequests.requests }),
+    ...(sequence !== undefined && { requests: sequence.requests }),
   });
+  // Driven by autocannon's own once-a-second tick, which stops with the phase:
+  // no timer of ours outlives it.
+  let stoppedEarly = false as boolean;
+  if (options.stopWhen !== undefined) {
+    const stopWhen = options.stopWhen;
+    const clockNow = options.now ?? Date.now;
+    const startedMs = clockNow();
+    const tracker = run as unknown as { on: (event: string, listener: () => void) => void; stop: () => void };
+    let answered = 0;
+    tracker.on("response", () => {
+      answered += 1;
+    });
+    tracker.on("tick", () => {
+      if (!stoppedEarly && stopWhen(answered, (clockNow() - startedMs) / 1000)) {
+        stoppedEarly = true;
+        tracker.stop();
+      }
+    });
+  }
+  if (options.onProgress !== undefined) {
+    const progress = createLoadProgress({
+      label: options.label ?? "load",
+      amount: options.amount,
+      now: options.now ?? Date.now,
+      emit: options.onProgress,
+    });
+    // The promise autocannon returns is also its emitter; the typings omit it.
+    const emitter = run as unknown as { on: (event: string, listener: () => void) => void };
+    let answered = 0;
+    emitter.on("response", () => {
+      answered += 1;
+    });
+    emitter.on("tick", () => progress.tick(answered));
+  }
+  const raw = await run;
 
   const result: LoadPhaseResult = {
     sent: raw.requests.sent,
@@ -314,7 +708,11 @@ export async function runLoadPhase(options: LoadPhaseOptions): Promise<LoadPhase
     errors: raw.errors,
     timeouts: raw.timeouts,
     durationSeconds: raw.duration,
+    ...(stoppedEarly && { stopped: true as const }),
   };
+  if (stoppedEarly) {
+    return result;
+  }
 
   // Count everything that is not a recorded 2xx as a failure — not just
   // non2xx+errors. A connection reset before any response makes autocannon
@@ -339,9 +737,10 @@ export async function runLoadPhase(options: LoadPhaseOptions): Promise<LoadPhase
         `(${result.non2xx} non-2xx, ${result.errors} errors, ${result.timeouts} timeouts` +
         (unanswered > 0 ? `, ${unanswered} with no recorded response` : "") +
         ")" +
-        (explained === null ? diagnoseFailure(result, options.connections) : ` — ${explained}`),
+        (explained === null ? diagnoseFailure(result, options) : ` — ${explained}`),
       result,
-      notAFault
+      notAFault,
+      options.connections
     );
   }
   return result;

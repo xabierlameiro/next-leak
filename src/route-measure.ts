@@ -9,7 +9,7 @@ import { cacheRoots, cacheRootsIn, listCache, removeNewEntries, type CacheListin
 import { auditMeasurement } from "./judge.js";
 import { DEFAULT_MAX_OLD_SPACE_MB, PORT_TAKEN } from "./launcher.js";
 import type { DiscoveredRoute } from "./manifests.js";
-import { boundedMarkerOf, resolveRoutePath } from "./route-config.js";
+import { boundedMarkerOf, requestFor, requestHeaders, resolveRoutePath } from "./route-config.js";
 import { prerenderedPathsFor, servedPath } from "./route-guidance.js";
 import { RITUAL_DEFAULTS } from "./ritual.js";
 import { matchSignatures } from "./signatures.js";
@@ -67,8 +67,10 @@ function nodePathOption(
   return nodePath === undefined ? {} : { nodePath };
 }
 
+type RitualOptions = Parameters<MeasurementContext["deps"]["ritual"]>[0];
+
 type Pass =
-  | { cycles?: number; dirSuffix: string; nodePath?: string; connections?: number; maxOldSpaceMb?: number }
+  | { cycles?: number; dirSuffix: string; nodePath?: string; connections?: number; maxOldSpaceMb?: number; afterWarmup?: RitualOptions["afterWarmup"] }
   | undefined;
 
 /**
@@ -80,9 +82,27 @@ type Pass =
  */
 /** The prerendered paths a route with no sample params is requested at; empty when it has params. */
 function listedPaths(context: MeasurementContext, route: DiscoveredRoute): string[] {
-  return resolveRoutePath(route.path, context.routeConfig) === null
-    ? prerenderedPathsFor(context.target.prerender, route.path).map((listed) => servedPath(listed, context.target))
-    : [];
+  if (resolveRoutePath(route.path, context.routeConfig) !== null) {
+    return [];
+  }
+  const prerendered = prerenderedPathsFor(context.target.prerender, route.path).map((listed) =>
+    servedPath(listed, context.target)
+  );
+  // Paths the preflight found are already as the build serves them.
+  return prerendered.length > 0 ? prerendered : (context.found?.get(route.path)?.paths ?? []);
+}
+
+/** Where the request path came from, when the running app showed it. */
+function pathFrom(context: MeasurementContext, route: DiscoveredRoute): string | undefined {
+  return resolveRoutePath(route.path, context.routeConfig) === null &&
+    prerenderedPathsFor(context.target.prerender, route.path).length === 0
+    ? context.found?.get(route.path)?.note
+    : undefined;
+}
+
+function pathFromField(context: MeasurementContext, route: DiscoveredRoute): { requestPathFrom?: string } {
+  const from = pathFrom(context, route);
+  return from === undefined ? {} : { requestPathFrom: from };
 }
 
 function cachePlan(context: MeasurementContext, route: DiscoveredRoute, requestPath: string) {
@@ -90,9 +110,13 @@ function cachePlan(context: MeasurementContext, route: DiscoveredRoute, requestP
   const plan = planRevalidation(target.prerender, route.path, routeConfig.headers, requestPath);
   const bounded = boundedMarkerOf(requestPath);
   const driven = plan.kind === "drive" ? plan.headers : undefined;
-  const merged = { ...driven, ...routeConfig.headers };
+  const request = requestFor(route.path, routeConfig);
+  // The content type a body needs travels with the headers from here on, so
+  // every sender labels the body the same way without knowing there is a rule.
+  const merged = { ...driven, ...requestHeaders(routeConfig.headers, request) };
   return {
     plan,
+    request,
     bounded,
     revalidateSeconds: revalidateSecondsFor(target.prerender, route.path),
     servedFromIsrCache: revalidates(target.prerender, route.path),
@@ -103,6 +127,15 @@ function cachePlan(context: MeasurementContext, route: DiscoveredRoute, requestP
     cacheDriven: plan.kind === "no-cache-to-drive" || (plan.kind === "drive" && bounded === null),
     headers: Object.keys(merged).length === 0 ? undefined : merged,
   };
+}
+
+/** Whether the load of this route carries the revalidation header. */
+export function isRevalidationDriven(
+  context: MeasurementContext,
+  route: DiscoveredRoute,
+  requestPath: string
+): boolean {
+  return cachePlan(context, route, requestPath).plan.kind === "drive";
 }
 
 function connectionsOption(options: RunOptions, passConnections: number | undefined) {
@@ -143,14 +176,18 @@ async function ritualOptionsFor(
     appPort: await deps.freePort(),
     ...nodePathOption(options, pass?.nodePath),
     ...(cache.cacheDriven && { cacheDriven: true }),
+    ...(cache.plan.kind === "drive" && { revalidationDriven: true }),
+    progress: context.progress,
     ...(options.warmupRequests !== undefined && { warmupRequests: options.warmupRequests }),
     ...(options.loadRequests !== undefined && { loadRequests: options.loadRequests }),
     ...connectionsOption(options, pass?.connections),
+    ...(pass?.afterWarmup !== undefined && { afterWarmup: pass.afterWarmup }),
     ...(cycles !== undefined && { cycles }),
     ...(options.idleMs !== undefined && { idleMs: options.idleMs }),
     ...heapLimitOption(options, pass?.maxOldSpaceMb),
     ...(options.readyTimeoutMs !== undefined && { readyTimeoutMs: options.readyTimeoutMs }),
     ...(cache.headers !== undefined && { headers: cache.headers }),
+    ...(cache.request !== undefined && { request: cache.request }),
     ...abandonOptions(routeConfig),
   };
 }
@@ -213,7 +250,11 @@ async function diffFor(
     // outcome by far — measured on the #97424 reproduction, where a 1.7 GB
     // snapshot took the whole run down with it.
     const message = cause instanceof Error ? cause.message : String(cause);
-    const advice = smallerRunAdvice(cause, result.requestsPerCycle);
+    const advice = smallerRunAdvice(cause, {
+      requestsPerCycle: result.requestsPerCycle,
+      baselineSnapshot: result.baselineSnapshot,
+      warmupRequests: options.warmupRequests ?? RITUAL_DEFAULTS.warmupRequests,
+    });
     progress(`snapshot diff unavailable for ${route.path}: ${message}${advice}`);
     return {
       diff: null,
@@ -269,7 +310,6 @@ function messageOf(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
-type RitualOptions = Parameters<MeasurementContext["deps"]["ritual"]>[0];
 
 /**
  * The ritual, started once more on another port when the first one was taken.
@@ -330,8 +370,13 @@ export async function measureRoute(
     route: route.path,
     status: "measured",
     requestPath,
+    ...pathFromField(context, route),
     ...(pass?.cycles !== undefined && { resolvedWithCycles: pass.cycles }),
     ...(pass?.connections !== undefined && { connections: pass.connections }),
+    ...(result.slowStart !== undefined && {
+      connections: result.slowStart.connections,
+      slowStartRenderMs: Math.round(result.slowStart.renderMs),
+    }),
     ...(pass?.maxOldSpaceMb !== undefined && { maxOldSpaceMb: pass.maxOldSpaceMb }),
     samples: result.samples,
     memorySamples: result.memorySamples,
@@ -343,6 +388,7 @@ export async function measureRoute(
     unreclaimedSamples: result.unreclaimedSamples,
     unreclaimedTrend: result.unreclaimedTrend,
     requestsPerCycle: result.requestsPerCycle,
+    ...(cache.request !== undefined && cache.request.method !== "GET" && { method: cache.request.method }),
     ...(routeConfig.abandonAfterMs !== undefined && {
       abandon: {
         afterMs: routeConfig.abandonAfterMs,
@@ -385,7 +431,7 @@ export async function measureRoute(
 }
 
 /**
- * The `--requests` that would have produced a diffable snapshot.
+ * What to lower so the next run produces a diffable snapshot.
  *
  * Naming a number beats naming the size that failed: someone reading "1343 MB,
  * past 512 MB" still has to guess what to try next. The estimate assumes the
@@ -393,23 +439,37 @@ export async function measureRoute(
  * behind the growth gate, and it is rounded down to a round number so nobody
  * reads four significant figures as a promise.
  *
+ * Which traffic depends on the snapshot. The baseline is written after warm-up
+ * and before the first cycle, so when it is the one refused no `--requests`
+ * changes it: on the vercel/next.js#99077 reproduction the default 200 warm-up
+ * requests alone put it past the ceiling, and the run only became diffable
+ * with a lower `--warmup`.
+ *
  * Empty string when the failure was not about size, so the caller can append
  * it unconditionally.
  */
-function smallerRunAdvice(cause: unknown, requestsPerCycle: number): string {
-  const parsedBytes = cause instanceof SnapshotError ? cause.parsedBytes : undefined;
-  if (parsedBytes === undefined || parsedBytes <= 0) {
+function smallerRunAdvice(
+  cause: unknown,
+  run: { requestsPerCycle: number; baselineSnapshot: string; warmupRequests: number }
+): string {
+  if (!(cause instanceof SnapshotError) || cause.parsedBytes === undefined || cause.parsedBytes <= 0) {
     return "";
   }
+  const fromWarmup = cause.file !== undefined && cause.file === run.baselineSnapshot;
+  const served = fromWarmup ? run.warmupRequests : run.requestsPerCycle;
   const ceiling = bufferConstants.MAX_STRING_LENGTH;
   // Aim under the ceiling rather than at it: a snapshot that lands on the line
   // is one noisy cycle away from being refused again.
-  const suggested = Math.floor(((requestsPerCycle * ceiling) / parsedBytes) * 0.8);
-  if (suggested < 1 || suggested >= requestsPerCycle) {
-    return "";
-  }
+  const suggested = Math.floor(((served * ceiling) / cause.parsedBytes) * 0.8);
+  const fits = suggested >= 1 && suggested < served;
   const rounded = suggested >= 100 ? Math.floor(suggested / 100) * 100 : suggested;
-  return `. Around --requests ${rounded} should keep it diffable`;
+  if (fromWarmup) {
+    const what = ". It is the baseline, written after warm-up and before any cycle, so --requests does not change it";
+    return fits ? `${what}. Around --warmup ${rounded} should keep it diffable` : `${what}. Lower --warmup`;
+  }
+  return fits
+    ? `. Around --requests ${rounded} should keep it diffable`
+    : ". Lower --requests or --cycles to keep the heap smaller if you need it";
 }
 
 /**

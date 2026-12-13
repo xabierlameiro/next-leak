@@ -61,6 +61,13 @@ export type LaunchOptions = {
    * the wait would then be judging a page nobody asked about (#74).
    */
   readyPath?: string;
+  /**
+   * How the readiness probe asks, for a route measured with another method
+   * than GET. The probe reaches the app once, and that one request should run
+   * the handler the load is about to run, with a body it can read: a GET
+   * would execute a handler the run never measures, before the baseline.
+   */
+  readyRequest?: { method?: string; body?: string; headers?: Record<string, string> };
   maxOldSpaceMb?: number;
   /**
    * Budget for each of the two waits below, not for the pair. Default:
@@ -131,7 +138,7 @@ export function killActiveChildren(): void {
   }
 }
 
-/** Measured processes started as dev servers, whose whole group has to go. */
+/** Measured processes, each leading its own group, which has to go with it. */
 const devServers = new WeakSet<ChildProcess>();
 
 /**
@@ -404,9 +411,11 @@ export async function launchInstrumented(options: LaunchOptions): Promise<Launch
     cwd: spec.cwd,
     env: spec.env,
     stdio: ["ignore", "ignore", "pipe"],
-    // A dev server runs in its own process group so stopping it reaches the
-    // fork Next starts, not just the CLI process that started it.
-    detached: options.dev !== undefined,
+    // The measured app runs in its own process group so stopping it reaches
+    // any fork it starts, not just the process this tool spawned. Measured:
+    // after Ctrl-C of a run started through `npm exec`, which did not forward
+    // the signal, 3 `next-server` processes of 155-500 MB were left behind.
+    detached: true,
   });
 
   // Head AND tail, not tail alone. A real V8 fatal dump puts its one
@@ -430,9 +439,7 @@ export async function launchInstrumented(options: LaunchOptions): Promise<Launch
       : `${stderrHead}\n[...]\n${stderrTailBuffer}`;
   let exited = false;
   activeChildren.add(child);
-  if (options.dev !== undefined) {
-    devServers.add(child);
-  }
+  devServers.add(child);
   // Read before the load starts: an OOM kill shows as this count rising.
   const killedForMemory = child.pid === undefined ? () => false : watchOomKills(child.pid);
   let exitSignal: NodeJS.Signals | null = null;
@@ -487,7 +494,8 @@ export async function launchInstrumented(options: LaunchOptions): Promise<Launch
     // module of its own — so the time the channel took says nothing about
     // how long the app needs, and must not be deducted from it.
     // GET, not HEAD, and the route the run is about to measure rather than
-    // `/`: the probe should ask for what the load will ask for. `redirect:
+    // `/`: the probe should ask for what the load will ask for, which is also
+    // why a route measured with another method is probed with it. `redirect:
     // "manual"` because a 307 is already an answer — following it can leave
     // the wait chasing a locale loop that has nothing to do with readiness.
     let lastFailure: string | undefined;
@@ -497,7 +505,7 @@ export async function launchInstrumented(options: LaunchOptions): Promise<Launch
       async () => {
         const url = `http://${hostname}:${options.appPort}${options.readyPath ?? "/"}`;
         try {
-          const response = await fetch(url, { method: "GET", redirect: "manual" });
+          const response = await fetch(url, { method: "GET", redirect: "manual", ...options.readyRequest });
           await response.body?.cancel();
           return true;
         } catch (cause) {
@@ -544,18 +552,16 @@ export async function launchInstrumented(options: LaunchOptions): Promise<Launch
           return;
         }
         const gone = new Promise<void>((resolve) => child.once("exit", () => resolve()));
-        stop(child, "SIGTERM", options.dev !== undefined);
-        const killTimer = setTimeout(() => stop(child, "SIGKILL", options.dev !== undefined), 3000);
+        stop(child, "SIGTERM", true);
+        const killTimer = setTimeout(() => stop(child, "SIGKILL", true), 3000);
         await gone;
         clearTimeout(killTimer);
-        if (options.dev !== undefined) {
-          // The fork can outlive the CLI that started it; the group cannot.
-          stop(child, "SIGKILL", true);
-        }
+        // The fork can outlive the process this tool started; the group cannot.
+        stop(child, "SIGKILL", true);
       },
     };
   } catch (cause) {
-    stop(child, "SIGKILL", options.dev !== undefined);
+    stop(child, "SIGKILL", true);
     throw cause;
   }
 }

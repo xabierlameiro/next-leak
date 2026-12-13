@@ -62,6 +62,15 @@ describe("runAnalyze", () => {
     expect(text).toContain("global → cacheHandler → LRUCache");
   });
 
+  it("without --app, names no owner even when the snapshot itself locates some functions", async () => {
+    const result = await runAnalyze(
+      { baseline: "a.heapsnapshot", after: "b.heapsnapshot", appDir: null },
+      deps({ locations: async () => new Map([["1:2:3", "node_modules/next/dist/server/next-server.js"]]) })
+    );
+    expect(result.attribution).toBeNull();
+    expect(formatAnalyze(result)).not.toContain("(framework)");
+  });
+
   it("names a build without sourcemaps and a missing next version", async () => {
     const result = await runAnalyze(
       { baseline: "a", after: "b", appDir: "/srv/app" },

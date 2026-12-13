@@ -1,0 +1,635 @@
+{
+  "schemaVersion": 1,
+  "appDir": "/tmp/apps/lobe",
+  "startedAt": "2026-12-09T22:07:08.534Z",
+  "workDir": "/tmp/out-lobe/2026-12-09T22-07-08-534Z",
+  "prerender": {
+    "routes": {
+      "/_global-error": {
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/_global-error",
+        "routeType": "page",
+        "response": "complete",
+        "compute": "static",
+        "htmlSize": 8877,
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "dataRoute": "/_global-error.rsc",
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ],
+        "buildStatus": 500
+      },
+      "/_not-found": {
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/_not-found",
+        "initialStatus": 404,
+        "routeType": "page",
+        "response": "complete",
+        "compute": "static",
+        "htmlSize": 4115,
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "dataRoute": "/_not-found.rsc",
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ],
+        "buildStatus": 404
+      },
+      "/manifest.webmanifest": {
+        "initialRevalidateSeconds": false,
+        "srcRoute": "/manifest.webmanifest",
+        "initialHeaders": {
+          "cache-control": "public, max-age=0, must-revalidate",
+          "content-type": "application/manifest+json",
+          "x-next-cache-tags": "_N_T_/layout,_N_T_/manifest.webmanifest/layout,_N_T_/manifest.webmanifest/route,_N_T_/manifest.webmanifest"
+        },
+        "routeType": "route",
+        "response": "complete",
+        "compute": "static",
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "dataRoute": null,
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ],
+        "buildStatus": 200
+      },
+      "/robots.txt": {
+        "initialRevalidateSeconds": 86400,
+        "srcRoute": "/robots.txt",
+        "initialHeaders": {
+          "cache-control": "public, max-age=0, must-revalidate",
+          "content-type": "text/plain",
+          "x-next-cache-tags": "_N_T_/layout,_N_T_/robots.txt/layout,_N_T_/robots.txt/route,_N_T_/robots.txt"
+        },
+        "routeType": "route",
+        "response": "complete",
+        "compute": "static",
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "initialExpireSeconds": 31536000,
+        "dataRoute": null,
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ],
+        "buildStatus": 200
+      }
+    },
+    "dynamicRoutes": {
+      "/spa/[variants]/[[...path]]": {
+        "fallback": null,
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "routeRegex": "^/spa/([^/]+?)(?:/(.+?))?(?:/)?$",
+        "dataRoute": null,
+        "fallbackRootParams": [],
+        "fallbackRouteParams": [],
+        "dataRouteRegex": null,
+        "prefetchDataRoute": null,
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ]
+      },
+      "/spa-auth/[locale]/[[...path]]": {
+        "fallback": null,
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "routeRegex": "^/spa\\-auth/([^/]+?)(?:/(.+?))?(?:/)?$",
+        "dataRoute": null,
+        "fallbackRootParams": [],
+        "fallbackRouteParams": [],
+        "dataRouteRegex": null,
+        "prefetchDataRoute": null,
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ]
+      },
+      "/spa-share/[locale]/[[...path]]": {
+        "fallback": null,
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "routeRegex": "^/spa\\-share/([^/]+?)(?:/(.+?))?(?:/)?$",
+        "dataRoute": null,
+        "fallbackRootParams": [],
+        "fallbackRouteParams": [],
+        "dataRouteRegex": null,
+        "prefetchDataRoute": null,
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ]
+      },
+      "/spa-workbench/[locale]/[[...path]]": {
+        "fallback": null,
+        "experimentalBypassFor": [
+          {
+            "type": "header",
+            "key": "next-action"
+          },
+          {
+            "type": "header",
+            "key": "content-type",
+            "value": "multipart/form-data;.*"
+          }
+        ],
+        "routeRegex": "^/spa\\-workbench/([^/]+?)(?:/(.+?))?(?:/)?$",
+        "dataRoute": null,
+        "fallbackRootParams": [],
+        "fallbackRouteParams": [],
+        "dataRouteRegex": null,
+        "prefetchDataRoute": null,
+        "allowHeader": [
+          "host",
+          "x-matched-path",
+          "x-prerender-revalidate",
+          "x-prerender-revalidate-if-generated",
+          "x-next-revalidated-tags",
+          "x-next-revalidate-tag-token"
+        ]
+      }
+    },
+    "preview": {
+      "previewModeId": "15e4cde6f3fb1d6378933d66364552e9",
+      "previewModeSigningKey": "781fe79bd3cdcc0b8db48502a0ea41e6fd841bef647706524499b6d852ddcfdd",
+      "previewModeEncryptionKey": "4581240fcfa1528579dc12f6e916dc7dfa7188e146e515edb7a48a9c70c4b849"
+    },
+    "version": 4,
+    "notFoundRoutes": []
+  },
+  "proxy": {
+    "runtime": "nodejs",
+    "matchers": [
+      "/",
+      "/acceptance",
+      "/acceptance(.*)",
+      "/apps",
+      "/apps(.*)",
+      "/community",
+      "/community(.*)",
+      "/channels",
+      "/channels/(.*)",
+      "/dashboard",
+      "/dashboard(.*)",
+      "/labs",
+      "/marketplace",
+      "/marketplace(.*)",
+      "/eval",
+      "/eval(.*)",
+      "/a",
+      "/a/(.*)",
+      "/agent",
+      "/agent(.*)",
+      "/group",
+      "/group(.*)",
+      "/changelog(.*)",
+      "/settings(.*)",
+      "/image",
+      "/music",
+      "/video",
+      "/resource",
+      "/resource(.*)",
+      "/profile(.*)",
+      "/invite/(.*)",
+      "/projects",
+      "/project",
+      "/project/(.*)",
+      "/page",
+      "/page(.*)",
+      "/tasks",
+      "/tasks(.*)",
+      "/task",
+      "/task(.*)",
+      "/goals",
+      "/goals(.*)",
+      "/goal",
+      "/goal(.*)",
+      "/me",
+      "/me(.*)",
+      "/share(.*)",
+      "/onboarding",
+      "/onboarding(.*)",
+      "/signup(.*)",
+      "/signin(.*)",
+      "/verify-email(.*)",
+      "/verify-im(.*)",
+      "/verify",
+      "/verify/(.*)",
+      "/reset-password(.*)",
+      "/auth-error(.*)",
+      "/oauth(.*)",
+      "/oidc(.*)",
+      "/market-auth-callback(.*)"
+    ]
+  },
+  "harness": {
+    "verified": false
+  },
+  "environment": {
+    "nodeVersion": "v22.23.5",
+    "platform": "linux",
+    "arch": "x64",
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "totalMemoryBytes": 16868741120,
+    "memoryLimitBytes": 14338428928,
+    "nextVersion": "16.3.8",
+    "nextLeakVersion": "0.33.2"
+  },
+  "parameters": {
+    "warmupRequests": 200,
+    "loadRequests": 2000,
+    "connections": 100,
+    "cycles": 4,
+    "idleMs": 8000,
+    "maxOldSpaceMb": 512,
+    "minGrowthPerCycle": 262144
+  },
+  "routes": [
+    {
+      "route": "/.well-known/oauth-authorization-server/oidc",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/.well-known/oauth-protected-resource/api/v1",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/api/acceptance-review/[[...route]]",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/api/agent/[[...route]]",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/api/auth/[...all]",
+      "status": "skipped",
+      "reason": "needs sample params for dynamic segments (next-leak.config.json)"
+    },
+    {
+      "route": "/api/auth/check-user",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/api/auth/resolve-username",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/api/composio/[[...route]]",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/api/dev/[[...route]]",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/api/device/managed/credential-command",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/api/device/managed/run-credentials",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/api/device/managed/token",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/api/v1/[[...route]]",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/api/version",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/api/webhooks/[[...route]]",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/api/workflows/[[...route]]",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/artboard-files/[token]/[...path]",
+      "status": "skipped",
+      "reason": "needs sample params for dynamic segments (next-leak.config.json)"
+    },
+    {
+      "route": "/f/[id]",
+      "status": "skipped",
+      "reason": "needs sample params for dynamic segments (next-leak.config.json)"
+    },
+    {
+      "route": "/manifest.webmanifest",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/market/agent/[[...segments]]",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/market/oidc/[[...segments]]",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/market/social/[[...segments]]",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/market/user/[username]",
+      "status": "skipped",
+      "reason": "needs sample params for dynamic segments (next-leak.config.json)"
+    },
+    {
+      "route": "/market/user/me",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/oauth/connector/callback",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/oauth/connector/client-metadata.json",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/oidc/[...oidc]",
+      "status": "skipped",
+      "reason": "needs sample params for dynamic segments (next-leak.config.json)"
+    },
+    {
+      "route": "/oidc/acceptance/callback",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/oidc/app-sign-in/[uid]",
+      "status": "skipped",
+      "reason": "needs sample params for dynamic segments (next-leak.config.json)"
+    },
+    {
+      "route": "/oidc/app-sign-in/[uid]/switch-account",
+      "status": "skipped",
+      "reason": "needs sample params for dynamic segments (next-leak.config.json)"
+    },
+    {
+      "route": "/oidc/callback/desktop",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/oidc/clear-session",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/oidc/client-metadata/[clientId]",
+      "status": "skipped",
+      "reason": "needs sample params for dynamic segments (next-leak.config.json)"
+    },
+    {
+      "route": "/oidc/consent",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/oidc/extension-sign-in/[uid]",
+      "status": "skipped",
+      "reason": "needs sample params for dynamic segments (next-leak.config.json)"
+    },
+    {
+      "route": "/oidc/handoff",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/oidc/interaction/[uid]",
+      "status": "skipped",
+      "reason": "needs sample params for dynamic segments (next-leak.config.json)"
+    },
+    {
+      "route": "/robots.txt",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/spa-auth/[locale]/[[...path]]",
+      "status": "skipped",
+      "reason": "needs sample params for dynamic segments (next-leak.config.json)"
+    },
+    {
+      "route": "/spa-share/[locale]/[[...path]]",
+      "status": "skipped",
+      "reason": "needs sample params for dynamic segments (next-leak.config.json)"
+    },
+    {
+      "route": "/spa-workbench/[locale]/[[...path]]",
+      "status": "skipped",
+      "reason": "needs sample params for dynamic segments (next-leak.config.json)"
+    },
+    {
+      "route": "/spa/[variants]/[[...path]]",
+      "status": "skipped",
+      "reason": "needs sample params for dynamic segments (next-leak.config.json)"
+    },
+    {
+      "route": "/trpc/async/[trpc]",
+      "status": "skipped",
+      "reason": "needs sample params for dynamic segments (next-leak.config.json)"
+    },
+    {
+      "route": "/trpc/lambda/[trpc]",
+      "status": "skipped",
+      "reason": "needs sample params for dynamic segments (next-leak.config.json)"
+    },
+    {
+      "route": "/trpc/mobile/[trpc]",
+      "status": "skipped",
+      "reason": "needs sample params for dynamic segments (next-leak.config.json)"
+    },
+    {
+      "route": "/trpc/tools/[trpc]",
+      "status": "skipped",
+      "reason": "needs sample params for dynamic segments (next-leak.config.json)"
+    },
+    {
+      "route": "/webapi/auth/spa-config",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/webapi/chat/[provider]",
+      "status": "skipped",
+      "reason": "needs sample params for dynamic segments (next-leak.config.json)"
+    },
+    {
+      "route": "/webapi/create-image/comfyui",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/webapi/document/events",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/webapi/models/[provider]",
+      "status": "skipped",
+      "reason": "needs sample params for dynamic segments (next-leak.config.json)"
+    },
+    {
+      "route": "/webapi/models/[provider]/pricing",
+      "status": "skipped",
+      "reason": "needs sample params for dynamic segments (next-leak.config.json)"
+    },
+    {
+      "route": "/webapi/models/[provider]/pull",
+      "status": "skipped",
+      "reason": "needs sample params for dynamic segments (next-leak.config.json)"
+    },
+    {
+      "route": "/webapi/revalidate",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/webapi/topic-comment/events",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/webapi/trace",
+      "status": "failed",
+      "reason": "the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have — next-leak starts the build with the environment it was launched from, so launch it with what the route needs. It said: Internal Server Error. The server logged: Error:  `KEY_VAULTS_SECRET` is not set, please set it in your environment variables."
+    },
+    {
+      "route": "/webapi/user/avatar/[id]/[image]",
+      "status": "skipped",
+      "reason": "needs sample params for dynamic segments (next-leak.config.json)"
+    }
+  ],
+  "bundle": {
+    "htmlReport": "/tmp/out-lobe/2026-12-09T22-07-08-534Z/report.html",
+    "issues": []
+  }
+}

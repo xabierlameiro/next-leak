@@ -5,7 +5,7 @@ import { cp, mkdir, mkdtemp, readdir, readFile, symlink, writeFile } from "node:
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { HeapExhaustedError, type RitualResult } from "./ritual.js";
+import { HeapExhaustedError, PassDeferred, type RitualResult } from "./ritual.js";
 import {
   aggregateRepetitions,
   estimateRun,
@@ -20,6 +20,8 @@ import {
 } from "./runner.js";
 import { warrantsIssueDraft } from "./confidence.js";
 import { minGrowthFor } from "./trend.js";
+import { failOnMatches } from "./fail-on.js";
+import { formatReport } from "./report.js";
 import { makeRunReport } from "./run-report.fixture.js";
 import type { TrendVerdict } from "./trend.js";
 
@@ -174,7 +176,7 @@ describe("mutation-hardening: runner", () => {
       }
     );
     const ritualOptions = received[0] as Record<string, unknown>;
-    for (const knob of ["warmupRequests", "loadRequests", "connections", "cycles", "idleMs", "maxOldSpaceMb", "headers", "abandonAfterMs"]) {
+    for (const knob of ["warmupRequests", "loadRequests", "connections", "cycles", "idleMs", "maxOldSpaceMb", "headers", "request", "abandonAfterMs"]) {
       expect(knob in ritualOptions, knob).toBe(false);
     }
   });
@@ -1389,6 +1391,23 @@ describe("runMeasurement", () => {
     expect(JSON.parse(await readFile(path.join(report.workDir, "run.json"), "utf8"))).toEqual(report);
   });
 
+  it("reports the route in progress as interrupted, not failed, when Ctrl+C killed its process", async () => {
+    const appDir = await makeAppDir({ "/page": "app/page.js" });
+    const aborter = new AbortController();
+    const report = await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js", routeFilter: ["/"], signal: aborter.signal },
+      {
+        ...makeDeps([]),
+        ritual: async () => {
+          aborter.abort();
+          throw new Error("the measured process exited mid-run. It said nothing.");
+        },
+      }
+    );
+    const route = report.routes.find((entry) => entry.route === "/");
+    expect(route).toMatchObject({ status: "skipped", reason: "interrupted" });
+  });
+
   it("stops measuring when the disk cannot take another route's snapshots", async () => {
     const appDir = await makeAppDir({
       "/a/page": "app/a/page.js",
@@ -1934,6 +1953,22 @@ describe("attribution gaps are distinguishable", () => {
     // 5000 requests produced twice the ceiling, so a fifth of that is the
     // advice: 5000 × (1/2) × 0.8 = 2000.
     expect(route.attributionGap?.detail).toContain("--requests 2000");
+  });
+
+  it("points at --warmup when the baseline is the snapshot that does not fit", async () => {
+    // The baseline is written before the first cycle, so no --requests would
+    // have made it smaller. Seen on the vercel/next.js#99077 reproduction.
+    const { constants } = await import("node:buffer");
+    const { SnapshotError } = await import("./heap-diff.js");
+    const report = await runWithDiff(async (baseline) => {
+      throw new SnapshotError("heap snapshot parses 1024 MB", constants.MAX_STRING_LENGTH * 2, baseline);
+    });
+
+    const route = report.routes[0];
+    if (route?.status !== "measured") throw new Error("route should be measured");
+    // 200 warm-up requests produced twice the ceiling: 200 × (1/2) × 0.8 = 80.
+    expect(route.attributionGap?.detail).toContain("--warmup 80");
+    expect(route.attributionGap?.detail).not.toContain("Around --requests");
   });
 
   it("leaves no gap when the diff ran and simply found nothing", async () => {
@@ -2598,6 +2633,25 @@ describe("confirming a borderline leak from a fresh server", () => {
       });
     }
 
+    it("reports a heap death before any cycle as not measured, naming the baseline and the flag", async () => {
+      const appDir = await makeAppDir({ "/page": "app/page.js" });
+      const report = await runMeasurement(
+        { appDir, bootstrapPath: "/fake/bootstrap.js", maxOldSpaceMb: 512 },
+        {
+          ...makeDeps([]),
+          ritual: async (options) => {
+            throw diedWithALargeBaseline(options.route);
+          },
+        }
+      );
+      const route = report.routes[0];
+      expect(route?.status).toBe("skipped");
+      expect(route).toMatchObject({
+        reason: expect.stringContaining("ran out of heap at 512 MB before the first cycle finished, with a baseline of 270.0 MB"),
+      });
+      expect(route).toMatchObject({ reason: expect.stringContaining("--max-old-space <mb>") });
+    });
+
     it("measures a route again with a larger heap when its baseline left no room", async () => {
       const appDir = await makeAppDir({ "/apps/page": "app/apps/page.js" });
       const limits: Array<number | undefined> = [];
@@ -2697,9 +2751,17 @@ describe("confirming a borderline leak from a fresh server", () => {
       const again = await run((route) => {
         const death = diedWithALargeBaseline(route);
         death.message = "ran out of heap in cycle 3";
+        // A death after a completed cycle has a growth series and stays a death.
+        death.evidence.cyclesCompleted = 1;
         return death;
       });
       expect(again.routes[0]).toMatchObject({ status: "died-of-heap", reason: "ran out of heap in cycle 3" });
+      // Dead again before any cycle: not a verdict, whatever the baseline.
+      const deadTwice = await run((route) => diedWithALargeBaseline(route));
+      expect(deadTwice.routes[0]).toMatchObject({
+        status: "skipped",
+        reason: expect.stringContaining("ran out of heap at 2048 MB before the first cycle finished"),
+      });
       const failed = await run(() => new Error("the server never became ready"));
       expect(failed.routes[0]).toMatchObject({
         status: "failed",
@@ -2730,8 +2792,9 @@ describe("confirming a borderline leak from a fresh server", () => {
         );
         return { calls, status: report.routes[0]?.status };
       };
-      expect(await run({ maxOldSpaceMb: 512 }, null)).toEqual({ calls: 1, status: "died-of-heap" });
-      expect(await run({}, 2048 * MB)).toEqual({ calls: 1, status: "died-of-heap" });
+      // No cycle completed, so there is no series: not measured rather than a leak.
+      expect(await run({ maxOldSpaceMb: 512 }, null)).toEqual({ calls: 1, status: "skipped" });
+      expect(await run({}, 2048 * MB)).toEqual({ calls: 1, status: "skipped" });
     });
 
     it("does not settle when only one stable grew over the threshold", async () => {
@@ -3805,5 +3868,1087 @@ describe("custom server", () => {
       }
     );
     expect(received[0]).not.toHaveProperty("serverCwd");
+  });
+});
+
+// `requests` in next-leak.config.json has to arrive at the ritual whole, and
+// the run has to say afterwards that the curve is a POST's and not a GET's.
+describe("a route measured with the method and body its config names", () => {
+  const measure = async (config: unknown) => {
+    const appDir = await makeAppDir({ "/page": "app/page.js", "/api/items/route": "app/api/items/route.js" });
+    await writeFile(path.join(appDir, "next-leak.config.json"), JSON.stringify(config));
+    const received = new Map<string, Record<string, unknown>>();
+    const report = await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js" },
+      {
+        ...makeDeps([]),
+        ritual: async (options) => {
+          received.set(options.route, options as unknown as Record<string, unknown>);
+          return ritualResult(options.route, [29 * MB, 30 * MB, 30 * MB, 30 * MB]);
+        },
+      }
+    );
+    return { received, routes: new Map(report.routes.map((route) => [route.route, route])) };
+  };
+
+  it("gives the ritual the request and a content type for its body, on that route only", async () => {
+    const request = { method: "POST", body: '{"name":"x-{n}"}' };
+    const { received, routes } = await measure({
+      headers: { cookie: "session=1" },
+      requests: { "/api/items": request },
+    });
+
+    expect(received.get("/api/items")?.["request"]).toEqual(request);
+    expect(received.get("/api/items")?.["headers"]).toEqual({
+      cookie: "session=1",
+      "content-type": "application/json",
+    });
+    expect(routes.get("/api/items")).toMatchObject({ status: "measured", method: "POST" });
+
+    // The page next to it is still a GET with the run's headers and nothing else.
+    expect(received.get("/")).not.toHaveProperty("request");
+    expect(received.get("/")?.["headers"]).toEqual({ cookie: "session=1" });
+    expect(routes.get("/")).not.toHaveProperty("method");
+  });
+
+  it("keeps the content type the config sets over the one it would have chosen", async () => {
+    const { received } = await measure({
+      headers: { "Content-Type": "application/vnd.api+json" },
+      requests: { "/api/items": { method: "PUT", body: '{"data":{}}' } },
+    });
+
+    expect(received.get("/api/items")?.["headers"]).toEqual({ "Content-Type": "application/vnd.api+json" });
+  });
+
+  it("sends a method with no body without inventing a content type", async () => {
+    const { received, routes } = await measure({ requests: { "/api/*": { method: "DELETE" } } });
+
+    expect(received.get("/api/items")?.["request"]).toEqual({ method: "DELETE" });
+    expect(received.get("/api/items")).not.toHaveProperty("headers");
+    expect(routes.get("/api/items")).toMatchObject({ method: "DELETE" });
+  });
+
+  it("does not record a method for a GET the config spells out", async () => {
+    const { received, routes } = await measure({ requests: { "/api/items": { method: "GET" } } });
+
+    expect(received.get("/api/items")?.["request"]).toEqual({ method: "GET" });
+    expect(routes.get("/api/items")).not.toHaveProperty("method");
+  });
+});
+
+describe("paths the running app shows for dynamic routes", () => {
+  // Measured 2026-12-09, vercel/turborepo docs: `/[lang]/llms.txt` has no
+  // prerender entry of its own; `lang=cn` (listed for `/[lang]`) answers 200.
+  async function run(opts: { config?: object; routeFilter?: string[]; find?: boolean }) {
+    const appDir = await makeAppDir({
+      "/page": "app/page.js",
+      "/[lang]/about/page": "app/[lang]/about/page.js",
+    });
+    if (opts.config !== undefined) {
+      await writeFile(path.join(appDir, "next-leak.config.json"), JSON.stringify(opts.config));
+    }
+    const progress: string[] = [];
+    const rituals: string[] = [];
+    const discovered: string[][] = [];
+    const report = await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js", onProgress: (m) => progress.push(m), ...(opts.routeFilter && { routeFilter: opts.routeFilter }) },
+      {
+        ...makeDeps([]),
+        ritual: async (options) => {
+          rituals.push(options.route);
+          return ritualResult(options.route, [30 * MB, 30 * MB, 30 * MB, 30 * MB]);
+        },
+        preflight: async (input) => {
+          discovered.push(input.discover?.routes.map((r) => r.route) ?? []);
+          if (opts.find !== false) {
+            input.found?.set("/[lang]/about", { paths: ["/cn/about"], note: 'param "lang" from /[lang]' });
+          }
+          return input.routes.map((planned) => ({
+            route: planned.route,
+            requestPath: planned.requestPath,
+            url: `http://127.0.0.1:1${planned.requestPath}`,
+            request: planned.request,
+            probe: { status: 200, body: "", location: null },
+            logged: "",
+          }));
+        },
+      }
+    );
+    return { report, progress, rituals, discovered };
+  }
+
+  it("measures the route at the path found, says where it came from, and records it", async () => {
+    const { report, progress, rituals, discovered } = await run({});
+    expect(discovered).toEqual([["/[lang]/about"]]);
+    expect(rituals).toContain("/cn/about");
+    expect(report.routes.find((r) => r.route === "/[lang]/about")).toMatchObject({
+      status: "measured",
+      requestPath: "/cn/about",
+      requestPathFrom: 'param "lang" from /[lang]',
+    });
+    expect(progress.join("\n")).toMatch(/measuring \/\[lang\]\/about \(\d\/\d\) as \/cn\/about \(param "lang" from \/\[lang\]\)/);
+    expect(progress).toContain("found a path for 1 of 1 dynamic route(s) with no sample params");
+    // Said once, with the source; the pass does not repeat it without one.
+    expect(progress.filter((m) => m.startsWith("measuring /[lang]/about"))).toHaveLength(1);
+  });
+
+  it("keeps today's skip when no source gave a validated path", async () => {
+    const { report, rituals } = await run({ find: false });
+    expect(rituals).not.toContain("/cn/about");
+    expect(report.routes.find((r) => r.route === "/[lang]/about")).toMatchObject({
+      status: "skipped",
+      reason: "needs sample params for dynamic segments (next-leak.config.json)",
+    });
+  });
+
+  it("leaves a route with a config entry alone", async () => {
+    const { report, discovered } = await run({ config: { params: { lang: "en" } } });
+    expect(discovered.flat()).toEqual([]);
+    expect(report.routes.find((r) => r.route === "/[lang]/about")).toMatchObject({ requestPath: "/en/about" });
+    expect(report.routes.find((r) => r.route === "/[lang]/about")).not.toHaveProperty("requestPathFrom");
+  });
+
+  it("asks for nothing with --routes", async () => {
+    const { discovered } = await run({ routeFilter: ["/[lang]"] });
+    expect(discovered.flat()).toEqual([]);
+  });
+});
+
+describe("preflight", () => {
+  const asked = (status: number, extra: { location?: string; body?: string; logged?: string } = {}) => ({
+    probe: { status, body: extra.body ?? "", location: extra.location ?? null },
+    logged: extra.logged ?? "",
+  });
+
+  /** A run whose preflight answers per request path, recording passes and progress. */
+  async function run(
+    paths: string[],
+    answers: Record<string, ReturnType<typeof asked> | null>,
+    routeFilter?: string[]
+  ) {
+    const appDir = await makeAppDir(Object.fromEntries(paths.map((p) => [`${p}/page`, `app${p}/page.js`])));
+    const events: string[] = [];
+    const progress: string[] = [];
+    let preflights = 0;
+    const deps: RunnerDeps = {
+      ...makeDeps(events),
+      preflight: async (input) => {
+        preflights += 1;
+        return input.routes.map((planned) => {
+          const answer = answers[planned.route] ?? null;
+          return {
+            route: planned.route,
+            requestPath: planned.requestPath,
+            url: `http://127.0.0.1:1${planned.requestPath}`,
+            request: planned.request,
+            probe: answer?.probe ?? null,
+            logged: answer?.logged ?? "",
+          };
+        });
+      },
+    };
+    const report = await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js", onProgress: (m) => progress.push(m), ...(routeFilter && { routeFilter }) },
+      deps
+    );
+    return { report, events, progress, preflights: () => preflights };
+  }
+
+  it("stops with a short report: the cause once, no judged-over line, no sample-params block", async () => {
+    const cause = "Error: `KEY_VAULTS_SECRET` is not set, please set it in your environment variables.";
+    const same = asked(500, { logged: cause });
+    const { report, progress } = await run(["/a", "/b", "/c", "/p/[id]"], { "/a": same, "/b": same, "/c": same });
+    const printed = formatReport(report);
+    expect(printed).not.toContain("judged over");
+    expect(printed).not.toContain("sample params");
+    expect(printed).toContain("3 routes (/a, /b, /c): the cause is printed above");
+    expect(printed.split("KEY_VAULTS_SECRET").length - 1).toBe(0);
+    expect(progress.join("\n").split("KEY_VAULTS_SECRET").length - 1).toBe(1);
+    // run.json keeps every route with its reason.
+    expect(report.routes.filter((r) => r.status === "failed" && r.reason.includes("KEY_VAULTS_SECRET"))).toHaveLength(3);
+  });
+
+  it("stops with one grouped message and no pass when every route answers 500 with the same log line", async () => {
+    const same = asked(500, { logged: "Error: KEY_VAULTS_SECRET is not set" });
+    const { report, events, progress, preflights } = await run(["/a", "/b", "/c", "/d"], {
+      "/a": same, "/b": same, "/c": same, "/d": same,
+    });
+    expect(preflights()).toBe(1);
+    expect(events.filter((e) => e.startsWith("ritual"))).toEqual([]);
+    expect(progress).toContain("preflight: 0 of 4 routes answer 2xx");
+    const causes = progress.filter((m) => m.includes("The server logged"));
+    expect(causes).toHaveLength(1);
+    expect(causes[0]).toContain("every one of the 4 routes: the route answers 500");
+    expect(causes[0]).toContain("The server logged: Error: KEY_VAULTS_SECRET is not set");
+    expect(progress.some((m) => m.startsWith("failed /a"))).toBe(false);
+    expect(report.routes.map((r) => [r.route, r.status])).toEqual([
+      ["/a", "failed"], ["/b", "failed"], ["/c", "failed"], ["/d", "failed"],
+    ]);
+    expect(report.routes.every((r) => r.status === "failed" && r.reason.includes("answers 500"))).toBe(true);
+    expect(progress.find((m) => m.includes("routes discovered"))).toContain("0 measurable");
+  });
+
+  it("settles the routes that do not answer 2xx without a pass and measures the rest", async () => {
+    const { report, events, progress } = await run(["/a", "/b", "/c", "/d"], {
+      "/a": asked(200),
+      "/b": asked(405),
+      "/c": asked(500, { body: "boom" }),
+      "/d": null,
+    });
+    expect(events.filter((e) => e.startsWith("ritual")).sort()).toEqual(["ritual:/a", "ritual:/d"]);
+    const byRoute = new Map(report.routes.map((r) => [r.route, r]));
+    expect(byRoute.get("/a")?.status).toBe("measured");
+    expect(byRoute.get("/d")?.status).toBe("measured");
+    expect(byRoute.get("/b")?.status).toBe("skipped");
+    expect(byRoute.get("/c")?.status).toBe("failed");
+    expect(progress).toContain("preflight: 1 of 4 routes answer 2xx");
+    expect(progress.some((m) => m.startsWith("skipping /b (1/4): the route answers 405"))).toBe(true);
+    expect(progress.some((m) => m.startsWith("failed /c (2/4): the route answers 500"))).toBe(true);
+    expect(progress.find((m) => m.includes("routes discovered"))).toContain("2 measurable");
+  });
+
+  it("says once, with the headers block, that every route redirects to the same location", async () => {
+    const guest = asked(307, { location: "/api/auth/guest" });
+    const { report, events, progress } = await run(["/a", "/b", "/c"], { "/a": guest, "/b": guest, "/c": guest });
+    expect(events.filter((e) => e.startsWith("ritual"))).toEqual([]);
+    const lines = progress.filter((m) => m.includes("/api/auth/guest"));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('every one of the 3 routes: the route redirects (307) to "/api/auth/guest" — measure that route instead');
+    expect(progress.some((m) => m.includes('{ "headers": {'))).toBe(true);
+    expect(report.routes.map((r) => r.status)).toEqual(["skipped", "skipped", "skipped"]);
+  });
+
+  it("says a route that redirects to its own path redirects to itself, and does not advise measuring it", async () => {
+    const { report, progress } = await run(["/icon", "/other"], {
+      "/icon": asked(307, { location: "/icon" }),
+      "/other": asked(200),
+    });
+    const icon = report.routes.find((r) => r.route === "/icon");
+    expect(icon?.status).toBe("skipped");
+    expect(icon?.status === "skipped" && icon.reason).toContain("redirects (307) to itself");
+    expect(icon?.status === "skipped" && icon.reason).not.toContain("measure that route instead");
+    expect(progress.some((m) => m.startsWith("skipping /icon"))).toBe(true);
+  });
+
+  it("does not run for a single route", async () => {
+    const { events, preflights } = await run(["/a", "/b"], { "/a": asked(500), "/b": asked(500) }, ["/a"]);
+    expect(preflights()).toBe(0);
+    expect(events).toContain("ritual:/a");
+  });
+});
+
+describe("time budget", () => {
+  /** A fake clock the rituals advance, so a budget ends after a known number of routes. */
+  async function run(
+    paths: string[],
+    options: {
+      budgetMs?: number;
+      routeFilter?: string[];
+      passMs?: number;
+      static?: string[];
+      growth?: number;
+      history?: Map<string, string>;
+    } = {}
+  ) {
+    const appDir = await makeAppDir(Object.fromEntries(paths.map((p) => [`${p}/page`, `app${p}/page.js`])));
+    if (options.static !== undefined) {
+      await writeFile(
+        path.join(appDir, ".next", "prerender-manifest.json"),
+        JSON.stringify({
+          version: 4,
+          routes: Object.fromEntries(
+            options.static.map((p) => [p, { initialRevalidateSeconds: false, srcRoute: p }])
+          ),
+          dynamicRoutes: {},
+          preview: { previewModeId: "preview-id" },
+        })
+      );
+    }
+    const events: string[] = [];
+    const progress: string[] = [];
+    let clockMs = 0;
+    const report = await runMeasurement(
+      {
+        appDir,
+        bootstrapPath: "/fake/bootstrap.js",
+        onProgress: (m) => progress.push(m),
+        ...(options.budgetMs !== undefined && { budgetMs: options.budgetMs }),
+        ...(options.routeFilter !== undefined && { routeFilter: options.routeFilter }),
+        ...(options.history !== undefined && { history: options.history }),
+      },
+      {
+        ...makeDeps(events),
+        now: () => clockMs,
+        ritual: async (ritualOptions) => {
+          events.push(`ritual:${ritualOptions.route}`);
+          clockMs += options.passMs ?? 60_000;
+          const base = ritualResult(ritualOptions.route, [29 * MB, 31 * MB, 33 * MB, 35 * MB]);
+          return options.growth === undefined
+            ? base
+            : { ...base, trend: { verdict: "leak" as const, growthPerCycle: options.growth, deltas: [] } };
+        },
+      }
+    );
+    return { report, events, progress, rituals: events.filter((e) => e.startsWith("ritual")) };
+  }
+
+  it("measures a per-request route before the static ones, and reports in path order", async () => {
+    const { report, rituals } = await run(["/s1", "/s2", "/z"], { static: ["/s1", "/s2"] });
+    expect(rituals).toEqual(["ritual:/z", "ritual:/s1", "ritual:/s2"]);
+    expect(report.routes.map((r) => r.route)).toEqual(["/s1", "/s2", "/z"]);
+  });
+
+  it("measures a route the base run flagged first", async () => {
+    const { rituals } = await run(["/a", "/b", "/z"], {
+      history: new Map([["/a", "stable"], ["/b", "stable"], ["/z", "leak"]]),
+    });
+    expect(rituals[0]).toBe("ritual:/z");
+  });
+
+  it("keeps the order of --routes and states no budget line without one", async () => {
+    const { rituals, progress } = await run(["/s1", "/z"], { static: ["/s1"], routeFilter: ["/s1", "/z"] });
+    expect(rituals).toEqual(["ritual:/s1", "ritual:/z"]);
+    expect(progress.some((m) => m.startsWith("budget"))).toBe(false);
+  });
+
+  it("measures every route and says nothing of a budget when there is none", async () => {
+    const { report, progress } = await run(["/a", "/b", "/c"]);
+    expect(report.routes.every((r) => r.status === "measured")).toBe(true);
+    expect(progress.some((m) => m.includes("budget"))).toBe(false);
+  });
+
+  it("states the budget and how many routes are in each tier", async () => {
+    const { progress } = await run(["/s1", "/s2", "/y", "/z"], { static: ["/s1", "/s2"], budgetMs: 30 * 60_000 });
+    expect(progress).toContain("budget 30 min: 2 routes run code per request, 2 static pages (one measured first)");
+  });
+
+  it("measures the same routes in the same order without a budget, whatever the tiers are named", async () => {
+    const paths = ["/a/1", "/a/2", "/b/1", "/b/2", "/live"];
+    const { rituals, report, progress } = await run(paths, { static: ["/a/1", "/a/2", "/b/1", "/b/2"] });
+    // per-request first, then the first static page, then one from each first segment before a second.
+    expect(rituals).toEqual(["ritual:/live", "ritual:/a/1", "ritual:/a/2", "ritual:/b/1", "ritual:/b/2"]);
+    expect(report.routes.every((r) => r.status === "measured")).toBe(true);
+    expect(progress.some((m) => m.startsWith("budget"))).toBe(false);
+  });
+
+  it("does not select the routes left when the budget ends, and starts no server for them", async () => {
+    const { report, rituals, progress } = await run(["/a", "/b", "/c", "/d"], { budgetMs: 150_000 });
+    expect(rituals).toEqual(["ritual:/a", "ritual:/b"]);
+    expect(report.routes.map((r) => r.status)).toEqual(["measured", "measured", "not-selected", "not-selected"]);
+    expect(report.routes[2]).toEqual({
+      route: "/c",
+      status: "not-selected",
+      reason: "the next route needed about 60s and only 30s of the 2.5 min budget were left",
+      tier: "per-request",
+    });
+    // 30 s were left, not none: the line says so.
+    expect(progress.filter((m) => m.includes("not selected"))).toEqual([
+      "30s of the 2.5 min budget are left and the next route needs about 60s: 2 routes not selected — --all measures every route",
+    ]);
+  });
+
+  describe("routes unchanged since the base run", () => {
+    /** Makes the app dir a Turbopack build whose routes each have a trace, so they get a hash. */
+    async function withTraces(appDir: string, paths: string[], edited: string[] = []): Promise<void> {
+      await writeFile(path.join(appDir, ".next", "turbopack"), "");
+      for (const p of paths) {
+        const dir = path.join(appDir, ".next", "server", `app${p}`);
+        await mkdir(dir, { recursive: true });
+        await writeFile(path.join(dir, "page.js"), `// ${p}${edited.includes(p) ? " edited" : ""}`);
+        await writeFile(path.join(dir, "page.js.nft.json"), JSON.stringify({ version: 1, files: [] }));
+      }
+    }
+
+    async function runWith(paths: string[], edited: string[], extra: Partial<Parameters<typeof runMeasurement>[0]>) {
+      const appDir = await makeAppDir(Object.fromEntries(paths.map((p) => [`${p}/page`, `app${p}/page.js`])));
+      await writeFile(
+        path.join(appDir, ".next", "prerender-manifest.json"),
+        JSON.stringify({
+          version: 4,
+          routes: Object.fromEntries(paths.map((p) => [p, { initialRevalidateSeconds: false, srcRoute: p }])),
+          dynamicRoutes: {},
+          preview: { previewModeId: "preview-id" },
+        })
+      );
+      await withTraces(appDir, paths, edited);
+      const events: string[] = [];
+      const progress: string[] = [];
+      let clockMs = 0;
+      const report = await runMeasurement(
+        { appDir, bootstrapPath: "/fake/bootstrap.js", onProgress: (m) => progress.push(m), ...extra },
+        {
+          ...makeDeps(events),
+          now: () => clockMs,
+          ritual: async (ritualOptions) => {
+            events.push(`ritual:${ritualOptions.route}`);
+            clockMs += 60_000;
+            return ritualResult(ritualOptions.route, [29 * MB, 31 * MB, 33 * MB, 35 * MB]);
+          },
+        }
+      );
+      return { report, progress, rituals: events.filter((e) => e.startsWith("ritual")) };
+    }
+
+    const paths = ["/a", "/b", "/c"];
+
+    it("writes contentHash on each route and leaves the unchanged ones for last, with a reason", async () => {
+      const { report: base } = await runWith(paths, [], {});
+      const baseHashes = new Map(base.routes.flatMap((r) => (r.contentHash === undefined ? [] : [[r.route, r.contentHash] as const])));
+      expect(baseHashes.size).toBe(3);
+      const history = new Map(paths.map((p) => [p, "stable"]));
+
+      const { report, rituals, progress } = await runWith(paths, ["/b"], {
+        budgetMs: 90_000,
+        history,
+        baseContentHashes: baseHashes,
+      });
+      expect(rituals).toEqual(["ritual:/b"]);
+      expect(progress).toContain(
+        "budget 1.5 min: 1 static page (one measured first), 2 routes unchanged since the base run"
+      );
+      const left = report.routes.filter((r) => r.status === "not-selected");
+      expect(left.map((r) => r.route)).toEqual(["/a", "/c"]);
+      expect(left[0]).toMatchObject({
+        tier: "unchanged",
+        reason:
+          "its code is the same as in the base run, which read stable, and the next route needed about 60s " +
+          "and only 30s of the 1.5 min budget were left — --all measures every route",
+      });
+      expect(left[0]).not.toHaveProperty("trend");
+      expect(report.routes.every((r) => /^[0-9a-f]{64}$/.test(r.contentHash ?? ""))).toBe(true);
+    });
+
+    it("measures every route when there is no budget", async () => {
+      const { report: base } = await runWith(paths, [], {});
+      const baseHashes = new Map(base.routes.map((r) => [r.route, r.contentHash!] as const));
+      const { report, rituals } = await runWith(paths, [], {
+        history: new Map(paths.map((p) => [p, "stable"])),
+        baseContentHashes: baseHashes,
+      });
+      expect(rituals).toHaveLength(3);
+      expect(report.routes.every((r) => r.status === "measured")).toBe(true);
+    });
+  });
+
+  it("always measures the first route, however short the budget", async () => {
+    const { rituals, report } = await run(["/a", "/b"], { budgetMs: 1 });
+    expect(rituals).toEqual(["ritual:/a"]);
+    expect(report.routes.map((r) => r.status)).toEqual(["measured", "not-selected"]);
+  });
+
+  it("keeps a borderline leak unconfirmed when its confirmation does not fit, and --fail-on ignores it", async () => {
+    const { report, rituals, progress } = await run(["/a"], { budgetMs: 90_000, growth: 0.3 * MB });
+    expect(rituals).toEqual(["ritual:/a"]);
+    const route = report.routes[0];
+    if (route?.status !== "measured") throw new Error("expected a measured route");
+    expect(route.trend.verdict).toBe("leak");
+    expect(route.unconfirmed).toBe("the confirmation did not fit in the time budget");
+    expect(progress.some((m) => m.startsWith("not repeating /a"))).toBe(true);
+    expect(failOnMatches(report, ["leak"])).toEqual([]);
+  });
+
+  it("confirms the same leak when there is room", async () => {
+    const { rituals } = await run(["/a"], { budgetMs: 10 * 60_000, growth: 0.3 * MB });
+    expect(rituals).toHaveLength(2);
+  });
+});
+
+// Measured 2026-12-09 (`--quick`, 4 cores): on react.dev one route took ~13 of
+// the run's 17 minutes re-measuring, confirming and settling a `saturating` of
+// +0.07 MB/1000 req; on the heroui docs 38 of 49 routes were never started.
+describe("first passes before any repetition under a time budget", () => {
+  type Script = Record<string, RitualResult | ((call: number) => RitualResult)>;
+  const stable = (route: string): RitualResult => ritualResult(route, [30 * MB, 30 * MB, 30 * MB, 30 * MB]);
+  const withTrend = (route: string, verdict: TrendVerdict, growthPerCycle: number): RitualResult => ({
+    ...ritualResult(route, [30 * MB, 31 * MB, 32 * MB, 33 * MB]),
+    trend: { verdict, growthPerCycle, deltas: [], source: "heap" },
+  });
+  const inconclusive = (route: string): RitualResult => withTrend(route, "inconclusive", 0.4 * MB);
+  const leaking = (route: string): RitualResult => withTrend(route, "leak", 10 * MB);
+
+  async function run(
+    paths: string[],
+    script: Script,
+    options: {
+      budgetMs?: number;
+      passMs?: number;
+      cycles?: number;
+      repeat?: number;
+      abortAfter?: string;
+      manifest?: object;
+      history?: Map<string, string>;
+    } = {}
+  ) {
+    const appDir = await makeAppDir(Object.fromEntries(paths.map((p) => [`${p}/page`, `app${p}/page.js`])));
+    if (options.manifest !== undefined) {
+      await writeFile(path.join(appDir, ".next", "prerender-manifest.json"), JSON.stringify(options.manifest));
+    }
+    const progress: string[] = [];
+    const rituals: string[] = [];
+    const calls = new Map<string, number>();
+    const controller = new AbortController();
+    let clockMs = 0;
+    const report = await runMeasurement(
+      {
+        appDir,
+        bootstrapPath: "/fake/bootstrap.js",
+        onProgress: (m) => progress.push(m),
+        signal: controller.signal,
+        ...(options.budgetMs !== undefined && { budgetMs: options.budgetMs }),
+        ...(options.cycles !== undefined && { cycles: options.cycles }),
+        ...(options.repeat !== undefined && { repeat: options.repeat }),
+        ...(options.history !== undefined && { history: options.history }),
+      },
+      {
+        ...makeDeps([]),
+        now: () => clockMs,
+        ritual: async (ritualOptions) => {
+          const call = (calls.get(ritualOptions.route) ?? 0) + 1;
+          calls.set(ritualOptions.route, call);
+          rituals.push(`${ritualOptions.route}#${call}`);
+          clockMs += options.passMs ?? 60_000;
+          if (ritualOptions.route === options.abortAfter) {
+            controller.abort();
+          }
+          const entry = script[ritualOptions.route];
+          return typeof entry === "function" ? entry(call) : (entry ?? stable(ritualOptions.route));
+        },
+      }
+    );
+    return { report, rituals, progress };
+  }
+
+  const measured = (report: Awaited<ReturnType<typeof run>>["report"], route: string) => {
+    const found = report.routes.find((entry) => entry.route === route);
+    if (found?.status !== "measured") throw new Error(`${route} should be measured`);
+    return found;
+  };
+
+  it("gives route B its first pass before route A's re-measurement", async () => {
+    const { rituals, progress, report } = await run(
+      ["/a", "/b"],
+      { "/a": (call) => (call === 1 ? inconclusive("/a") : leaking("/a")) },
+      { budgetMs: 30 * 60_000 }
+    );
+    expect(rituals).toEqual(["/a#1", "/b#1", "/a#2"]);
+    expect(progress.find((m) => m.startsWith("queued the re-measurement of /a"))).toBeDefined();
+    expect(progress.filter((m) => m.startsWith("repeating"))).toEqual([
+      "repeating /a (1/1 queued): the first pass could not call it",
+    ]);
+    expect(measured(report, "/a").unconfirmed).toBeUndefined();
+    expect(measured(report, "/a").trend.verdict).toBe("leak");
+  });
+
+  it("without a budget re-measures in place, as before", async () => {
+    const { rituals, progress } = await run(["/a", "/b"], {
+      "/a": (call) => (call === 1 ? inconclusive("/a") : leaking("/a")),
+    });
+    expect(rituals).toEqual(["/a#1", "/a#2", "/b#1"]);
+    expect(progress.some((m) => m.startsWith("queued") || m.startsWith("repeating"))).toBe(false);
+  });
+
+  it("keeps --repeat and several Node binaries inline", async () => {
+    const { rituals } = await run(
+      ["/a", "/b"],
+      { "/a": (call) => (call === 1 ? inconclusive("/a") : leaking("/a")) },
+      { budgetMs: 30 * 60_000, repeat: 2 }
+    );
+    expect(rituals.slice(0, 2)).toEqual(["/a#1", "/a#2"]);
+  });
+
+  it("reports a queued route as pending at once, so an interrupted run is honest", async () => {
+    const { report, rituals } = await run(
+      ["/a", "/b"],
+      { "/a": inconclusive("/a") },
+      { budgetMs: 30 * 60_000, abortAfter: "/b" }
+    );
+    expect(rituals).toEqual(["/a#1", "/b#1"]);
+    expect(measured(report, "/a").unconfirmed).toBe("the re-measurement is pending");
+    expect(failOnMatches(report, ["inconclusive" as never])).toEqual([]);
+    const saved = parseRun(JSON.parse(await readFile(path.join(report.workDir, "run.json"), "utf8")));
+    const a = saved.routes.find((entry) => entry.route === "/a");
+    expect(a?.status === "measured" && a.unconfirmed).toBe("the re-measurement is pending");
+  });
+
+  const staticManifest = (paths: string[]) => ({
+    version: 4,
+    routes: Object.fromEntries(paths.map((p) => [p, { initialRevalidateSeconds: false, srcRoute: p }])),
+    dynamicRoutes: {},
+    preview: { previewModeId: "preview-id" },
+  });
+
+  it("stops phase one at 30% of the budget left, but only when something is queued", async () => {
+    const paths = ["/a", "/b", "/c", "/d", "/e", "/f", "/g", "/h", "/i", "/j"];
+    // /a runs code per request; the others are static, /b the representative.
+    const manifest = staticManifest(paths.slice(1));
+    const queued = await run(paths, { "/a": inconclusive("/a") }, { budgetMs: 600_000, manifest });
+    expect(queued.report.routes.filter((r) => r.status === "not-selected").map((r) => r.route)).toEqual(["/i", "/j"]);
+    expect(queued.progress.filter((m) => m.includes("not selected"))).toEqual([
+      "2 min of the 10 min budget are left, kept for the repetitions already queued: 2 routes not selected — --all measures every route",
+    ]);
+    // Phase two still ran the repetition with what was kept back.
+    expect(queued.rituals.at(-1)).toBe("/a#2");
+    const nothingQueued = await run(paths, {}, { budgetMs: 600_000, manifest });
+    expect(nothingQueued.report.routes.every((r) => r.status === "measured")).toBe(true);
+  });
+
+  // Measured 2026-12-10 (supabase www, 30 min budget): 9 min were kept for
+  // repetitions and spent on one route, while 41 static representatives got no pass.
+  it("lets the reserve stop static members but not per-request routes or the static representative", async () => {
+    const perRequest = ["/p0", "/p1", "/p2", "/p3", "/p4", "/p5", "/p6", "/p7"];
+    const statics = ["/s0", "/s1", "/s2"];
+    const { report, rituals } = await run(
+      [...perRequest, ...statics],
+      { "/p0": inconclusive("/p0") },
+      { budgetMs: 600_000, manifest: staticManifest(statics) }
+    );
+    // Eight passes leave 2 min, under the 3 kept: the representative still runs, its members do not.
+    expect(rituals.slice(0, 9)).toEqual([...perRequest, "/s0"].map((p) => `${p}#1`));
+    expect(report.routes.filter((r) => r.status === "not-selected").map((r) => [r.route, r.tier])).toEqual([
+      ["/s1", "static-member"],
+      ["/s2", "static-member"],
+    ]);
+    expect(measured(report, "/s0")).toBeDefined();
+    const cut = report.routes.find((r) => r.route === "/s1");
+    expect(cut?.status === "not-selected" && cut.reason).toContain("kept for the repetitions already queued");
+  });
+
+  it("runs the queued repetitions most serious first", async () => {
+    const { progress } = await run(
+      ["/a", "/b", "/c", "/d", "/e"],
+      {
+        "/a": withTrend("/a", "saturating", 0.05 * MB),
+        "/b": withTrend("/b", "leak", 0.3 * MB),
+        "/c": inconclusive("/c"),
+        "/d": withTrend("/d", "saturating", 1 * MB),
+        "/e": withTrend("/e", "saturating", 0.1 * MB),
+      },
+      { budgetMs: 60 * 60_000, passMs: 10_000 }
+    );
+    const order = progress.filter((m) => m.startsWith("repeating")).map((m) => m.split(" ")[1]);
+    // leak, inconclusive, saturating above the gate, then those below it in route order.
+    expect(order).toEqual(["/b", "/c", "/d", "/a", "/e"]);
+    expect(progress.find((m) => m.startsWith("repeating /b"))).toMatch(/\(1\/5 queued\)/);
+  });
+
+  it("leaves a queued repetition that does not fit unconfirmed, and --fail-on ignores it", async () => {
+    const { report, rituals, progress } = await run(
+      ["/a", "/b"],
+      { "/a": withTrend("/a", "leak", 0.3 * MB) },
+      { budgetMs: 150_000 }
+    );
+    expect(rituals).toEqual(["/a#1", "/b#1"]);
+    const a = measured(report, "/a");
+    expect(a.trend.verdict).toBe("leak");
+    expect(a.unconfirmed).toBe("the confirmation did not fit in the time budget");
+    expect(progress.some((m) => m.startsWith("not repeating /a"))).toBe(true);
+    expect(failOnMatches(report, ["leak"])).toEqual([]);
+  });
+
+  it("counts only routes a pass was started for in the pace", async () => {
+    const manifest = {
+      version: 4,
+      routes: { "/0-isr": { initialRevalidateSeconds: 60, srcRoute: "/0-isr" } },
+      dynamicRoutes: {},
+      preview: { previewModeId: "" },
+    };
+    const { report, rituals } = await run(["/0-isr", "/a", "/b"], {}, { budgetMs: 110_000, manifest });
+    expect(report.routes.find((r) => r.route === "/0-isr")?.status).toBe("not-exercised");
+    // The route that cost no time did not halve the pace: /b does not fit.
+    expect(rituals).toEqual(["/a#1"]);
+    expect(report.routes.find((r) => r.route === "/b")?.status).toBe("not-selected");
+  });
+
+  it("points a run without a budget whose fastest bound is over an hour at --ci and --budget", async () => {
+    const paths = Array.from({ length: 20 }, (_, i) => `/r${String(i).padStart(2, "0")}`);
+    const long = await run(paths, {}, { cycles: 50 });
+    const hint = long.progress.filter((m) => m.includes("--budget <minutes>"));
+    expect(hint).toHaveLength(1);
+    expect(hint[0]).toMatch(
+      /^even at its fastest this run takes .+: --ci or --budget <minutes> measures the routes likeliest to leak first within a limit$/
+    );
+    const short = await run(["/a", "/b"], {});
+    expect(short.progress.some((m) => m.includes("--budget <minutes>"))).toBe(false);
+    const budgeted = await run(paths, {}, { cycles: 50, budgetMs: 30 * 60_000 });
+    expect(budgeted.progress.some((m) => m.includes("even at its fastest"))).toBe(false);
+  });
+});
+
+// Measured 2026-12-09 with `--ci`: chakra-ui www `/blog/[slug]` took 1271 s of the
+// 30 min budget and 23 of 26 routes were never started; nodejs.org
+// `/[locale]/[...path]` took the whole budget. mui docs passes took 38-85 s.
+describe("a slow first pass under a time budget", () => {
+  const SLOW = "/slow";
+  type Spec = { rate: number; laterRate?: number; passSeconds: number; timesOut?: { ok2xx: number; durationSeconds: number } };
+  async function drive(
+    paths: string[],
+    specs: Record<string, Spec>,
+    options: { budgetMs?: number; loadRequests?: number; idleMs?: number } = {}
+  ) {
+    const appDir = await makeAppDir(Object.fromEntries(paths.map((p) => [`${p}/page`, `app${p}/page.js`])));
+    const progress: string[] = [];
+    const calls: string[] = [];
+    let clockMs = 0;
+    const seen = new Set<string>();
+    const report = await runMeasurement(
+      {
+        appDir,
+        bootstrapPath: "/fake/bootstrap.js",
+        resolveInconclusive: false,
+        onProgress: (m) => progress.push(m),
+        ...(options.budgetMs !== undefined && { budgetMs: options.budgetMs }),
+        ...(options.loadRequests !== undefined && { loadRequests: options.loadRequests }),
+        ...(options.idleMs !== undefined && { idleMs: options.idleMs }),
+      },
+      {
+        ...makeDeps([]),
+        now: () => clockMs,
+        ritual: async (ritualOptions) => {
+          const spec = specs[ritualOptions.route] ?? { rate: 100, passSeconds: 50 };
+          calls.push(`${ritualOptions.route}@${ritualOptions.connections ?? "default"}`);
+          // Server start and warm-up.
+          clockMs += 20_000;
+          const stop = ritualOptions.afterWarmup?.({
+            requestsPerSecond: seen.has(`later:${ritualOptions.route}`) ? (spec.laterRate ?? spec.rate) : spec.rate,
+            cycleConnections: 100,
+            cycles: 4,
+            loadRequests: ritualOptions.loadRequests ?? 5000,
+            idleMs: ritualOptions.idleMs ?? 30_000,
+          });
+          if (stop !== null && stop !== undefined) {
+            seen.add(`later:${ritualOptions.route}`);
+            throw new PassDeferred(spec.rate, stop.projectedSeconds);
+          }
+          if (spec.timesOut !== undefined && ritualOptions.connections === undefined && !seen.has(ritualOptions.route)) {
+            seen.add(ritualOptions.route);
+            clockMs += 115_000;
+            throw new LoadError("164 of 2000 requests failed", {
+              sent: 2000, ok2xx: spec.timesOut.ok2xx, non2xx: 0, errors: 164, timeouts: 164,
+              durationSeconds: spec.timesOut.durationSeconds,
+            });
+          }
+          clockMs += spec.passSeconds * 1000;
+          return ritualResult(ritualOptions.route, [30 * MB, 30 * MB, 30 * MB, 30 * MB]);
+        },
+      }
+    );
+    const status = (route: string) => report.routes.find((r) => r.route === route);
+    return { report, progress, calls, status };
+  }
+  const others = (n: number) => Array.from({ length: n }, (_, i) => `/r${String(i).padStart(2, "0")}`);
+  // 7.5 req/s: 4 cycles x 2000 requests take 1067 s, 1187 s with the idle time.
+  const chakra: Record<string, Spec> = { [SLOW]: { rate: 7.5, passSeconds: 1156 } };
+
+  it("puts the route after the 22 others, and does not select it when what is left is under its projection", async () => {
+    // Routes are measured in path order within a tier: 9 before it, 5 after.
+    const paths = [...others(9), SLOW, ...["/t0", "/t1", "/t2", "/t3", "/t4"]];
+    const { report, progress, calls, status } = await drive(paths, chakra, { budgetMs: 30 * 60_000, loadRequests: 2000 });
+    // Not run in turn: its server was started once, stopped after the warm-up.
+    expect(calls.filter((c) => c.startsWith(SLOW))).toEqual([`${SLOW}@default`]);
+    expect(report.routes.filter((r) => r.status === "measured")).toHaveLength(paths.length - 1);
+    expect(progress.some((m) => m.startsWith("deferring /slow") && m.includes("7.5 req/s") && m.includes("20 min"))).toBe(true);
+    expect(progress.some((m) => m.includes("measuring it after the other routes"))).toBe(true);
+    expect(status(SLOW)).toMatchObject({ status: "not-selected" });
+    // 14 x 70 s = 980 s, 820 s left against 1187 s.
+    const reason = (status(SLOW) as { reason: string }).reason;
+    expect(reason).toContain("7.5 req/s");
+    expect(reason).toContain("about 20 min");
+    expect(reason).toContain("--requests");
+    expect(reason).toContain("--all");
+    expect(progress.filter((m) => m.includes("time budget ended"))).toEqual([]);
+  });
+
+  it("measures the deferred route after the others when it fits in what is left", async () => {
+    const paths = [...others(3), SLOW, "/tail"];
+    const { report, calls, status } = await drive(paths, chakra, { budgetMs: 30 * 60_000, loadRequests: 2000 });
+    expect(calls).toEqual(["/r00@default", "/r01@default", "/r02@default", "/slow@default", "/tail@default", "/slow@default"]);
+    expect(status(SLOW)).toMatchObject({ status: "measured" });
+    expect(report.routes.every((r) => r.status === "measured")).toBe(true);
+  });
+
+  it("runs deferred routes shortest projection first", async () => {
+    const specs: Record<string, Spec> = {
+      "/a": { rate: 6, passSeconds: 100 },
+      "/b": { rate: 10, passSeconds: 100 },
+      "/c": { rate: 100, passSeconds: 10 },
+    };
+    const { calls } = await drive(["/a", "/b", "/c"], specs, { budgetMs: 30 * 60_000, loadRequests: 2000 });
+    expect(calls).toEqual(["/a@default", "/b@default", "/c@default", "/b@default", "/a@default"]);
+  });
+
+  it("defers nothing when every pass is about a minute", async () => {
+    const { report, progress, calls } = await drive(others(12), {}, { budgetMs: 30 * 60_000 });
+    expect(calls).toEqual(others(12).map((r) => `${r}@default`));
+    expect(report.routes.every((r) => r.status === "measured")).toBe(true);
+    expect(progress.some((m) => m.startsWith("deferring"))).toBe(false);
+  });
+
+  it("does not defer without a budget", async () => {
+    const { report, calls } = await drive([...others(2), SLOW, "/tail"], chakra);
+    expect(calls).toEqual(["/r00@default", "/r01@default", "/slow@default", "/tail@default"]);
+    expect(report.routes.every((r) => r.status === "measured")).toBe(true);
+  });
+
+  it("does not defer the last route waiting", async () => {
+    const { calls, status } = await drive([...others(2), SLOW], chakra, { budgetMs: 30 * 60_000, loadRequests: 2000 });
+    expect(calls.filter((c) => c.startsWith(SLOW))).toHaveLength(1);
+    expect(status(SLOW)).toMatchObject({ status: "measured" });
+  });
+
+  // supabase www with d425c96 ran 80 minutes on a 30 minute budget for the last
+  // route, `/blog/[slug]` (3.1 req/s).
+  it("does not run the last route waiting when its pass is projected over the time left", async () => {
+    // 9 x 70 s and the 20 s warm-up: 1150 s left against 1187 s.
+    const { calls, status, progress } = await drive([...others(9), SLOW], chakra, { budgetMs: 30 * 60_000, loadRequests: 2000 });
+    expect(calls.filter((c) => c.startsWith(SLOW))).toEqual([`${SLOW}@default`]);
+    expect(status(SLOW)).toMatchObject({ status: "not-selected", tier: "per-request" });
+    const reason = (status(SLOW) as { reason: string }).reason;
+    expect(reason).toContain("its first pass would take about 20 min at 7.5 req/s and 19 min of the 30 min budget were left after the other routes");
+    expect(progress.some((m) => m.startsWith("deferring /slow"))).toBe(false);
+    expect(progress.some((m) => m.startsWith("not measuring /slow"))).toBe(true);
+  });
+
+  it("does not run a deferred route whose pass is projected over the time left when its turn comes", async () => {
+    const first = "/a-slow";
+    const specs: Record<string, Spec> = { [first]: { rate: 7.5, laterRate: 3, passSeconds: 1156 } };
+    const { calls, status } = await drive([first, ...others(3)], specs, { budgetMs: 30 * 60_000, loadRequests: 2000 });
+    expect(calls.filter((c) => c.startsWith(first))).toHaveLength(2);
+    expect(status(first)).toMatchObject({ status: "not-selected" });
+  });
+
+  it("measures the run's only route anyway, and says it will take longer than the budget", async () => {
+    const { calls, status, progress } = await drive([SLOW], chakra, { budgetMs: 10 * 60_000, loadRequests: 2000 });
+    expect(calls).toEqual([`${SLOW}@default`]);
+    expect(status(SLOW)).toMatchObject({ status: "measured" });
+    expect(progress.filter((m) => m.includes("measuring it anyway"))).toEqual([
+      "/slow (1/1) is projected to take about 20 min, longer than the 10 min budget: measuring it anyway, it is the only route",
+    ]);
+  });
+
+  it("defers the 10-connection retry under a budget and starts the route there when its turn comes", async () => {
+    const specs: Record<string, Spec> = {
+      [SLOW]: { rate: 100, passSeconds: 600, timesOut: { ok2xx: 1417, durationSeconds: 115 } },
+    };
+    const { calls, progress, status } = await drive([SLOW, "/tail"], specs, { budgetMs: 30 * 60_000, loadRequests: 2000 });
+    expect(calls).toEqual(["/slow@default", "/tail@default", "/slow@10"]);
+    expect(progress.some((m) => m.startsWith("deferring /slow"))).toBe(true);
+    expect(progress.some((m) => m.includes("timed out under 100 connections"))).toBe(false);
+    expect(status(SLOW)).toMatchObject({ status: "measured", connections: 10 });
+  });
+
+  it("retries at 10 connections at once without a budget", async () => {
+    const specs: Record<string, Spec> = {
+      [SLOW]: { rate: 100, passSeconds: 600, timesOut: { ok2xx: 1417, durationSeconds: 115 } },
+    };
+    const { calls, status } = await drive([SLOW, "/tail"], specs, { loadRequests: 2000 });
+    expect(calls).toEqual(["/slow@default", "/slow@10", "/tail@default"]);
+    expect(status(SLOW)).toMatchObject({ status: "measured", connections: 10 });
+  });
+
+  it("says what is true when the next route does not fit, and keeps the old line for a budget that ended", async () => {
+    // A short idle and few requests: the projection stays under a fifth of 2.5 min.
+    const quick = { budgetMs: 150_000, loadRequests: 100, idleMs: 1000 };
+    const left = await drive(["/a", "/b", "/c"], { "/a": { rate: 100, passSeconds: 100 } }, quick);
+    expect(left.progress.filter((m) => m.includes("not selected"))).toEqual([
+      "30s of the 2.5 min budget are left and the next route needs about 2 min: 2 routes not selected — --all measures every route",
+    ]);
+    const ended = await drive(["/a", "/b"], { "/a": { rate: 100, passSeconds: 200 } }, quick);
+    expect(ended.progress.filter((m) => m.includes("not selected"))).toEqual([
+      "the 2.5 min time budget ended: 1 route not selected — --all measures every route",
+    ]);
+  });
+});
+
+describe("a heap death before any cycle", () => {
+  const death = (samples: number[]): HeapExhaustedError => {
+    const base = ritualResult("/x", samples);
+    return new HeapExhaustedError("ran out of heap after 0 of 4 cycles", {
+      memorySamples: samples.length === 0 ? [] : base.memorySamples,
+      peaks: [],
+      unreclaimedSamples: [],
+      cyclesCompleted: 0,
+      cyclesRequested: 4,
+      requestsPerCycle: 2000,
+      baselineSnapshot: "",
+    });
+  };
+  const measure = async (outcome: (call: number, limit: number | undefined) => RitualResult | Error) => {
+    const appDir = await makeAppDir({ "/x/page": "app/x/page.js" });
+    const limits: Array<number | undefined> = [];
+    const report = await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js" },
+      {
+        ...makeDeps([]),
+        memoryLimit: () => null,
+        ritual: async (options) => {
+          limits.push(options.maxOldSpaceMb);
+          const result = outcome(limits.length, options.maxOldSpaceMb);
+          if (result instanceof Error) throw result;
+          return result;
+        },
+      }
+    );
+    return { route: report.routes[0], limits };
+  };
+
+  it("tries the larger heap when no sample says what the baseline was", async () => {
+    const { route, limits } = await measure((_, limit) =>
+      limit === undefined ? death([]) : ritualResult("/x", [200 * MB, 200 * MB, 200 * MB, 200 * MB])
+    );
+    expect(limits).toEqual([undefined, 2048]);
+    expect(route).toMatchObject({ status: "measured" });
+  });
+
+  it("is not a leak when the larger heap dies before a cycle too: the reason names the limit and the missing sample", async () => {
+    const { route } = await measure(() => death([]));
+    expect(route).toMatchObject({ status: "skipped" });
+    const reason = (route as { reason: string }).reason;
+    expect(reason).toContain("2048 MB");
+    expect(reason).toContain("no heap sample was taken");
+    expect(reason).toContain("--max-old-space <mb>");
+  });
+
+  it("is not a leak with a sample under half the limit either, and says the baseline", async () => {
+    const { route, limits } = await measure(() => death([100 * MB]));
+    expect(limits).toEqual([undefined]);
+    expect(route).toMatchObject({ status: "skipped" });
+    expect((route as { reason: string }).reason).toContain("baseline of 100.0 MB");
+  });
+});
+
+// Measured 2026-12-10 (heroui docs 6c75c9c, `--ci`, 30 min budget): wall 2256 s,
+// 11 routes measured, 26 not selected. `/[lang]/docs/[[...slug]]` (23/49) ran
+// out of heap at 512 MB before any sample, timed out under 100 connections at
+// 2048 MB (597 of 2000 requests) and then ran 4 cycles of 2000 requests at
+// 6.2-7.3 req/s: 1272 s, none of it checked against the budget.
+describe("the larger-heap pass of a route under a time budget", () => {
+  const SLOW = "/a-slow";
+  const noSample = () =>
+    new HeapExhaustedError("ran out of heap after 0 of 4 cycles", {
+      memorySamples: [],
+      peaks: [],
+      unreclaimedSamples: [],
+      cyclesCompleted: 0,
+      cyclesRequested: 4,
+      requestsPerCycle: 2000,
+      baselineSnapshot: "",
+    });
+  type Plan = {
+    /** Rate the 2048 MB warm-up answers at the first time, and the later times. */
+    warmupRate: number;
+    laterRate: number;
+    /** The first 2048 MB pass at 100 connections times out. */
+    timesOut: boolean;
+  };
+  async function drive(other: number, plan: Plan, budgetMs?: number) {
+    const paths = [SLOW, ...Array.from({ length: other }, (_, i) => `/r${String(i).padStart(2, "0")}`)];
+    const appDir = await makeAppDir(Object.fromEntries(paths.map((p) => [`${p}/page`, `app${p}/page.js`])));
+    const progress: string[] = [];
+    const calls: string[] = [];
+    let clockMs = 0;
+    let largerPasses = 0;
+    const report = await runMeasurement(
+      {
+        appDir,
+        bootstrapPath: "/fake/bootstrap.js",
+        resolveInconclusive: false,
+        onProgress: (m) => progress.push(m),
+        loadRequests: 2000,
+        ...(budgetMs !== undefined && { budgetMs }),
+      },
+      {
+        ...makeDeps([]),
+        memoryLimit: () => null,
+        now: () => clockMs,
+        ritual: async (ritualOptions) => {
+          const limit = ritualOptions.maxOldSpaceMb;
+          calls.push(`${ritualOptions.route}@${limit ?? 512}/${ritualOptions.connections ?? "default"}`);
+          clockMs += 20_000;
+          if (ritualOptions.route !== SLOW) {
+            return ritualResult(ritualOptions.route, [30 * MB, 30 * MB, 30 * MB, 30 * MB]);
+          }
+          if (limit === undefined) {
+            throw noSample();
+          }
+          largerPasses += 1;
+          const stop = ritualOptions.afterWarmup?.({
+            requestsPerSecond: largerPasses === 1 ? plan.warmupRate : plan.laterRate,
+            cycleConnections: 100,
+            cycles: 4,
+            loadRequests: 2000,
+            idleMs: 30_000,
+          });
+          if (stop !== null && stop !== undefined) {
+            throw new PassDeferred(plan.warmupRate, stop.projectedSeconds);
+          }
+          if (plan.timesOut && ritualOptions.connections === undefined) {
+            clockMs += 115_000;
+            throw new LoadError("597 of 2000 requests failed", {
+              sent: 2000, ok2xx: 760, non2xx: 0, errors: 597, timeouts: 597, durationSeconds: 115,
+            });
+          }
+          clockMs += 1300_000;
+          return ritualResult(ritualOptions.route, [200 * MB, 200 * MB, 200 * MB, 200 * MB]);
+        },
+      }
+    );
+    const slow = report.routes.find((r) => r.route === SLOW);
+    return { report, progress, calls, slow };
+  }
+  const fast: Plan = { warmupRate: 100, laterRate: 6.5, timesOut: true };
+
+  it("defers the 10-connection pass after the timeout, then measures at 2048 MB and 10 connections when it fits", async () => {
+    const { calls, progress, slow } = await drive(3, fast, 30 * 60_000);
+    expect(calls).toEqual([
+      "/a-slow@512/default",
+      "/a-slow@2048/default",
+      "/r00@512/default",
+      "/r01@512/default",
+      "/r02@512/default",
+      "/a-slow@2048/10",
+    ]);
+    expect(progress.some((m) => m.startsWith("deferring /a-slow"))).toBe(true);
+    expect(progress.some((m) => m.includes("timed out under 100 connections"))).toBe(false);
+    expect(slow).toMatchObject({ status: "measured", connections: 10, maxOldSpaceMb: 2048 });
+  });
+
+  it("does not select it, and says it needed the larger heap, when 25 routes leave too little", async () => {
+    const { calls, progress, slow } = await drive(25, fast, 30 * 60_000);
+    expect(calls.filter((c) => c.startsWith(SLOW))).toEqual(["/a-slow@512/default", "/a-slow@2048/default"]);
+    expect(slow).toMatchObject({ status: "not-selected" });
+    const reason = (slow as { reason: string }).reason;
+    expect(reason).toContain("at 6.6 req/s");
+    expect(reason).toContain("ran out of heap at 512 MB, so the pass needs a 2048 MB heap");
+    expect(reason).toContain("--requests");
+    expect(progress.some((m) => m.startsWith("not measuring /a-slow"))).toBe(true);
+  });
+
+  it("retries at once at 2048 MB and 10 connections without a budget, as before", async () => {
+    const { calls, progress, slow } = await drive(2, fast);
+    expect(calls).toEqual([
+      "/a-slow@512/default",
+      "/a-slow@2048/default",
+      "/a-slow@2048/10",
+      "/r00@512/default",
+      "/r01@512/default",
+    ]);
+    expect(progress.some((m) => m.startsWith("deferring"))).toBe(false);
+    expect(progress.some((m) => m.includes("ran out of heap at 512 MB before any sample was taken: measuring it again with 2048 MB"))).toBe(true);
+    expect(slow).toMatchObject({ status: "measured", connections: 10, maxOldSpaceMb: 2048 });
+  });
+
+  it("defers the 2048 MB pass after a slow warm-up and starts it at 2048 MB when its turn comes", async () => {
+    const plan: Plan = { warmupRate: 6.5, laterRate: 6.5, timesOut: false };
+    const { calls, progress, slow } = await drive(3, plan, 30 * 60_000);
+    expect(calls).toEqual([
+      "/a-slow@512/default",
+      "/a-slow@2048/default",
+      "/r00@512/default",
+      "/r01@512/default",
+      "/r02@512/default",
+      "/a-slow@2048/default",
+    ]);
+    expect(progress.some((m) => m.startsWith("deferring /a-slow"))).toBe(true);
+    expect(slow).toMatchObject({ status: "measured", maxOldSpaceMb: 2048 });
   });
 });

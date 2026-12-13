@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { HeapSample } from "./control-server.js";
 import {
   compileOrder,
+  defaultDeps,
   formatDevCompile,
   runDevCompile,
   summarizeCompile,
@@ -121,6 +122,54 @@ describe("runDevCompile", () => {
     await writeFile(path.join(f.appDir, "next-leak.config.json"), JSON.stringify({ params: { slug: "post-{n}" } }));
     const second = await runDevCompile({ appDir: f.appDir, bootstrapPath: "/b.js" }, f.deps);
     expect(second.steps.map((step) => step.requestPath)).toEqual(["/", "/blog/post-0"]);
+  });
+
+  // The route compiles whatever the method, but the requests after the first
+  // run a handler, and it should be the one the config says the app is sent.
+  it("requests a route with the method and body its config names, and the rest with a plain GET", async () => {
+    const sent: unknown[][] = [];
+    const f = await fake({ "/a/page": "x", "/api/h/route": "y" }, [400, 410, 420, 420], {
+      request: async (...args) => {
+        sent.push([new URL(args[0]).pathname, ...args.slice(1)]);
+        return 200;
+      },
+    });
+    await writeFile(
+      path.join(f.appDir, "next-leak.config.json"),
+      JSON.stringify({
+        headers: { cookie: "s=1" },
+        requests: { "/api/h": { method: "POST", body: '{"name":"x-{n}"}' } },
+      })
+    );
+
+    await runDevCompile({ appDir: f.appDir, bootstrapPath: "/b.js" }, f.deps);
+
+    const page = ["/a", { cookie: "s=1" }];
+    const handler = [
+      "/api/h",
+      { cookie: "s=1", "content-type": "application/json" },
+      { method: "POST", body: '{"name":"x-{n}"}' },
+    ];
+    // Compile and two settle requests each, then the second pass over both.
+    expect(sent).toEqual([page, page, page, handler, handler, handler, page, handler]);
+  });
+
+  it("sends the body with its markers resolved, so no literal marker reaches the app", async () => {
+    const seen: RequestInit[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+      seen.push(init ?? {});
+      return new Response("ok");
+    }) as typeof fetch;
+    try {
+      await defaultDeps.request("http://127.0.0.1:1/api/h", { cookie: "s=1" }, { method: "PUT", body: "k-{n%4}" });
+      await defaultDeps.request("http://127.0.0.1:1/a", undefined);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    expect(seen[0]).toMatchObject({ method: "PUT", body: "k-0", headers: { cookie: "s=1" } });
+    expect(seen[1]).not.toHaveProperty("method");
+    expect(seen[1]).not.toHaveProperty("body");
   });
 
   it("narrows with --routes", async () => {

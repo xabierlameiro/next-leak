@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import net from "node:net";
+import { boundedBody, UNIQUE_MARKER, type RouteRequest } from "./route-config.js";
 
 /**
  * Where the abandon deadline starts. `first-byte` puts the cut mid-stream
@@ -16,6 +18,8 @@ export type AbandonPhaseOptions = {
   /** Defaults to `first-byte`. */
   abandonFrom?: AbandonOrigin;
   headers?: Record<string, string>;
+  /** Method and body of every request. Default: a GET with no body. */
+  request?: RouteRequest;
 };
 
 export type AbandonPhaseResult = {
@@ -66,11 +70,27 @@ export async function runAbandonPhase(
   const headerLines = Object.entries(options.headers ?? {})
     .map(([name, value]) => `${name}: ${value}\r\n`)
     .join("");
-  const request =
-    `GET ${target.pathname}${target.search} HTTP/1.1\r\n` +
+  const head =
+    `${options.request?.method ?? "GET"} ${target.pathname}${target.search} HTTP/1.1\r\n` +
     `Host: ${target.host}\r\n` +
-    headerLines +
-    `Connection: close\r\n\r\n`;
+    headerLines;
+  // The body goes out in the same write as the head, with its length declared:
+  // a server handed a POST with neither Content-Length nor chunked encoding
+  // reads an empty body, and the handler would be measured parsing nothing.
+  // The length is counted in bytes and after the markers are resolved, since
+  // both change it and a short count cuts the payload off mid-value.
+  const bodyTemplate = options.request?.body;
+  let written = 0;
+  const nextRequest = (): string => {
+    if (bodyTemplate === undefined) {
+      return `${head}Connection: close\r\n\r\n`;
+    }
+    // The markers mean here what they mean under autocannon: `{n}` a value no
+    // other request carries, `{n%N}` the next of N.
+    const body = boundedBody(bodyTemplate, written).split(UNIQUE_MARKER).join(randomUUID());
+    written += 1;
+    return `${head}Content-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`;
+  };
 
   const result: AbandonPhaseResult = {
     sent: 0,
@@ -118,7 +138,7 @@ export async function runAbandonPhase(
       // and why asking is per route rather than a default.
       socket.once("connect", () => {
         result.sent += 1;
-        socket.write(request);
+        socket.write(nextRequest());
         timer = setTimeout(
           giveUp,
           fromRequest ? options.abandonAfterMs : FIRST_BYTE_BUDGET_MS

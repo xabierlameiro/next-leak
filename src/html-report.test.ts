@@ -444,3 +444,35 @@ describe("culprit shared across routes", () => {
     expect(output).toContain("matching /&lt;x&gt;");
   });
 });
+
+describe("renderHtmlReport routes without a measurement", () => {
+  it("lists not-exercised routes, which it left out before", () => {
+    const report = makeRunReport();
+    report.routes.push({ route: "/isr", status: "not-exercised", reason: "no revalidation driven" });
+    const html = renderHtmlReport(report);
+    expect(html).toContain("<h2>Not exercised</h2>");
+    expect(html).toContain("<code>/isr</code> — no revalidation driven");
+  });
+
+  it("lists not-selected routes and escapes them", () => {
+    const report = makeRunReport();
+    report.routes.push({ route: "/<b>", status: "not-selected", reason: "budget <over>" });
+    const html = renderHtmlReport(report);
+    expect(html).toContain("<h2>Not selected</h2>");
+    expect(html).toContain("<code>/&lt;b&gt;</code> — budget &lt;over&gt;");
+  });
+
+  it("adds neither list when every route was reached", () => {
+    const html = renderHtmlReport(makeRunReport());
+    expect(html).not.toContain("Not selected");
+    expect(html).not.toContain("Not exercised");
+  });
+
+  it("shows why a verdict is unconfirmed", () => {
+    const report = makeRunReport();
+    const route = report.routes.find((entry) => entry.status === "measured");
+    if (route?.status !== "measured") throw new Error("fixture should measure a route");
+    route.unconfirmed = "repetition 2 did not run";
+    expect(renderHtmlReport(report)).toContain("unconfirmed: repetition 2 did not run");
+  });
+});

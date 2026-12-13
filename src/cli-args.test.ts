@@ -29,6 +29,8 @@ describe("parseCliArgs", () => {
         cycles: null,
         repeat: null,
         confirmBudgetMinutes: null,
+        budgetMinutes: null,
+        all: false,
         node: null,
         requests: null,
         connections: null,
@@ -82,6 +84,8 @@ describe("parseCliArgs", () => {
       cycles: 6,
       repeat: 3,
       confirmBudgetMinutes: 45,
+      budgetMinutes: null,
+      all: false,
       node: ["/opt/node22/bin/node"],
       requests: 1000,
       connections: 20,
@@ -279,6 +283,36 @@ describe("parseCliArgs message and boundary precision", () => {
 
 describe("helpText formatting", () => {
   const help = helpText("9.9.9");
+
+  it("never runs a flag into its description", () => {
+    // `--confirm-budget <minutes>Cap, for…`: a flag as wide as the column
+    // left no space before the text.
+    const options = help.slice(help.indexOf("Options:"), help.indexOf("Exit codes:"));
+    const flagRows = options.split("\n").filter((row) => /^ {2}-/.test(row));
+    expect(flagRows.length).toBeGreaterThan(10);
+    for (const row of flagRows) {
+      // Either the description follows after two spaces, or the row is the
+      // flag alone and the description is on the next line.
+      const body = row.slice(2).trimEnd();
+      const flagAlone = /^(-\w, )?--[\w-]+( \S+)?$/.test(body);
+      expect(body.includes("  ") || flagAlone, row).toBe(true);
+    }
+    expect(options).toContain(`  --confirm-budget <minutes>\n${" ".repeat(28)}`);
+  });
+
+  it("puts a first run before the full usage, and the common flags before the rest", () => {
+    expect(help.indexOf("Start here:")).toBeLessThan(help.indexOf("Usage:"));
+    expect(help).toContain("  next-leak . --quick ");
+    const common = help.slice(help.indexOf("Options:"), help.indexOf("More options:"));
+    const rest = help.slice(help.indexOf("More options:"), help.indexOf("Exit codes:"));
+    for (const flag of ["--routes", "--quick", "--ci", "--requests", "--cycles", "--warmup", "--fail-on", "--output"]) {
+      expect(common, flag).toContain(`  ${flag} `);
+      expect(rest.split("\n").some((line) => line.startsWith(`  ${flag} `)), flag).toBe(false);
+    }
+    expect(common).not.toContain("--connections");
+    expect(rest).toContain("  --connections");
+    expect(rest).toContain("  -h, --help");
+  });
 
   it("renders aliases, argument names and descriptions on one line each", () => {
     expect(help).toContain("  --routes <list>           Only measure these routes");

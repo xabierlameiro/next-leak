@@ -111,6 +111,30 @@ describe("shownFindings", () => {
     ]);
   });
 
+  it("puts a larger new finding ahead of a smaller grown one", () => {
+    // vercel/next.js#99077 on 16.5.1: 33.1 MB of new objects were listed
+    // after a 23.1 MB LRU only because grown nodes came first.
+    const shown = shownFindings({
+      grownNodes: [finding("LRUCache", 23.1 * MB, 1)],
+      newNodes: [finding("Object", 33.1 * MB, 2, undefined, "new")],
+    });
+
+    // `index` still points into [...grownNodes, ...newNodes].
+    expect(shown.map((entry) => [entry.finding.name, entry.index])).toEqual([
+      ["Object", 1],
+      ["LRUCache", 0],
+    ]);
+  });
+
+  it("keeps the grown finding first on a tie", () => {
+    const shown = shownFindings({
+      grownNodes: [finding("grown", 5, 1)],
+      newNodes: [finding("new", 5, 2, undefined, "new")],
+    });
+
+    expect(shown.map((entry) => entry.finding.name)).toEqual(["grown", "new"]);
+  });
+
   it("ignores a link to a finding that was not kept", () => {
     const shown = shownFindings({
       grownNodes: [finding("orphan", 5, 1, 999)],

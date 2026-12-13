@@ -48,9 +48,9 @@ export function measurementOptionsFrom(
 }
 
 /**
- * The load the self-check plants its leak under: the run's own. It used to
- * read the flags and miss `--quick`, so a quick run was vouched for by 5000
- * requests and 30 s of idle a cycle, eight times over.
+ * The load the self-check plants its leak under: the run's own, presets such
+ * as `--quick` included, so a run is vouched for under the load it measures
+ * with.
  */
 export function selfCheckOptionsFrom(
   options: CliRunOptions
@@ -65,4 +65,29 @@ export function selfCheckOptionsFrom(
     ...(maxOldSpaceMb !== undefined && { maxOldSpaceMb }),
     ...(cycles !== undefined && { cycles }),
   };
+}
+
+/** Minutes a `--quick` or `--ci` run may take when no `--budget` says otherwise. */
+export const DEFAULT_BUDGET_MINUTES = 30;
+
+/**
+ * The time budget of a run in minutes, or null for none.
+ *
+ * Measured 2026-12-09 with `--quick`: mui/material-ui docs (522 routes) printed
+ * 3.8-10.8 h and did 21 routes in ~25 min; supabase www (104 measurable) did 6
+ * in ~26 min. A CI job cannot take hours, so the presets get a default. `--all`
+ * and `--budget 0` lift it. A run of `--routes` asked for exactly those routes,
+ * so only an explicit `--budget` limits it.
+ */
+export function budgetMinutesFor(options: CliRunOptions): number | null {
+  if (options.all) {
+    return null;
+  }
+  if (options.budgetMinutes !== null) {
+    return options.budgetMinutes > 0 ? options.budgetMinutes : null;
+  }
+  if (options.routes !== null) {
+    return null;
+  }
+  return options.quick || options.ci ? DEFAULT_BUDGET_MINUTES : null;
 }

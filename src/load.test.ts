@@ -1,6 +1,6 @@
 import http from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
-import { describeUnprerenderedParams, LoadError, runLoadPhase, slowRouteNote } from "./load.js";
+import { createLoadProgress, diagnoseFailure, describeServerError, describeUnprerenderedParams, lastLogged, loggedForDigest, LoadError, runLoadPhase, slowRouteNote, usefulLogLine } from "./load.js";
 
 let server: http.Server | undefined;
 
@@ -39,6 +39,26 @@ describe("runLoadPhase", () => {
     expect(result.ok2xx).toBe(50);
     expect(result.non2xx).toBe(0);
     expect(seen).toBe(50);
+  }, 30_000);
+
+  it("stops where stopWhen says so and returns what it has, without the failure of the requests never sent", async () => {
+    const port = await listen((_req, res) => {
+      setTimeout(() => res.end("ok"), 20);
+    });
+    const asked: number[] = [];
+    const result = await runLoadPhase({
+      url: `http://127.0.0.1:${port}/`,
+      amount: 100_000,
+      connections: 2,
+      stopWhen: (answered) => {
+        asked.push(answered);
+        return answered >= 5;
+      },
+    });
+    expect(result.stopped).toBe(true);
+    expect(result.ok2xx).toBeGreaterThanOrEqual(5);
+    expect(result.ok2xx).toBeLessThan(100_000);
+    expect(asked.length).toBeGreaterThan(0);
   }, 30_000);
 
   // Regression: autocannon can report requests as sent with zero recorded
@@ -424,7 +444,7 @@ describe("saturation is not the same as a broken route", () => {
     }).catch((error: unknown) => error);
 
     const message = (failure as LoadError).message;
-    expect(message).toContain("answered with errors under load");
+    expect(message).toContain("the route answers 500: it threw on the server");
     expect(message).not.toContain("--connections");
   });
 
@@ -496,7 +516,7 @@ describe("a closed param set is not a broken route", () => {
     }).catch((cause: unknown) => cause);
 
     const message = (failure as LoadError).message;
-    expect(message).toContain("fault in the route");
+    expect(message).toContain("the route answers 500: it threw on the server");
     expect(message).not.toContain("never prerendered");
   });
 
@@ -617,5 +637,505 @@ describe("describeUnprerenderedParams", () => {
     const message = await describeUnprerenderedParams(`http://127.0.0.1:${port}/post-{n%5}`);
 
     expect(message).toContain("never prerendered");
+  });
+});
+
+type Arrived = { method: string; url: string; body: string; headers: http.IncomingHttpHeaders };
+
+/**
+ * Answers every request once its body has arrived in full, and keeps what
+ * came: read from the server's side, because what autocannon was asked to send
+ * and what a parser on the other end of the socket makes of it are two things.
+ */
+function recording(seen: Arrived[], answer: (arrived: Arrived) => number = () => 200): http.RequestListener {
+  return (req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (chunk: Buffer) => chunks.push(chunk));
+    req.on("end", () => {
+      const arrived = {
+        method: req.method ?? "",
+        url: req.url ?? "",
+        body: Buffer.concat(chunks).toString("utf8"),
+        headers: req.headers,
+      };
+      seen.push(arrived);
+      res.statusCode = answer(arrived);
+      res.end("ok");
+    });
+  };
+}
+
+// A handler that only exports POST answers 405 to a GET, and its leak sits
+// behind the body it parses: neither is reachable with the request every
+// route used to get.
+describe("method and body", () => {
+  it("sends the configured method and body with every request, with its length in bytes", async () => {
+    const seen: Arrived[] = [];
+    const port = await listen(recording(seen));
+    // Non-ASCII on purpose: a length counted in characters would cut it short.
+    const body = '{"name":"ñandú"}';
+
+    const result = await runLoadPhase({
+      url: `http://127.0.0.1:${port}/api/items`,
+      amount: 20,
+      connections: 4,
+      headers: { "content-type": "application/json" },
+      request: { method: "POST", body },
+    });
+
+    expect(result.ok2xx).toBe(20);
+    expect(seen).toHaveLength(20);
+    for (const arrived of seen) {
+      expect(arrived.method).toBe("POST");
+      expect(arrived.url).toBe("/api/items");
+      expect(arrived.body).toBe(body);
+      expect(arrived.headers["content-length"]).toBe(String(Buffer.byteLength(body)));
+      expect(arrived.headers["content-type"]).toBe("application/json");
+    }
+  }, 30_000);
+
+  it("sends a method that carries no body without one", async () => {
+    const seen: Arrived[] = [];
+    const port = await listen(recording(seen));
+
+    await runLoadPhase({
+      url: `http://127.0.0.1:${port}/api/items/7`,
+      amount: 6,
+      connections: 2,
+      request: { method: "DELETE" },
+    });
+
+    expect(seen.map((arrived) => arrived.method)).toEqual(Array(6).fill("DELETE"));
+    expect(seen.every((arrived) => arrived.body === "" && arrived.headers["content-length"] === undefined)).toBe(
+      true
+    );
+  }, 30_000);
+
+  it("still sends a bare GET when no request is configured", async () => {
+    const seen: Arrived[] = [];
+    const port = await listen(recording(seen));
+
+    await runLoadPhase({ url: `http://127.0.0.1:${port}/plain`, amount: 6, connections: 2 });
+
+    expect(seen.map((arrived) => arrived.method)).toEqual(Array(6).fill("GET"));
+    expect(seen.every((arrived) => arrived.body === "" && arrived.headers["content-length"] === undefined)).toBe(
+      true
+    );
+  }, 30_000);
+
+  it("gives every request its own body when the body carries {n}", async () => {
+    const seen: Arrived[] = [];
+    const port = await listen(recording(seen));
+
+    const result = await runLoadPhase({
+      url: `http://127.0.0.1:${port}/api/items`,
+      amount: 25,
+      connections: 5,
+      request: { method: "POST", body: '{"name":"x-{n}","tag":"ñ"}' },
+    });
+
+    expect(result.ok2xx).toBe(25);
+    const names = seen.map((arrived) => (JSON.parse(arrived.body) as { name: string; tag: string }).name);
+    expect(new Set(names).size).toBe(25);
+    expect(names.every((name) => /^x-.+/.test(name) && !name.includes("{n}"))).toBe(true);
+    // The id written in is longer than the marker it replaces. A length left
+    // at the template's would hand the server a body cut off mid-JSON.
+    for (const arrived of seen) {
+      expect(arrived.headers["content-length"]).toBe(String(Buffer.byteLength(arrived.body)));
+      expect((JSON.parse(arrived.body) as { tag: string }).tag).toBe("ñ");
+    }
+  }, 30_000);
+
+  it("writes the same id in the path and the body of one request", async () => {
+    const seen: Arrived[] = [];
+    const port = await listen(recording(seen));
+
+    await runLoadPhase({
+      url: `http://127.0.0.1:${port}/api/items/item-{n}`,
+      amount: 15,
+      connections: 3,
+      request: { method: "PUT", body: '{"id":"item-{n}"}' },
+    });
+
+    expect(new Set(seen.map((arrived) => arrived.url)).size).toBe(15);
+    for (const arrived of seen) {
+      expect(arrived.method).toBe("PUT");
+      expect(arrived.url).toBe(`/api/items/${(JSON.parse(arrived.body) as { id: string }).id}`);
+    }
+  }, 30_000);
+
+  it("cycles a body through exactly N values when it carries {n%N}", async () => {
+    const seen: Arrived[] = [];
+    const port = await listen(recording(seen));
+
+    const result = await runLoadPhase({
+      url: `http://127.0.0.1:${port}/api/items?source=load`,
+      amount: 20,
+      connections: 4,
+      request: { method: "POST", body: '{"key":"k-{n%4}"}' },
+    });
+
+    expect(result.ok2xx).toBe(20);
+    const counts = new Map<string, number>();
+    for (const arrived of seen) {
+      expect(arrived.method).toBe("POST");
+      // The path is not the varying part and must arrive whole.
+      expect(arrived.url).toBe("/api/items?source=load");
+      counts.set(arrived.body, (counts.get(arrived.body) ?? 0) + 1);
+    }
+    expect([...counts.keys()].sort()).toEqual(['{"key":"k-0"}', '{"key":"k-1"}', '{"key":"k-2"}', '{"key":"k-3"}']);
+    expect([...counts.values()]).toEqual([5, 5, 5, 5]);
+  }, 30_000);
+
+  it("moves a bounded path and a bounded body together", async () => {
+    const seen: Arrived[] = [];
+    const port = await listen(recording(seen));
+
+    await runLoadPhase({
+      url: `http://127.0.0.1:${port}/api/items/{n%3}`,
+      amount: 12,
+      connections: 3,
+      request: { method: "PATCH", body: "value-{n%3}" },
+    });
+
+    expect(new Set(seen.map((arrived) => arrived.url))).toEqual(
+      new Set(["/api/items/0", "/api/items/1", "/api/items/2"])
+    );
+    for (const arrived of seen) {
+      expect(arrived.body).toBe(`value-${arrived.url.slice(-1)}`);
+    }
+  }, 30_000);
+
+  it("keeps a unique path unique while the body cycles", async () => {
+    const seen: Arrived[] = [];
+    const port = await listen(recording(seen));
+
+    await runLoadPhase({
+      url: `http://127.0.0.1:${port}/api/items/{n}`,
+      amount: 12,
+      connections: 3,
+      request: { method: "POST", body: "shard-{n%2}" },
+    });
+
+    expect(new Set(seen.map((arrived) => arrived.url)).size).toBe(12);
+    expect(seen.every((arrived) => !arrived.url.includes("%7B") && !arrived.url.includes("{"))).toBe(true);
+    expect(new Set(seen.map((arrived) => arrived.body))).toEqual(new Set(["shard-0", "shard-1"]));
+  }, 30_000);
+
+  it("sends the method and body to each of a list of paths", async () => {
+    const seen: Arrived[] = [];
+    const port = await listen(recording(seen));
+
+    await runLoadPhase({
+      url: `http://127.0.0.1:${port}/ignored`,
+      amount: 8,
+      connections: 2,
+      paths: ["/api/a", "/api/b"],
+      request: { method: "POST", body: "v-{n%2}" },
+    });
+
+    expect(seen).toHaveLength(8);
+    for (const arrived of seen) {
+      expect(arrived.method).toBe("POST");
+      expect(arrived.body).toBe(arrived.url === "/api/a" ? "v-0" : "v-1");
+    }
+  }, 30_000);
+});
+
+// The explanation of a failed phase comes from one more request. Sent as a
+// GET, it describes the answer of a handler the load never called.
+describe("a failed phase is explained with the request the load sent", () => {
+  it("names the config key for the method when the route answers 405", async () => {
+    const seen: Arrived[] = [];
+    const port = await listen(recording(seen, () => 405));
+
+    await expect(
+      runLoadPhase({ url: `http://127.0.0.1:${port}/api/items`, amount: 20, connections: 2 })
+    ).rejects.toMatchObject({
+      notAFault:
+        "the route answers 405 to GET: it has no GET handler to measure — name the method it does " +
+        'export, and the body it reads, under "requests" in next-leak.config.json',
+    });
+  }, 30_000);
+
+  it("names the method that was refused when it was not GET", async () => {
+    const seen: Arrived[] = [];
+    const port = await listen(recording(seen, () => 405));
+
+    await expect(
+      runLoadPhase({
+        url: `http://127.0.0.1:${port}/api/items`,
+        amount: 20,
+        connections: 2,
+        request: { method: "PUT", body: "{}" },
+      })
+    ).rejects.toMatchObject({ notAFault: expect.stringContaining("answers 405 to PUT: it has no PUT handler") });
+    // 20 from the load and the one that asked why, every one of them a PUT.
+    expect(seen).toHaveLength(21);
+    expect(seen.every((arrived) => arrived.method === "PUT" && arrived.body === "{}")).toBe(true);
+  }, 30_000);
+
+  it("asks why with the load's method, so a GET handler's answer is not the one explained", async () => {
+    const seen: Arrived[] = [];
+    // The GET handler is public; the POST one wants a session.
+    const port = await listen(recording(seen, (arrived) => (arrived.method === "POST" ? 401 : 200)));
+
+    await expect(
+      runLoadPhase({
+        url: `http://127.0.0.1:${port}/api/items`,
+        amount: 20,
+        connections: 2,
+        headers: { "content-type": "application/json" },
+        request: { method: "POST", body: '{"name":"x-{n%3}"}' },
+      })
+    ).rejects.toMatchObject({ notAFault: expect.stringContaining("answers 401: it wants credentials") });
+    const why = seen.at(-1);
+    expect(why?.method).toBe("POST");
+    // Markers resolved, as in the probe path: never a literal `{n%3}` planted in the app.
+    expect(why?.body).toBe('{"name":"x-0"}');
+    expect(why?.headers["content-type"]).toBe("application/json");
+  }, 30_000);
+
+  it("points at the body, not the query string, when a route with a body answers 400", async () => {
+    const port = await listen((_req, res) => {
+      res.statusCode = 400;
+      res.end('{"error":"name is required"}');
+    });
+
+    await expect(
+      runLoadPhase({
+        url: `http://127.0.0.1:${port}/api/items`,
+        amount: 20,
+        connections: 2,
+        request: { method: "POST", body: "{}" },
+      })
+    ).rejects.toMatchObject({
+      notAFault:
+        "the route answers 400: it rejects the request as sent, most often for its body — check the " +
+        '"body" this route has under "requests" in next-leak.config.json, and the content-type it ' +
+        'expects under "headers". It said: {"error":"name is required"}',
+    });
+  }, 30_000);
+
+  it("probes for a closed param set with the route's own method and headers", async () => {
+    const seen: Arrived[] = [];
+    // Only the POST handler tells a known id from an unknown one.
+    const port = await listen(
+      recording(seen, (arrived) => {
+        if (arrived.method !== "POST") {
+          return 405;
+        }
+        return arrived.url.endsWith("/item-0") ? 200 : 404;
+      })
+    );
+    const url = `http://127.0.0.1:${port}/api/items/item-{n}`;
+
+    expect(await describeUnprerenderedParams(url)).toBeNull();
+    const message = await describeUnprerenderedParams(url, { method: "POST", body: '{"v":"{n}"}' }, { "x-probe": "1" });
+
+    expect(message).toContain("answers 404 for params it never prerendered");
+    const posts = seen.filter((arrived) => arrived.method === "POST");
+    expect(posts.map((arrived) => arrived.url).sort()).toEqual(["/api/items/item-0", "/api/items/item-999999"]);
+    expect(posts.every((arrived) => arrived.body === '{"v":"0"}' && arrived.headers["x-probe"] === "1")).toBe(true);
+  }, 30_000);
+});
+
+// Measured: lobe-chat without KEY_VAULTS_SECRET answered 500 on 34 routes and
+// each failure said only that the route was at fault; supabase www and
+// ai-chatbot answered 500 for a service that was not configured.
+describe("a route that answers 5xx or 404 says what it answered", () => {
+  const fail = async (port: number, extra: object = {}) =>
+    (await runLoadPhase({ url: `http://127.0.0.1:${port}/api/x`, amount: 20, connections: 2, ...extra }).catch(
+      (cause: unknown) => cause
+    )) as LoadError;
+
+  it("quotes a JSON body and names the usual causes for a 500", async () => {
+    const port = await listen((_req, res) => {
+      res.statusCode = 500;
+      res.end('{"error":"API configuration error"}');
+    });
+    const failure = await fail(port);
+    expect(failure).toBeInstanceOf(LoadError);
+    expect(failure.message).toContain(
+      '— the route answers 500: it threw on the server, and the usual causes are an environment variable or a service (a database, an API key) this run did not have'
+    );
+    expect(failure.message).toContain('. It said: {"error":"API configuration error"}');
+    expect(failure.message).not.toContain("fault in the route");
+    // A server error is a failure, never a quiet skip.
+    expect(failure.notAFault).toBeUndefined();
+  });
+
+  it("does not quote an HTML body", async () => {
+    const port = await listen((_req, res) => {
+      res.statusCode = 500;
+      res.end("<html><body>Internal Server Error</body></html>");
+    });
+    const failure = await fail(port);
+    expect(failure.message).toContain("the route answers 500");
+    expect(failure.message).not.toContain("It said");
+    expect(failure.message).not.toContain("<html>");
+  });
+
+  it("appends the last line the server logged", async () => {
+    const port = await listen((_req, res) => {
+      res.statusCode = 500;
+      res.end("{}");
+    });
+    const failure = await fail(port, {
+      serverLog: () => "boot ok\nError: KEY_VAULTS_SECRET is not set\n\n",
+    });
+    expect(failure.message).toContain(". The server logged: Error: KEY_VAULTS_SECRET is not set");
+    expect(failure.message).not.toContain("boot ok");
+  });
+
+  it("names the path a 404 was asked for and where to give it params", async () => {
+    const port = await listen((_req, res) => {
+      res.statusCode = 404;
+      res.end("not found");
+    });
+    const failure = await fail(port);
+    expect(failure.message).toContain("— the route answers 404 to /api/x: nothing is served at that path");
+    expect(failure.message).toContain('needs its path under "routes" in next-leak.config.json');
+    expect(failure.message).toContain(". It said: not found");
+    expect(failure.notAFault).toBeUndefined();
+  });
+
+  it("prefers the 5xx answer over --connections when the idle route fails alone", async () => {
+    // ai-chatbot: 0.3 s 500 when idle, timeouts under load. Here the first
+    // requests hang (load) and the later probe gets the 500.
+    let seen = 0;
+    const port = await listen((_req, res) => {
+      seen += 1;
+      if (seen <= 8) {
+        return; // never answers: a timeout
+      }
+      res.statusCode = 500;
+      res.end("db down");
+    });
+    const failure = await fail(port, { amount: 8, connections: 4 });
+    expect(failure.message).toContain("the route answers 500");
+    expect(failure.message).toContain(". It said: db down");
+    expect(failure.message).not.toContain("--connections");
+  }, 60_000);
+});
+
+describe("loggedForDigest", () => {
+  const block = (message: string, digest: string) =>
+    [`⨯ ${message}`, "    at a (x.js:1:1)", "    at b (y.js:2:2) {", `  digest: '${digest}'`, "}", ""].join("\n");
+  it("quotes the message logged with the digest, not another error's", () => {
+    const log = block("Error: first", "111") + block("Error: OG_IMAGE_SECRET is not configured", "222");
+    expect(loggedForDigest(() => log, "222")).toBe(". The server logged: Error: OG_IMAGE_SECRET is not configured");
+    expect(loggedForDigest(() => log, "111")).toBe(". The server logged: Error: first");
+  });
+  it("appends nothing when the digest is not in the log", () => {
+    expect(loggedForDigest(() => block("Error: x", "111"), "11")).toBe("");
+    expect(loggedForDigest(() => "", "111")).toBe("");
+    expect(loggedForDigest(undefined, "111")).toBe("");
+  });
+});
+
+describe("lastLogged", () => {
+  const log = (text: string) => () => text;
+  it("quotes the error line of the multi-line object Next prints, not its closing brace", () => {
+    const text = [
+      "⨯ Error: OG_IMAGE_SECRET is not configured",
+      "    at GET (/app/.next/server/app/feed.xml/route.js:1:1)",
+      "    at ... {",
+      "  digest: '123'",
+      "}",
+      "",
+    ].join("\n");
+    expect(lastLogged(log(`\u001b[31m${text}\u001b[0m`))).toBe(". The server logged: Error: OG_IMAGE_SECRET is not configured");
+  });
+  it("quotes a plain single line", () => {
+    expect(lastLogged(log("listen failed\n"))).toBe(". The server logged: listen failed");
+  });
+  it("appends nothing for only brackets or a stack trace", () => {
+    expect(lastLogged(log("{\n  [\n]\n}\n"))).toBe("");
+    expect(lastLogged(log("    at a (x.js:1:1)\n    at b (y.js:2:2)\n"))).toBe("");
+    expect(lastLogged(undefined)).toBe("");
+  });
+});
+
+describe("a 5xx on a revalidation-driven request", () => {
+  it("says the route was asked to re-render and a plain request may be served the copy", () => {
+    const message = describeServerError({ status: 500, body: "", location: null }, undefined, {
+      "x-prerender-revalidate": "id",
+    });
+    expect(message).toContain("x-prerender-revalidate");
+    expect(message).toContain("prerendered copy");
+    expect(describeServerError({ status: 500, body: "", location: null }, undefined)).not.toContain("prerendered copy");
+  });
+});
+
+describe("usefulLogLine on a printed error object", () => {
+  it("quotes the error, not the last property of the object", () => {
+    const log = "[auth][error] AdapterError: connect ECONNREFUSED 127.0.0.1:5432\n  at connect (pg.js:1:1)\n{\n  type: 'AdapterError',\n  provider: 'guest'\n}\n";
+    expect(usefulLogLine(log)).toBe("[auth][error] AdapterError: connect ECONNREFUSED 127.0.0.1:5432");
+  });
+
+  it("takes the first line of the last block when no line carries an error marker", () => {
+    expect(usefulLogLine("guest sign-in failed {\n  provider: 'guest'\n}\n")).toBe("guest sign-in failed {");
+  });
+
+  it("finds an error marker after a prefix", () => {
+    expect(usefulLogLine("⨯ [TypeError: fetch failed]\n  provider: 'guest'\n}")).toBe("[TypeError: fetch failed]");
+  });
+});
+
+describe("diagnoseFailure on timeouts", () => {
+  const timedOut = { sent: 2000, ok2xx: 0, non2xx: 0, errors: 2000, timeouts: 2000, durationSeconds: 30 };
+
+  it("explains a revalidation-driven route by its renders, not by the app", () => {
+    const text = diagnoseFailure(timedOut, {
+      url: "http://x/docs/a",
+      amount: 2000,
+      connections: 100,
+      revalidationDriven: true,
+      renderMs: 230,
+    });
+    expect(text).toBe(
+      " — the failures are timeouts, and this route is driven through revalidation: every request " +
+        "carries x-prerender-revalidate and re-renders the page (one such render took 230 ms), which is " +
+        "what is measured and not a fault of the app. Lower --connections (currently 100; 10 usually " +
+        "fits) or --requests"
+    );
+  });
+
+  it("leaves the existing advice for a route that is not driven", () => {
+    const text = diagnoseFailure(timedOut, { url: "http://x/a", amount: 2000, connections: 100 });
+    expect(text).toContain("so the load may simply be more than the app or something it calls can serve");
+    expect(text).not.toContain("revalidation");
+  });
+});
+
+describe("createLoadProgress", () => {
+  const make = (amount: number) => {
+    let nowMs = 1_000_000;
+    const lines: string[] = [];
+    const progress = createLoadProgress({ label: "cycle 1 load", amount, now: () => nowMs, emit: (m) => lines.push(m) });
+    return { lines, progress, at: (ms: number) => (nowMs = 1_000_000 + ms) };
+  };
+
+  it("prints nothing for a phase shorter than a minute", () => {
+    const { lines, progress, at } = make(5000);
+    for (let second = 1; second < 60; second += 1) {
+      at(second * 1000);
+      progress.tick(second * 100);
+    }
+    expect(lines).toEqual([]);
+  });
+
+  it("prints with the rate and the projection, at most once a minute", () => {
+    const { lines, progress, at } = make(8000);
+    for (let second = 1; second <= 180; second += 1) {
+      at(second * 1000);
+      progress.tick(second * 10);
+    }
+    expect(lines).toEqual([
+      "cycle 1 load: 600 of 8000 requests answered in 60s (10.0 req/s), about 13 min for the phase at that rate",
+      "cycle 1 load: 1200 of 8000 requests answered in 120s (10.0 req/s), about 13 min for the phase at that rate",
+      "cycle 1 load: 1800 of 8000 requests answered in 180s (10.0 req/s), about 13 min for the phase at that rate",
+    ]);
   });
 });

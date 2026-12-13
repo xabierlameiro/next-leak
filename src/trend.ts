@@ -330,7 +330,45 @@ function hitsCeiling(growingCycles: number, flatCycles: number): boolean {
   return flatCycles >= Math.max(CEILING_MIN_FLAT_CYCLES, growingCycles);
 }
 
-function hasArrivedWithoutResuming(deltas: readonly number[], minGrowth: number): boolean {
+/**
+ * Folds a small negative dip into the cycle after it.
+ *
+ * A dip under the gate is collector noise, not a stop. Measured on the
+ * /tags/[tag]/page/[page] route of tailwind-nextjs-starter-blog on Next
+ * 15.5.12, 2026-12-08, at 2000 requests per cycle: deltas of 1451, 463, 247,
+ * −99, 294, 326 and 46 KiB were reported `leak` on two of four `--quick` runs
+ * and `saturating` on every longer one. The −99 is not a pause: growth after it
+ * is far below the first cycle and keeps slowing, where #95094 drops from its
+ * full rate to a flat zero. Netted against the 294 that follows it, it is a
+ * 195 KiB cycle, and no stop is left to resume from. Only a dip that follows a
+ * cycle already under the gate counts: the corpus' 97938-16.3.6-node22-b dips
+ * by 27 KiB after a 943 KiB cycle and keeps leaking. A flat zero, or a dip as
+ * large as the gate, is still a stop.
+ */
+function netNoiseDips(deltas: readonly number[], minGrowth: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < deltas.length; i += 1) {
+    const delta = deltas[i] as number;
+    const next = deltas[i + 1];
+    const before = deltas[i - 1];
+    if (
+      delta < 0 &&
+      -delta < minGrowth &&
+      next !== undefined &&
+      before !== undefined &&
+      before < minGrowth
+    ) {
+      out.push(delta + next);
+      i += 1;
+    } else {
+      out.push(delta);
+    }
+  }
+  return out;
+}
+
+function hasArrivedWithoutResuming(rawDeltas: readonly number[], minGrowth: number): boolean {
+  const deltas = netNoiseDips(rawDeltas, minGrowth);
   const stop = deltas.findIndex((delta) => delta <= 0);
   if (stop === -1) {
     return true;

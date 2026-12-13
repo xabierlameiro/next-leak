@@ -6,6 +6,7 @@ import type { HeapSample } from "./control-server.js";
 import { classifyTrend, type TrendResult, type TrendVerdict } from "./trend.js";
 import { alikeNote, enclosingNote, shownFindings } from "./finding-selection.js";
 import { nodeComparisonText } from "./node-comparison.js";
+import { stoppedByPreflight } from "./preflight.js";
 import { stoppedForSecurityUpgrade } from "./security-stop.js";
 import {
   effectiveVerdict,
@@ -95,6 +96,14 @@ function roomierHeapLines(route: MeasuredRouteView, runLimitMb: number): string[
 
 /** Says when a route got less concurrency than the rest of the run, and what that costs. */
 function slowRouteLines(route: MeasuredRouteView): string[] {
+  if (route.connections !== undefined && route.slowStartRenderMs !== undefined) {
+    return [
+      `      loaded with ${route.connections} connections: one revalidation-driven render took ` +
+        `${route.slowStartRenderMs} ms, so 100 would queue each request past the 10 s request ` +
+        `timeout. Retained growth reads the same; peaks under load are lower than they would be ` +
+        `at full concurrency`,
+    ];
+  }
   return route.connections === undefined
     ? []
     : [
@@ -116,6 +125,13 @@ function slowRouteLines(route: MeasuredRouteView): string[] {
  * builds created 1.95 timers per request each when driven, and 3.80 and 0.99
  * when not. Whichever path ran, the reader has to be told which one.
  */
+/** Where the request path came from when the running app showed it, not the config or the build. */
+function sourceLines(route: MeasuredRouteView): string[] {
+  return route.requestPathFrom === undefined
+    ? []
+    : [`      measured at ${route.requestPath} (${route.requestPathFrom}): no config or prerender entry named a path for it`];
+}
+
 function revalidationLines(route: MeasuredRouteView): string[] {
   if (route.servedFromIsrCache !== true) {
     return [];
@@ -197,11 +213,20 @@ function nodeVersionLines(route: MeasuredRouteView): string[] {
   return text === null ? [] : [`      ${text}`];
 }
 
-function cacheLines(route: MeasuredRouteView): string[] {
+function cacheLines(route: MeasuredRouteView, minGrowthPerCycle: number): string[] {
   const lines: string[] = [];
   if (route.trend.verdict === "saturating") {
+    // Measured: react.dev `saturating` at +0.07 MB/cycle, nodejs.org three at
+    // +0.11..+0.12, supabase www five at +0.08..+0.31, while the footer prints
+    // the minimum growth a cycle must retain. Without this a reader cannot
+    // tell those do not count.
+    const underGate =
+      route.trend.growthPerCycle < minGrowthPerCycle
+        ? ` (${(route.trend.growthPerCycle / MB).toFixed(2)} MB/cycle, under the ` +
+          `${(minGrowthPerCycle / 1024).toFixed(0)} KiB/cycle growth gate this run measures against)`
+        : "";
     lines.push(
-      `      growth is decelerating, not linear — the shape of a bounded store ` +
+      `      growth is decelerating, not linear${underGate} — the shape of a bounded store ` +
         `filling up rather than memory going missing`
     );
   }
@@ -274,6 +299,17 @@ function abandonLines(route: MeasuredRouteView): string[] {
       : `      cut ${route.abandon.afterMs}ms after the first byte, so the cut ` +
         `lands mid-stream`,
   ];
+}
+
+/**
+ * The method, when it was not GET. A curve belongs to the handler that
+ * produced it, and a route can export several: without this line the report
+ * reads as a measurement of the one a browser would have reached.
+ */
+function methodLines(route: MeasuredRouteView): string[] {
+  return route.method === undefined
+    ? []
+    : [`      requested with ${route.method}, as "requests" sets it in next-leak.config.json`];
 }
 
 function confidenceLines(route: MeasuredRouteView): string[] {
@@ -419,6 +455,11 @@ function securityStopLines(reason: string): string[] {
   ];
 }
 
+/** What follows a verdict whose confirming repetition did not run. */
+export function unconfirmedSuffix(route: { unconfirmed?: string | undefined }): string {
+  return route.unconfirmed === undefined ? "" : ` unconfirmed: ${route.unconfirmed}`;
+}
+
 function routeLines(route: RouteReport, parameters: RunParameters): string[] {
   if (route.status === "skipped") {
     return [`  – ${route.route}  skipped: ${route.reason}`];
@@ -430,6 +471,11 @@ function routeLines(route: RouteReport, parameters: RunParameters): string[] {
   // the flat curve it would have produced says nothing about the app.
   if (route.status === "not-exercised") {
     return [`  – ${route.route}  not exercised: ${route.reason}`];
+  }
+  // Counted in the coverage line instead: at hundreds of routes a line each
+  // would bury the ones that were measured.
+  if (route.status === "not-selected") {
+    return [];
   }
   // A process that could not survive its own load leaked, and says so with the
   // same word as any other leak. The curve is shown truncated because it is:
@@ -454,16 +500,18 @@ function routeLines(route: RouteReport, parameters: RunParameters): string[] {
       ? ""
       : `  (resolved at ${route.resolvedWithCycles} cycles)`;
   return [
-    `  ${VERDICT_ICON[verdict]} ${route.route}  ${verdict}  (${formatGrowth(
+    `  ${VERDICT_ICON[verdict]} ${route.route}  ${verdict}${unconfirmedSuffix(route)}  (${formatGrowth(
       route.growthPer1000Requests
     )})  heap ${curve}${resolved}`,
     ...repetitionLines(route),
     ...nodeVersionLines(route),
     ...slowRouteLines(route),
     ...roomierHeapLines(route, parameters.maxOldSpaceMb),
+    ...sourceLines(route),
     ...revalidationLines(route),
-    ...cacheLines(route),
+    ...cacheLines(route, parameters.minGrowthPerCycle),
     ...pressureLines(verdict, route.trend),
+    ...methodLines(route),
     ...abandonLines(route),
     ...confidenceLines(route),
     ...memorySourceLines(route, verdict),
@@ -526,7 +574,7 @@ export function coverageLine(report: RunReport): string {
   if (measured === total) {
     return `measured all ${total} discovered route(s)`;
   }
-  const breakdown = (["skipped", "not-exercised", "failed"] as const)
+  const breakdown = (["skipped", "not-exercised", "failed", "not-selected"] as const)
     .map((status) => ({
       status,
       count: report.routes.filter((route) => route.status === status).length,
@@ -534,7 +582,12 @@ export function coverageLine(report: RunReport): string {
     .filter((entry) => entry.count > 0)
     .map((entry) => `${entry.count} ${entry.status.replace("-", " ")}`)
     .join(", ");
-  return `measured ${measured} of ${total} discovered route(s) — ${breakdown}; the rest is not a verdict about your app`;
+  // Routes the run chose not to reach are not a failure to measure them, and
+  // the way to get a verdict for them is a flag, so the line says which.
+  const budget = report.routes.some((route) => route.status === "not-selected")
+    ? " (budget): --all measures them"
+    : "";
+  return `measured ${measured} of ${total} discovered route(s) — ${breakdown}${budget}; the rest is not a verdict about your app`;
 }
 
 /**
@@ -610,7 +663,48 @@ function harnessLine(report: RunReport): string[] {
   ];
 }
 
+const STOPPED_ROUTES_SHOWN = 3;
+
+/**
+ * The console report of a run the preflight stopped because no route answers.
+ * Measured 2026-12-09 on lobe-chat without KEY_VAULTS_SECRET: the cause was
+ * printed once, then 34 lines repeated its ~400 characters, a `judged over`
+ * line for a run that judged nothing and a sample-params block for routes that
+ * would not answer either way. The causes are already printed above; this is
+ * how many routes each one covers. run.json and the reports keep every route.
+ */
+function stoppedLines(report: RunReport): string[] {
+  const groups = new Map<string, string[]>();
+  for (const route of report.routes) {
+    if (route.status === "failed" || (route.status === "skipped" && route.reason.startsWith("the route "))) {
+      // Redirects differ only by the query they carry: group them by the rest.
+      const key = route.reason.replace(/"[^"]*"/g, "");
+      groups.set(key, [...(groups.get(key) ?? []), route.route]);
+    }
+  }
+  const lines = [...groups.values()]
+    .sort((a, b) => b.length - a.length)
+    .map(
+      (routes) =>
+        `${routes.length === 1 ? "1 route" : `${routes.length} routes`} (${routes.slice(0, STOPPED_ROUTES_SHOWN).join(", ")}` +
+        `${routes.length > STOPPED_ROUTES_SHOWN ? ", …" : ""}): the cause is printed above`
+    );
+  return [
+    `next-leak — ${report.appDir}${report.server === "dev" ? " · next dev" : ""}`,
+    "",
+    "no route answers 2xx, so nothing was measured",
+    ...lines,
+    "",
+    coverageLine(report),
+    `snapshots and run.json: ${report.workDir}`,
+    `report: ${report.bundle.htmlReport}`,
+  ];
+}
+
 export function formatReport(report: RunReport): string {
+  if (stoppedByPreflight.has(report)) {
+    return terminalSafe(stoppedLines(report).join("\n"));
+  }
   const lines = [
     `next-leak — ${report.appDir}${report.server === "dev" ? " · next dev" : ""}`,
     ...(report.server === "dev"

@@ -11,17 +11,18 @@ on:
         description: Tag to publish (e.g. v0.1.1)
         required: true
 
-permissions:
-  contents: write
-  pull-requests: write
-  # OIDC for npm trusted publishing — no long-lived token anywhere.
-  id-token: write
+# Nothing at the workflow level: each job asks for what it needs.
+permissions: {}
 
 concurrency: release-${{ github.ref }}
 
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    permissions:
+      # Opens and updates the release pull request, tags and creates the release.
+      contents: write
+      pull-requests: write
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
@@ -38,7 +39,7 @@ jobs:
       # .release-please-manifest.json. The release type still says `node` —
       # it just lives in the config file now, where the rest of the settings
       # can be seen and honoured alongside it.
-      - uses: googleapis/release-please-action@v5
+      - uses: googleapis/release-please-action@21a2b05a5faf3c5fea4996318c611f7d506ce848 # v5
         id: release
 
   publish:
@@ -47,17 +48,85 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      # OIDC for npm trusted publishing — no long-lived token anywhere.
       id-token: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ inputs.tag || needs.release-please.outputs.tag_name }}
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
-      - run: npm install -g npm@latest
       - run: pnpm install --frozen-lockfile
+      # Trusted publishing needs npm 11.5.1 or later; Node 24 has shipped that
+      # since 24.5.0, so the bundled npm is used as it comes.
       - run: npm --version
       - run: npm publish --access public
+
+  # A separate job on purpose: nothing here can stop or undo the publish above.
+  # It attaches the tarball npm serves, and a signed provenance statement for
+  # it, to the GitHub release, so the release can be checked without npm.
+  release-assets:
+    needs: [release-please, publish]
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      # Upload the assets to the release.
+      contents: write
+      # Sign the provenance statement and store it.
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download the published tarball
+        run: |
+          # npm keeps a new version "being processed" after a publish: 0.32.0 was
+          # still not served five minutes later, which is where this gave up.
+          for attempt in $(seq 1 60); do
+            if npm pack "next-leak@${TAG#v}" --prefer-online 2>/dev/null; then exit 0; fi
+            echo "not served yet (attempt $attempt of 60)"
+            sleep 30
+          done
+          exit 1
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: next-leak-*.tgz
+      - name: Attach both to the release
+        run: |
+          tarball=$(ls next-leak-*.tgz)
+          cp "${{ steps.attest.outputs.bundle-path }}" "${tarball}.intoto.jsonl"
+          gh release upload "$TAG" "$tarball" "${tarball}.intoto.jsonl" --repo "$GITHUB_REPOSITORY" --clobber
+
+  # A pull request opened with the workflow token starts no workflow, so the
+  # release pull request never got the checks `main` requires and could only be
+  # merged by updating its branch by hand. This brings it up to date and starts
+  # CI on it; a workflow_dispatch is the one event the workflow token can raise.
+  release-pr-checks:
+    needs: release-please
+    if: github.event_name == 'push' && needs.release-please.outputs.release_created != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      # Merge `main` into the release branch when it has fallen behind.
+      contents: write
+      pull-requests: write
+      # Start CI on that branch.
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: release-please--branches--main--components--next-leak
+    steps:
+      - name: Update the release pull request and run CI on it
+        run: |
+          number=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open --json number --jq '.[0].number')
+          if [ -z "$number" ]; then
+            echo "no release pull request is open"
+            exit 0
+          fi
+          gh pr update-branch "$number" --repo "$GITHUB_REPOSITORY" || echo "already up to date"
+          sleep 15
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"

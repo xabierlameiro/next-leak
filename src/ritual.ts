@@ -14,7 +14,7 @@ import {
   type AbandonPhaseResult,
 } from "./abandon-load.js";
 import { runLoadPhase } from "./load.js";
-import { probeRequestPath } from "./route-config.js";
+import { probeInit, probeRequestPath, type RouteRequest } from "./route-config.js";
 import { answeringPaths } from "./path-probe.js";
 import { inspectRender, RenderRedirect } from "./render-check.js";
 import { explainMissingStandaloneFile } from "./standalone-files.js";
@@ -50,16 +50,90 @@ export type RitualOptions = {
   /** Headers sent with every request during warm-up and load. */
   headers?: Record<string, string>;
   /**
+   * Method and body of every request this ritual sends the app: the probes,
+   * warm-up and each cycle. Default: a GET with no body.
+   */
+  request?: RouteRequest;
+  /**
    * The load is driving a cached route with keys it has not served before, so
    * the store fills up as a side effect of measuring. Recorded on the verdict
    * for disclosure; it does not change how the verdict is reached.
    */
   cacheDriven?: boolean;
+  /**
+   * The load carries the build's revalidation header, so each request
+   * re-renders the page. Changes what a load failure says and lets a slow
+   * render start the cycles at fewer connections; the requests are the same.
+   */
+  revalidationDriven?: boolean;
+  /** Receives a line when the run decides something about its load or a phase runs long. */
+  progress?: (message: string) => void;
+  /**
+   * Asked after the warm-up, with the rate the route answered at and what the
+   * cycles are about to do, and once early in a slow warm-up (see
+   * `EARLY_CHECK_SECONDS`). Returns null to go on, or what to stop with: the
+   * warm-up load is stopped, the server is closed and `PassDeferred` is thrown
+   * before any cycle. After a go-on at the early check it is asked once more,
+   * when the warm-up ends.
+   */
+  afterWarmup?: (warmup: WarmupRate) => { projectedSeconds: number } | null;
   /** Emulate clients that disconnect before the response arrives. */
   abandonAfterMs?: number;
   /** Where that deadline starts. Defaults to `first-byte`. */
   abandonFrom?: AbandonOrigin;
 };
+
+/**
+ * A slow route is found by its warm-up, and the warm-up of 200 requests is
+ * itself slow: measured 2026-12-10 (supabase www, 30 min budget), `/contribute`
+ * and `/partners` at 1.3-1.4 req/s took about 145 s each, and the six routes at
+ * 3-5.6 req/s 36-65 s, about 8 of the 30 minutes on routes then not measured.
+ * Once the warm-up has run this long and answered this many requests, the rate
+ * is known well enough to ask `afterWarmup` without waiting for the end.
+ */
+export const EARLY_CHECK_SECONDS = 20;
+export const EARLY_CHECK_REQUESTS = 10;
+
+/** What the warm-up showed, and what the cycles that follow would run at. */
+export type WarmupRate = {
+  /** Requests answered 2xx per second during the warm-up (which runs at 10 connections). */
+  requestsPerSecond: number;
+  /**
+   * Connections the cycles will use: 10 when a slow render moved them there, the
+   * run's own when it chose them, else the default of 100. The rate above is
+   * the warm-up's own either way: what 100 would do is not known before it runs.
+   */
+  cycleConnections: number;
+  cycles: number;
+  loadRequests: number;
+  idleMs: number;
+};
+
+/**
+ * Thrown after the warm-up when the caller asked to stop there: the pass was
+ * not run. Carries the rate and what the pass was projected to take.
+ */
+export class PassDeferred extends Error {
+  readonly requestsPerSecond: number;
+  readonly projectedSeconds: number;
+  /** Set when the pass would start at fewer connections than the default. */
+  readonly connections?: number;
+  /** Set when the pass runs with a larger heap limit than the run's (MB), after the route ran out of heap at the run's. */
+  readonly heapMb?: number;
+
+  constructor(requestsPerSecond: number, projectedSeconds: number, connections?: number, heapMb?: number) {
+    super(`pass deferred: ${requestsPerSecond.toFixed(1)} req/s, about ${Math.round(projectedSeconds)} s`);
+    this.name = "PassDeferred";
+    this.requestsPerSecond = requestsPerSecond;
+    this.projectedSeconds = projectedSeconds;
+    if (connections !== undefined) {
+      this.connections = connections;
+    }
+    if (heapMb !== undefined) {
+      this.heapMb = heapMb;
+    }
+  }
+}
 
 export type PhaseTiming = {
   phase: string;
@@ -202,6 +276,11 @@ export type RitualResult = {
    * verdict used, and so the report can print what it measured against.
    */
   minGrowthPerCycle: number;
+  /**
+   * Set when the cycles started at fewer connections than the default because
+   * one driven render took `renderMs` — see `slowStartFor`.
+   */
+  slowStart?: { connections: number; renderMs: number };
 };
 
 /** Injectable seams for unit tests; production uses the real implementations. */
@@ -216,7 +295,9 @@ export type RitualDeps = {
   /** Why the route's render failed behind a 200, or null. */
   inspectRender?: (
     url: string,
-    headers: Record<string, string> | undefined
+    headers: Record<string, string> | undefined,
+    request?: RouteRequest,
+    serverLog?: () => string
   ) => Promise<string | RenderRedirect | null>;
   /** The listed paths worth requesting: those that answer 2xx. */
   answeringPaths?: typeof answeringPaths;
@@ -235,6 +316,46 @@ const BUILT_BUT_NOT_SERVED =
   "The build prerendered this path, so the app found it then and does not now: most often it " +
   'reads a file at request time that the standalone output lacks ("outputFileTracingIncludes" ' +
   "in next.config adds it)";
+
+/**
+ * Connections a route is loaded with when 100 would queue its requests past the
+ * request timeout. The default of 100 assumes a route that answers in
+ * milliseconds. A page that renders for tens of milliseconds of CPU queues
+ * behind itself instead: on tailwindcss.com,
+ * `/docs/installation/framework-guides/[...slug]` answers in 0.13–0.26 s alone
+ * and lost 80 of 2000 requests to autocannon's 10 s timeout at 100
+ * connections, and `/docs/[slug]` served 22.4 req/s. Ten is what warm-up
+ * already uses, and every one of those routes passed warm-up.
+ */
+export const SLOW_ROUTE_CONNECTIONS = 10;
+
+/** autocannon's default request timeout, which a queued request runs into. */
+const REQUEST_TIMEOUT_MS = 10_000;
+
+/**
+ * The connections to start at, when a revalidation-driven route renders too
+ * slowly for the default, or null to keep the default.
+ *
+ * Measured 2026-12-09 on chakra-ui apps/www: with the header one request takes
+ * 50-250 ms (230 ms for `/docs/charts/area-chart`, 665 KB) against 5 ms
+ * without, and a render occupies the one thread. 100 connections then wait
+ * 10-25 s each, over the 10 s timeout: 255 of 300 docs requests timed out and
+ * the server kept rendering the abandoned ones (170% CPU, ~1 GB RSS). The
+ * render time comes from the warm-up that already ran at 10 connections: a
+ * saturated thread answers one request per render, so duration / answered.
+ */
+export function slowStartFor(
+  warmup: { ok2xx: number; durationSeconds: number },
+  connections: number
+): { connections: number; renderMs: number } | null {
+  if (warmup.ok2xx <= 0 || warmup.durationSeconds <= 0 || connections <= SLOW_ROUTE_CONNECTIONS) {
+    return null;
+  }
+  const renderMs = (warmup.durationSeconds * 1000) / warmup.ok2xx;
+  return connections * renderMs > REQUEST_TIMEOUT_MS
+    ? { connections: SLOW_ROUTE_CONNECTIONS, renderMs }
+    : null;
+}
 
 const SETTLE_POLL_MS = 2000;
 const SETTLE_TOLERANCE = 0.01;
@@ -357,7 +478,7 @@ const defaultDeps: RitualDeps = {
   abandon: runAbandonPhase,
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   readMemory: requestMemory,
-  inspectRender,
+  inspectRender: (url, headers, request, serverLog) => inspectRender(url, headers, fetch, request, serverLog),
   answeringPaths,
 };
 
@@ -397,7 +518,8 @@ export async function runRitual(
 ): Promise<RitualResult> {
   const warmupRequests = options.warmupRequests ?? RITUAL_DEFAULTS.warmupRequests;
   const loadRequests = options.loadRequests ?? RITUAL_DEFAULTS.loadRequests;
-  const connections = options.connections ?? RITUAL_DEFAULTS.connections;
+  let connections = options.connections ?? RITUAL_DEFAULTS.connections;
+  let slowStart: { connections: number; renderMs: number } | undefined;
   const cycles = options.cycles ?? RITUAL_DEFAULTS.cycles;
   const idleMs = options.idleMs ?? RITUAL_DEFAULTS.idleMs;
   if (cycles < 3) {
@@ -420,6 +542,12 @@ export async function runRitual(
     // for a key the load will also ask for rather than planting a literal
     // `{n}` in the route's cache.
     readyPath: probeRequestPath(options.route),
+    ...(options.request !== undefined && {
+      readyRequest: {
+        ...probeInit(options.request),
+        ...(options.headers !== undefined && { headers: options.headers }),
+      },
+    }),
     ...(options.maxOldSpaceMb !== undefined && { maxOldSpaceMb: options.maxOldSpaceMb }),
     ...(options.readyTimeoutMs !== undefined && { readyTimeoutMs: options.readyTimeoutMs }),
     ...(options.nodePath !== undefined && { nodePath: options.nodePath }),
@@ -445,14 +573,32 @@ export async function runRitual(
   // so a route answering in milliseconds is never actually abandoned.
   const abandonAfterMs = options.abandonAfterMs;
   let paths = options.paths;
+  // One object for every sender below, so a phase cannot be given the headers
+  // and miss the method: warm-up, the cycles and the abandon phase all spread it.
+  const shape = {
+    ...(options.headers !== undefined && { headers: options.headers }),
+    ...(options.request !== undefined && { request: options.request }),
+  };
+  /** What a load phase needs to explain itself and to report on a long run. */
+  const drivenLoad = (phase: string) => ({
+    label: phase,
+    ...(options.revalidationDriven === true && {
+      revalidationDriven: true,
+      ...(renderMs !== undefined && { renderMs }),
+    }),
+    ...(options.progress !== undefined && { onProgress: options.progress }),
+  });
+  let renderMs: number | undefined;
   const loadCycle = async (phase: string, amount: number): Promise<void> => {
     if (abandonAfterMs === undefined) {
       const outcome = await deps.load({
         url: `http://127.0.0.1:${app.appPort}${options.route}`,
         amount,
         connections,
-        ...(options.headers !== undefined && { headers: options.headers }),
+        ...shape,
         ...(paths !== undefined && { paths }),
+        ...(app.stderr !== undefined && { serverLog: app.stderr }),
+        ...drivenLoad(phase),
       });
       loadOutcomes.push({
         phase,
@@ -470,7 +616,7 @@ export async function runRitual(
       connections,
       abandonAfterMs,
       ...(options.abandonFrom !== undefined && { abandonFrom: options.abandonFrom }),
-      ...(options.headers !== undefined && { headers: options.headers }),
+      ...shape,
     });
     loadOutcomes.push({
       phase,
@@ -506,7 +652,7 @@ export async function runRitual(
   try {
     const origin = `http://127.0.0.1:${app.appPort}`;
     if (paths !== undefined && deps.answeringPaths !== undefined) {
-      paths = await deps.answeringPaths(origin, paths, options.headers);
+      paths = await deps.answeringPaths(origin, paths, options.headers, options.request);
     }
     const route = paths?.[0] ?? options.route;
     const routeUrl = `${origin}${route}`;
@@ -515,7 +661,9 @@ export async function runRitual(
     // every number after this would describe the error fallback.
     const renderFailure = await deps.inspectRender?.(
       `${origin}${probeRequestPath(route)}`,
-      options.headers
+      options.headers,
+      options.request,
+      app.stderr
     );
     if (renderFailure instanceof RenderRedirect) {
       throw renderFailure;
@@ -524,15 +672,69 @@ export async function runRitual(
       throw new Error(paths === undefined ? renderFailure : `${renderFailure}. ${BUILT_BUT_NOT_SERVED}`);
     }
 
-    await timed("warm-up", () =>
+    // One early look at the rate, while the warm-up runs, when the caller can
+    // defer: if it says stop, the load is stopped and the pass deferred.
+    let earlyStop: { projectedSeconds: number; requestsPerSecond: number } | null = null;
+    let earlyAsked = false;
+    const stopWarmupEarly = (answered: number, seconds: number): boolean => {
+      if (options.afterWarmup === undefined || earlyAsked || seconds < EARLY_CHECK_SECONDS || answered < EARLY_CHECK_REQUESTS) {
+        return false;
+      }
+      earlyAsked = true;
+      const requestsPerSecond = answered / seconds;
+      const stop = options.afterWarmup({ requestsPerSecond, cycleConnections: connections, cycles, loadRequests, idleMs });
+      if (stop === null) {
+        return false;
+      }
+      earlyStop = { projectedSeconds: stop.projectedSeconds, requestsPerSecond };
+      return true;
+    };
+    const warmup = await timed("warm-up", () =>
       deps.load({
         url: routeUrl,
         amount: warmupRequests,
         connections: 10,
-        ...(options.headers !== undefined && { headers: options.headers }),
+        ...(options.afterWarmup !== undefined && { stopWhen: stopWarmupEarly }),
+        ...shape,
         ...(paths !== undefined && { paths }),
+        ...(app.stderr !== undefined && { serverLog: app.stderr }),
+        ...drivenLoad("warm-up"),
       })
     );
+    if (earlyStop !== null) {
+      const early: { projectedSeconds: number; requestsPerSecond: number } = earlyStop;
+      const slow = options.revalidationDriven === true && options.connections === undefined
+        ? slowStartFor({ ok2xx: warmup.ok2xx, durationSeconds: warmup.durationSeconds }, connections)
+        : null;
+      throw new PassDeferred(early.requestsPerSecond, early.projectedSeconds, slow?.connections);
+    }
+    if (options.revalidationDriven === true && warmup.ok2xx > 0 && warmup.durationSeconds > 0) {
+      renderMs = (warmup.durationSeconds * 1000) / warmup.ok2xx;
+      const slow = options.connections === undefined ? slowStartFor(warmup, connections) : null;
+      if (slow !== null) {
+        const queueSeconds = Math.round((connections * slow.renderMs) / 1000);
+        options.progress?.(
+          `${options.route} is driven through revalidation and one render took ${Math.round(slow.renderMs)} ms: ` +
+            `${connections} connections would queue each request about ${queueSeconds}s, over the ` +
+            `${REQUEST_TIMEOUT_MS / 1000}s request timeout — loading it with ${slow.connections}`
+        );
+        connections = slow.connections;
+        slowStart = slow;
+      }
+    }
+    if (options.afterWarmup !== undefined && warmup.ok2xx > 0 && warmup.durationSeconds > 0) {
+      const requestsPerSecond = warmup.ok2xx / warmup.durationSeconds;
+      const stop = options.afterWarmup({
+        requestsPerSecond,
+        cycleConnections: connections,
+        cycles,
+        loadRequests,
+        idleMs,
+      });
+      if (stop !== null) {
+        throw new PassDeferred(requestsPerSecond, stop.projectedSeconds, slowStart?.connections);
+      }
+    }
     const baseline = await timed("baseline snapshot", () =>
       requestSnapshot(control, "baseline", options.workDir)
     );
@@ -637,6 +839,7 @@ export async function runRitual(
       }),
       requestsPerCycle: loadRequests,
       minGrowthPerCycle,
+      ...(slowStart !== undefined && { slowStart }),
     };
   } catch (cause) {
     // A dead child makes every later call fail with "fetch failed", which
@@ -662,7 +865,7 @@ export async function runRitual(
       throw new Error(death.reason);
     }
     const missing = explainMissingStandaloneFile(app.stderr?.() ?? "");
-    if (missing !== null && cause instanceof Error && !(cause instanceof RenderRedirect)) {
+    if (missing !== null && cause instanceof Error && !(cause instanceof RenderRedirect) && !(cause instanceof PassDeferred)) {
       cause.message = `${cause.message} — ${missing}`;
     }
     throw cause;

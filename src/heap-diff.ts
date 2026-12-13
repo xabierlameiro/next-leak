@@ -555,12 +555,21 @@ export class SnapshotError extends Error {
    * produced it — can work out what would have fit.
    */
   readonly parsedBytes?: number;
+  /**
+   * The snapshot that was refused for its size. The baseline is written after
+   * warm-up and before any cycle, so which of the two it was decides what
+   * would have made it fit.
+   */
+  readonly file?: string;
 
-  constructor(message: string, parsedBytes?: number) {
+  constructor(message: string, parsedBytes?: number, file?: string) {
     super(message);
     this.name = "SnapshotError";
     if (parsedBytes !== undefined) {
       this.parsedBytes = parsedBytes;
+    }
+    if (file !== undefined) {
+      this.file = file;
     }
   }
 }
@@ -732,9 +741,9 @@ export async function assertReadableSnapshot(file: string): Promise<void> {
     throw new SnapshotError(
       `${scope}, past the ${mb(constants.MAX_STRING_LENGTH)} MB a single string can ` +
         `hold, so it cannot be parsed: ${file}. The measurement itself is unaffected — ` +
-        `only the snapshot diff, which names the retaining object, is unavailable. ` +
-        `Lower --requests or --cycles to keep the heap smaller if you need it`,
-      judged
+        `only the snapshot diff, which names the retaining object, is unavailable`,
+      judged,
+      file
     );
   }
 

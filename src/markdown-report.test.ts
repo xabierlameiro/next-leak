@@ -100,3 +100,43 @@ describe("headline", () => {
     expect(headline({ routes: [{ route: "/x", status: "failed", reason: "500" }] })).toBe("no verdict");
   });
 });
+
+describe("routes not selected", () => {
+  const notSelected = (count: number): RouteReport[] =>
+    Array.from({ length: count }, (_, index) => ({
+      route: `/page-${index}`,
+      status: "not-selected" as const,
+      reason: "time budget ended",
+      ...(index === 0 && { tier: "history" as const }),
+    }));
+
+  it("is unchanged when every route was reached", () => {
+    expect(formatMarkdown(makeRunReport())).not.toContain("not selected");
+  });
+
+  it("lists them apart from the routes without a verdict, with the shared coverage line", () => {
+    const base = makeRunReport();
+    const output = formatMarkdown({ ...base, routes: [...base.routes, ...notSelected(2)] });
+    expect(output).toContain("<details><summary>Routes not selected (2)</summary>");
+    expect(output).toContain("- `/page-0` (history): time budget ended");
+    expect(output).toContain("- `/page-1`: time budget ended");
+    const without = output.split("Routes without a verdict")[1]?.split("</details>")[0] ?? "";
+    expect(without).not.toContain("/page-");
+    expect(output).toContain("2 not selected (budget): --all measures them");
+  });
+
+  it("caps the list at 50", () => {
+    const base = makeRunReport();
+    const output = formatMarkdown({ ...base, routes: [...base.routes, ...notSelected(60)] });
+    expect(output).toContain("(60)</summary>");
+    expect(output).toContain("- `/page-49`");
+    expect(output).not.toContain("- `/page-50`");
+    expect(output).toContain("- … and 10 more");
+  });
+
+  it("shows the reason an unconfirmed verdict is unconfirmed", () => {
+    const base = makeRunReport();
+    leaky(base).unconfirmed = "repetition 2 did not run";
+    expect(formatMarkdown(base)).toContain("✖ leak unconfirmed: repetition 2 did not run");
+  });
+});

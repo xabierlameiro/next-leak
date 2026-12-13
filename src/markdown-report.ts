@@ -1,6 +1,6 @@
 import { type Comparison, describeChange } from "./compare.js";
 import { effectiveVerdict } from "./confidence.js";
-import { coverageLine, formatGrowth, formatMb, ownerLabel, VERDICT_ICON } from "./report.js";
+import { coverageLine, formatGrowth, formatMb, ownerLabel, unconfirmedSuffix, VERDICT_ICON } from "./report.js";
 import type { RouteReport, RunReport } from "./run-types.js";
 import { sharedCulpritNotes } from "./shared-culprit.js";
 
@@ -24,7 +24,7 @@ function row(route: RouteReport): string[] | null {
     const culprit = route.attribution === null ? null : ownerLabel(route.attribution.route);
     return [
       code(route.route),
-      `${VERDICT_ICON[verdict]} ${verdict}`,
+      `${VERDICT_ICON[verdict]} ${verdict}${unconfirmedSuffix(route)}`,
       formatGrowth(route.growthPer1000Requests),
       formatMb(route.samples.at(-1) ?? 0),
       culprit ?? "",
@@ -61,6 +61,31 @@ function unmeasured(report: RunReport): string[] {
       : []
   );
   return rest.length === 0 ? [] : ["", "<details><summary>Routes without a verdict</summary>", "", ...rest, "", "</details>"];
+}
+
+/** Longest list of not-selected routes written out; a run can leave hundreds. */
+const NOT_SELECTED_LISTED = 50;
+
+function notSelected(report: RunReport): string[] {
+  const rest = report.routes.flatMap((route) =>
+    route.status === "not-selected"
+      ? [`- ${code(route.route)}${route.tier === undefined ? "" : ` (${route.tier})`}: ${cell(route.reason)}`]
+      : []
+  );
+  if (rest.length === 0) {
+    return [];
+  }
+  const listed = rest.slice(0, NOT_SELECTED_LISTED);
+  const more = rest.length - listed.length;
+  return [
+    "",
+    `<details><summary>Routes not selected (${rest.length})</summary>`,
+    "",
+    ...listed,
+    ...(more > 0 ? [`- … and ${more} more`] : []),
+    "",
+    "</details>",
+  ];
 }
 
 const REPOSITORY = "https://github.com/xabierlameiro/next-leak";
@@ -128,6 +153,7 @@ export function formatMarkdown(report: RunReport, comparison?: Comparison): stri
     ...table,
     ...(notes.length === 0 ? [] : ["", ...notes]),
     ...unmeasured(report),
+    ...notSelected(report),
     "",
     `<sub>${footer}</sub>`,
     "",

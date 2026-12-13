@@ -1,8 +1,8 @@
-import { mkdtemp, readFile, stat } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { runMeasurement } from "./runner.js";
 
 // Full pipeline, nothing faked: real child process with --expose-gc, real
@@ -110,4 +110,159 @@ describe("a filling cache is not a leak", () => {
     // The control: real retention is still reported as what it is.
     expect(leaky.trend.verdict).toBe("leak");
   }, 240_000);
+});
+
+type LoggedRequest = {
+  method: string;
+  url: string;
+  contentType?: string;
+  contentLength?: string;
+  body: string;
+};
+
+/**
+ * A standalone-layout app whose only route is a POST-only handler, with the
+ * given `next-leak.config.json`. Built in a temporary directory rather than
+ * added to `e2e-app`: CI and the pack smoke measure every route of that
+ * fixture and assert on the whole report.
+ */
+async function postOnlyApp(config: unknown): Promise<{ appDir: string; received: () => Promise<LoggedRequest[]> }> {
+  const appDir = await mkdtemp(path.join(tmpdir(), "next-leak-e2e-post-"));
+  await mkdir(path.join(appDir, ".next", "standalone"), { recursive: true });
+  await mkdir(path.join(appDir, ".next", "server"), { recursive: true });
+  await cp(
+    fileURLToPath(new URL("./__fixtures__/post-only-server.js", import.meta.url)),
+    path.join(appDir, ".next", "standalone", "server.js")
+  );
+  await writeFile(
+    path.join(appDir, ".next", "server", "app-paths-manifest.json"),
+    JSON.stringify({ "/api/items/route": "app/api/items/route.js" })
+  );
+  await writeFile(
+    path.join(appDir, ".next", "routes-manifest.json"),
+    JSON.stringify({
+      version: 3,
+      basePath: "",
+      staticRoutes: [{ page: "/api/items", regex: "^/api/items(?:/)?$" }],
+      dynamicRoutes: [],
+    })
+  );
+  await writeFile(path.join(appDir, "next-leak.config.json"), JSON.stringify(config));
+  const log = path.join(appDir, "requests.jsonl");
+  // The measured server inherits the environment of the process that runs it.
+  process.env["REQUEST_LOG"] = log;
+  return {
+    appDir,
+    received: async () =>
+      (await readFile(log, "utf8"))
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as LoggedRequest),
+  };
+}
+
+// The whole point of `requests`: a handler that only exports POST could not be
+// measured, because every request a run sent was a GET. Read from the server's
+// own log, since a single request left as a GET — the readiness probe, the
+// render check, warm-up — is invisible in the client's counters.
+describe("a route measured with POST and a body", () => {
+  afterEach(() => {
+    delete process.env["REQUEST_LOG"];
+  });
+
+  const WARMUP = 50;
+  const PER_CYCLE = 300;
+  const CYCLES = 3;
+  // The readiness probe and the render check, each once, before any load.
+  const PROBES = 2;
+
+  it("sends every request of a run as that POST, each with its own body", async () => {
+    const app = await postOnlyApp({ requests: { "/api/items": { method: "POST", body: '{"name":"x-{n}"}' } } });
+    const report = await runMeasurement({
+      appDir: app.appDir,
+      bootstrapPath: path.join(rootDir, "dist", "bootstrap.js"),
+      outputDir: await mkdtemp(path.join(tmpdir(), "next-leak-e2e-post-out-")),
+      warmupRequests: WARMUP,
+      loadRequests: PER_CYCLE,
+      connections: 10,
+      cycles: CYCLES,
+      idleMs: 300,
+      resolveInconclusive: false,
+    });
+
+    const route = report.routes[0];
+    if (route?.status !== "measured") {
+      throw new Error(`the route should be measured: ${JSON.stringify(report.routes)}`);
+    }
+    expect(route.method).toBe("POST");
+    // Answered, not just sent: a 405 or a 400 would have failed the phase.
+    expect(route.loadOutcomes.map((outcome) => [outcome.sent, outcome.ok2xx])).toEqual(
+      Array(CYCLES).fill([PER_CYCLE, PER_CYCLE])
+    );
+
+    const received = await app.received();
+    expect(received).toHaveLength(PROBES + WARMUP + CYCLES * PER_CYCLE);
+    for (const request of received) {
+      expect(request.method).toBe("POST");
+      expect(request.url).toBe("/api/items");
+      expect(request.contentType).toBe("application/json");
+      expect(request.contentLength).toBe(String(Buffer.byteLength(request.body)));
+    }
+    const names = received.map((request) => (JSON.parse(request.body) as { name: string }).name);
+    // The probes resolve the marker to 0; every request of the load gets its own value.
+    expect(names.slice(0, PROBES)).toEqual(["x-0", "x-0"]);
+    expect(new Set(names.slice(PROBES)).size).toBe(WARMUP + CYCLES * PER_CYCLE);
+
+    const saved = JSON.parse(await readFile(path.join(report.workDir, "run.json"), "utf8")) as {
+      routes: Array<{ method?: string }>;
+    };
+    expect(saved.routes[0]?.method).toBe("POST");
+  }, 180_000);
+
+  // The abandon phase writes its requests on a raw socket. Without the body
+  // and its length there, the handler would be measured parsing nothing.
+  it("sends the same POST when the clients hang up mid-response", async () => {
+    const app = await postOnlyApp({
+      requests: { "/api/items": { method: "POST", body: '{"name":"k-{n%7}"}' } },
+      abandonAfterMs: 4,
+    });
+    const report = await runMeasurement({
+      appDir: app.appDir,
+      bootstrapPath: path.join(rootDir, "dist", "bootstrap.js"),
+      outputDir: await mkdtemp(path.join(tmpdir(), "next-leak-e2e-post-out-")),
+      warmupRequests: WARMUP,
+      loadRequests: PER_CYCLE,
+      connections: 10,
+      cycles: CYCLES,
+      idleMs: 300,
+      resolveInconclusive: false,
+    });
+
+    const route = report.routes[0];
+    if (route?.status !== "measured") {
+      throw new Error(`the route should be measured: ${JSON.stringify(report.routes)}`);
+    }
+    expect(route.method).toBe("POST");
+    for (const outcome of route.loadOutcomes) {
+      expect(outcome.sent).toBe(PER_CYCLE);
+      // The handler answers in two parts 15 ms apart and the cut comes 4 ms
+      // after the first: the requests were parsed, answered, and then left.
+      expect(outcome.abandonedMidStream).toBeGreaterThan(PER_CYCLE / 2);
+      expect(outcome.errors).toBe(0);
+    }
+
+    const received = await app.received();
+    expect(received).toHaveLength(PROBES + WARMUP + CYCLES * PER_CYCLE);
+    for (const request of received) {
+      expect(request.method).toBe("POST");
+      expect(request.url).toBe("/api/items");
+      expect(request.contentType).toBe("application/json");
+      expect(request.contentLength).toBe("14");
+    }
+    // The last cycle came off the raw socket, and cycled through all seven.
+    const lastCycle = received.slice(-PER_CYCLE).map((request) => request.body);
+    expect([...new Set(lastCycle)].sort()).toEqual(
+      Array.from({ length: 7 }, (_, index) => `{"name":"k-${index}"}`)
+    );
+  }, 180_000);
 });

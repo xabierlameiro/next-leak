@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatReport } from "./report.js";
+import { coverageLine, formatReport } from "./report.js";
 import { makeRunReport, wrappedStoreFindings } from "./run-report.fixture.js";
 
 const MB = 1024 * 1024;
@@ -22,6 +22,24 @@ describe("formatReport", () => {
     expect(output).toContain("– /products/[id]  skipped: needs sample params");
     expect(output).toContain("✖ /broken  failed: route exploded under load");
     expect(output).toContain("snapshots and run.json: /apps/shop/.next-leak/");
+  });
+
+  // A route can export several handlers and the curve belongs to one of them.
+  it("says which method a route was requested with, and nothing when it was GET", () => {
+    const report = makeRunReport();
+    const leaky = report.routes[1];
+    if (leaky?.status !== "measured") {
+      throw new Error("fixture broken");
+    }
+    expect(formatReport(report)).not.toContain("requested with");
+    leaky.method = "POST";
+    const lines = formatReport(report).split("\n");
+    const verdict = lines.findIndex((line) => line.includes("✖ /leaky  leak"));
+    expect(lines.slice(verdict + 1)).toContain(
+      '      requested with POST, as "requests" sets it in next-leak.config.json'
+    );
+    // Said once, under the route it is true of.
+    expect(lines.filter((line) => line.includes("requested with"))).toHaveLength(1);
   });
 
   it("points at the generated bundle in the footer", () => {
@@ -493,6 +511,20 @@ describe("formatReport for routes that were not exercised", () => {
   });
 });
 
+describe("formatReport for a path the running app showed", () => {
+  it("says where the request path came from", () => {
+    const report = makeRunReport();
+    const route = report.routes[0];
+    if (route?.status !== "measured") throw new Error("fixture broken");
+    expect(formatReport(report)).not.toContain("no config or prerender entry named a path");
+    route.requestPath = "/cn/llms.txt";
+    route.requestPathFrom = 'param "lang" from /[lang]';
+    expect(formatReport(report)).toContain(
+      'measured at /cn/llms.txt (param "lang" from /[lang]): no config or prerender entry named a path for it'
+    );
+  });
+});
+
 describe("formatReport for ISR routes driven through revalidation", () => {
   it("says the route was driven, and how often it revalidates", () => {
     // Without this line a reader cannot tell a curve measured against a
@@ -764,6 +796,13 @@ describe("cache and saturation lines", () => {
     const output = withRoute({ verdict: "saturating" });
     expect(output).toContain("~ /leaky  saturating");
     expect(output).toContain("growth is decelerating, not linear");
+  });
+
+  it("says a saturating growth under the gate is under the gate", () => {
+    const output = withRoute({ verdict: "saturating", growthPerCycle: 0.07 * 1024 * 1024 });
+    expect(output).toContain("0.07 MB/cycle, under the 256 KiB/cycle growth gate");
+    const above = withRoute({ verdict: "saturating", growthPerCycle: 1024 * 1024 });
+    expect(above).not.toContain("under the 256 KiB");
   });
 
   it("names cache residency when a growing route was driven with unseen keys", () => {
@@ -1082,5 +1121,47 @@ describe("culprit shared across routes", () => {
     );
     expect(output).toContain("note: this app has a proxy on the nodejs runtime, matching /:path*");
     expect(formatReport(base)).not.toContain("note: ");
+  });
+});
+
+describe("routes a run did not select", () => {
+  const notSelected = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      route: `/page-${index}`,
+      status: "not-selected" as const,
+      reason: "time budget ended before this route",
+    }));
+
+  it("keeps the coverage line as it was when every route was reached", () => {
+    expect(coverageLine(makeRunReport())).toBe(
+      "measured 2 of 4 discovered route(s) — 1 skipped, 1 failed; the rest is not a verdict about your app"
+    );
+  });
+
+  it("counts them in the coverage line and prints no line for them", () => {
+    const base = makeRunReport();
+    const report = { ...base, routes: [...base.routes, ...notSelected(498)] };
+    expect(coverageLine(report)).toBe(
+      "measured 2 of 502 discovered route(s) — 1 skipped, 1 failed, 498 not selected (budget): --all measures them; the rest is not a verdict about your app"
+    );
+    const output = formatReport(report);
+    expect(output).not.toContain("/page-0");
+    expect(output).toContain("498 not selected (budget): --all measures them");
+  });
+
+  it("says only the not-selected count when nothing else was left out", () => {
+    const base = makeRunReport();
+    const report = { ...base, routes: [...base.routes.slice(0, 2), ...notSelected(3)] };
+    expect(coverageLine(report)).toBe(
+      "measured 2 of 5 discovered route(s) — 3 not selected (budget): --all measures them; the rest is not a verdict about your app"
+    );
+  });
+
+  it("shows the verdict of an unconfirmed route followed by the reason", () => {
+    const report = makeRunReport();
+    const route = report.routes.find((entry) => entry.route === "/leaky");
+    if (route?.status !== "measured") throw new Error("fixture should measure /leaky");
+    route.unconfirmed = "second repetition did not run";
+    expect(formatReport(report)).toContain("✖ /leaky  leak unconfirmed: second repetition did not run  (+0.54 MB/1000 req)");
   });
 });

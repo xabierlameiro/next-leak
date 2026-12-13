@@ -8,7 +8,9 @@ import { requestMemory } from "./control-client.js";
 import type { LaunchedApp } from "./launcher.js";
 import type { LoadPhaseResult } from "./load.js";
 import {
+  EARLY_CHECK_SECONDS,
   HeapExhaustedError,
+  PassDeferred,
   runRitual,
   unreclaimedSettleFor,
   type RitualDeps,
@@ -198,6 +200,76 @@ async function baseOptions() {
     idleMs: 5,
   };
 }
+
+// Measured 2026-12-10 (supabase www, 30 min budget): the warm-up of 200
+// requests took about 145 s at 1.3-1.4 req/s, before it could say the route was slow.
+describe("the early check in a slow warm-up", () => {
+  /** A load that answers `rate` requests a second and calls `stopWhen` once a second. */
+  const slowWarmup = (rate: number, harnessDeps: RitualDeps, asked: number[]): RitualDeps => ({
+    ...harnessDeps,
+    load: async (options) => {
+      if (options.amount !== 200) {
+        return harnessDeps.load(options);
+      }
+      for (let second = 1; second <= 200 / rate; second += 1) {
+        const answered = Math.floor(second * rate);
+        asked.push(second);
+        if (options.stopWhen?.(answered, second) === true) {
+          return { sent: answered, ok2xx: answered, non2xx: 0, errors: 0, timeouts: 0, durationSeconds: second, stopped: true };
+        }
+      }
+      return { sent: 200, ok2xx: 200, non2xx: 0, errors: 0, timeouts: 0, durationSeconds: 200 / rate };
+    },
+  });
+
+  it("stops the warm-up and defers the pass at a slow rate, after 20 s and 10 requests", async () => {
+    harness = await makeHarness([29 * MB, 29 * MB]);
+    const asked: number[] = [];
+    const rates: number[] = [];
+    await expect(
+      runRitual(
+        {
+          ...(await baseOptions()),
+          afterWarmup: (warmup) => {
+            rates.push(warmup.requestsPerSecond);
+            return { projectedSeconds: 3000 };
+          },
+        },
+        slowWarmup(1.4, harness.deps, asked)
+      )
+    ).rejects.toBeInstanceOf(PassDeferred);
+    expect(asked.at(-1)).toBe(EARLY_CHECK_SECONDS);
+    expect(rates).toHaveLength(1);
+    expect(rates[0]).toBeCloseTo(28 / 20, 5);
+    expect(harness.closed()).toBe(true);
+    expect(harness.events.some((e) => e.startsWith("snapshot"))).toBe(false);
+  });
+
+  it("does not stop at a fast rate, and asks once more at the end of the warm-up", async () => {
+    harness = await makeHarness([29 * MB, 29 * MB, 29 * MB, 29 * MB, 29 * MB]);
+    const asked: number[] = [];
+    const calls: number[] = [];
+    await runRitual(
+      { ...(await baseOptions()), afterWarmup: (warmup) => (calls.push(warmup.requestsPerSecond), null) },
+      slowWarmup(7, harness.deps, asked)
+    );
+    // 200 requests at 7 req/s run 29 s: asked at 20 s (go on), then at the end.
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toBeCloseTo(7, 1);
+  });
+
+  it("does not ask early before 10 requests are answered", async () => {
+    harness = await makeHarness([29 * MB, 29 * MB, 29 * MB, 29 * MB, 29 * MB]);
+    const calls: number[] = [];
+    await runRitual(
+      { ...(await baseOptions()), afterWarmup: (warmup) => (calls.push(warmup.requestsPerSecond), null) },
+      slowWarmup(0.4, harness.deps, [])
+    );
+    // 0.4 req/s: 8 answered at 20 s, 10 at 25 s. The check waits for 10.
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toBeCloseTo(10 / 25, 5);
+  });
+});
 
 describe("runRitual", () => {
   it("loads only the listed paths that answer, and probes the render on the first of them", async () => {
@@ -832,4 +904,176 @@ describe("adaptive settle", () => {
     expect(phases).toContain("after snapshot");
     expect(result.timings.every((timing) => timing.seconds >= 0)).toBe(true);
   });
+});
+
+// The ritual reaches the app from five places: the readiness probe, the
+// answering-paths probe, the render check, warm-up and the cycles. One left
+// sending a GET runs a handler the measurement is not about — before the
+// baseline, where nothing would ever show it.
+describe("method and body reach every request the ritual sends", () => {
+  const request = { method: "POST" as const, body: '{"name":"x-{n}"}' };
+  const headers = { "content-type": "application/json" };
+
+  it("hands them to the readiness probe, both probes, warm-up and each cycle", async () => {
+    harness = await makeHarness([29 * MB, 30 * MB, 30 * MB, 30 * MB]);
+    const launched: Array<Record<string, unknown>> = [];
+    const loads: Array<Record<string, unknown>> = [];
+    const probed: unknown[][] = [];
+    const deps: RitualDeps = {
+      ...harness.deps,
+      launch: async (options) => {
+        launched.push(options as unknown as Record<string, unknown>);
+        return harness!.deps.launch(options);
+      },
+      load: async (options) => {
+        loads.push(options as unknown as Record<string, unknown>);
+        return harness!.deps.load(options);
+      },
+      answeringPaths: async (...args) => {
+        probed.push(["answering", ...args.slice(2)]);
+        return args[1];
+      },
+      inspectRender: async (...args) => {
+        probed.push(["render", ...args.slice(1, 3)]);
+        return null;
+      },
+    };
+
+    await runRitual({ ...(await baseOptions()), paths: ["/a", "/b"], headers, request }, deps);
+
+    // The probe resolves the marker; the load is given it to expand per request.
+    expect(launched[0]?.["readyRequest"]).toEqual({ method: "POST", body: '{"name":"x-0"}', headers });
+    expect(probed).toEqual([
+      ["answering", headers, request],
+      ["render", headers, request],
+    ]);
+    // Warm-up and the default four cycles.
+    expect(loads).toHaveLength(5);
+    for (const phase of loads) {
+      expect(phase["request"]).toEqual(request);
+      expect(phase["headers"]).toEqual(headers);
+    }
+  });
+
+  it("hands them to the abandon phase as well as to the warm-up before it", async () => {
+    harness = await makeHarness([29 * MB, 30 * MB, 30 * MB, 30 * MB]);
+    const loads: Array<Record<string, unknown>> = [];
+    const abandons: Array<Record<string, unknown>> = [];
+    const deps: RitualDeps = {
+      ...harness.deps,
+      load: async (options) => {
+        loads.push(options as unknown as Record<string, unknown>);
+        return harness!.deps.load(options);
+      },
+      abandon: async (options) => {
+        abandons.push(options as unknown as Record<string, unknown>);
+        return harness!.deps.abandon(options);
+      },
+    };
+
+    await runRitual({ ...(await baseOptions()), abandonAfterMs: 4, headers, request }, deps);
+
+    expect(loads).toHaveLength(1);
+    expect(loads[0]?.["request"]).toEqual(request);
+    expect(abandons).toHaveLength(4);
+    for (const phase of abandons) {
+      expect(phase["request"]).toEqual(request);
+      expect(phase["headers"]).toEqual(headers);
+    }
+  });
+
+  it("adds nothing to any of them when the route is a plain GET", async () => {
+    harness = await makeHarness([29 * MB, 30 * MB, 30 * MB, 30 * MB]);
+    const launched: Array<Record<string, unknown>> = [];
+    const sent: Array<Record<string, unknown>> = [];
+    const deps: RitualDeps = {
+      ...harness.deps,
+      launch: async (options) => {
+        launched.push(options as unknown as Record<string, unknown>);
+        return harness!.deps.launch(options);
+      },
+      load: async (options) => {
+        sent.push(options as unknown as Record<string, unknown>);
+        return harness!.deps.load(options);
+      },
+      abandon: async (options) => {
+        sent.push(options as unknown as Record<string, unknown>);
+        return harness!.deps.abandon(options);
+      },
+    };
+
+    await runRitual(await baseOptions(), deps);
+    await runRitual({ ...(await baseOptions()), abandonAfterMs: 4 }, deps);
+
+    expect(launched.every((options) => !("readyRequest" in options))).toBe(true);
+    // Warm-up and four cycles, twice.
+    expect(sent).toHaveLength(10);
+    expect(sent.every((options) => !("request" in options))).toBe(true);
+  });
+  describe("a revalidation-driven route that renders slowly", () => {
+    /** Warm-up answers `ok` requests in `seconds`; the cycles are recorded with their connections. */
+    async function drive(
+      warmup: { ok2xx: number; durationSeconds: number },
+      extra: { connections?: number; revalidationDriven?: boolean } = { revalidationDriven: true }
+    ) {
+      harness = await makeHarness([29 * MB, 29 * MB, 29 * MB, 29 * MB, 29 * MB]);
+      const seen: Array<{ amount: number; connections: number; renderMs?: number; driven?: boolean }> = [];
+      const lines: string[] = [];
+      const deps: RitualDeps = {
+        ...harness.deps,
+        load: async (options) => {
+          seen.push({
+            amount: options.amount,
+            connections: options.connections,
+            ...(options.renderMs !== undefined && { renderMs: options.renderMs }),
+            ...(options.revalidationDriven !== undefined && { driven: options.revalidationDriven }),
+          });
+          const result = await harness!.deps.load(options);
+          return options.amount === 200 ? { ...result, sent: 200, ...warmup } : result;
+        },
+      };
+      const result = await runRitual(
+        { ...(await baseOptions()), progress: (line) => lines.push(line), ...extra },
+        deps
+      );
+      return { seen, lines, result };
+    }
+
+    it("starts the cycles at 10 connections from a 230 ms render, and says so once", async () => {
+      // 200 requests at 10 connections in 46 s: 230 ms each on one thread.
+      const { seen, lines, result } = await drive({ ok2xx: 200, durationSeconds: 46 });
+      expect(seen.filter((call) => call.amount === 5000).map((call) => call.connections)).toEqual([10, 10, 10, 10]);
+      expect(seen[0]?.connections).toBe(10);
+      expect(lines).toEqual([
+        "/leaky is driven through revalidation and one render took 230 ms: 100 connections would " +
+          "queue each request about 23s, over the 10s request timeout — loading it with 10",
+      ]);
+      expect(result.slowStart).toEqual({ connections: 10, renderMs: 230 });
+      expect(seen.at(-1)?.renderMs).toBe(230);
+    });
+
+    it("leaves a 5 ms render at 100 connections", async () => {
+      const { seen, lines, result } = await drive({ ok2xx: 200, durationSeconds: 1 });
+      expect(seen.filter((call) => call.amount === 5000).map((call) => call.connections)).toEqual([100, 100, 100, 100]);
+      expect(lines).toEqual([]);
+      expect(result.slowStart).toBeUndefined();
+    });
+
+    it("does nothing when --connections was given", async () => {
+      const { seen, lines, result } = await drive(
+        { ok2xx: 200, durationSeconds: 46 },
+        { revalidationDriven: true, connections: 100 }
+      );
+      expect(seen.filter((call) => call.amount === 5000).map((call) => call.connections)).toEqual([100, 100, 100, 100]);
+      expect(lines).toEqual([]);
+      expect(result.slowStart).toBeUndefined();
+    });
+
+    it("does nothing for a route that is not driven, however slow", async () => {
+      const { seen, lines } = await drive({ ok2xx: 200, durationSeconds: 46 }, {});
+      expect(seen.filter((call) => call.amount === 5000).map((call) => call.connections)).toEqual([100, 100, 100, 100]);
+      expect(lines).toEqual([]);
+    });
+  });
+
 });

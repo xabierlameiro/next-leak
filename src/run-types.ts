@@ -1,3 +1,4 @@
+import type { PreflightAnswer, PreflightInput } from "./preflight.js";
 import type { AbandonOrigin } from "./abandon-load.js";
 import type { AttributedDiff } from "./attribution.js";
 import type { ConfidenceReport } from "./confidence.js";
@@ -7,9 +8,10 @@ import type { resolveCodeLocations } from "./code-locations.js";
 import type { ProxyInfo } from "./proxy-detect.js";
 import type { extractModuleRegistry } from "./module-registry.js";
 import type { PrerenderManifest } from "./manifests.js";
+import type { FoundPath } from "./sample-paths.js";
 import type { NodeBinary } from "./node-binaries.js";
 import type { diffSnapshotFiles, HeapDiff } from "./heap-diff.js";
-import type { RouteConfig } from "./route-config.js";
+import type { RequestMethod, RouteConfig } from "./route-config.js";
 import type {
   LoadOutcome,
   PeakSample,
@@ -52,7 +54,8 @@ export type DiedMidRun = {
   requestsPerCycle: number;
 };
 
-export type RouteReport =
+/** What a route came to; `RouteReport` adds the hash of its built code. */
+export type RouteOutcome =
   | { route: string; status: "skipped"; reason: string }
   | { route: string; status: "failed"; reason: string }
   /**
@@ -81,11 +84,29 @@ export type RouteReport =
    * which reads as health and is not.
    */
   | { route: string; status: "not-exercised"; reason: string }
+  /**
+   * The run did not reach this route: its time budget ended first, or it
+   * ranked below the routes that fit. Not a verdict and not a failure, so it
+   * is never read as `stable` and never compared against a base run.
+   * `tier` says which kind of route the selection treated it as.
+   */
+  | {
+      route: string;
+      status: "not-selected";
+      reason: string;
+      tier?: "history" | "per-request" | "static-representative" | "static-member" | "unchanged";
+    }
   | {
       route: string;
       status: "measured";
       /** Concrete path requested (differs from `route` for dynamic templates). */
       requestPath: string;
+      /**
+       * Where `requestPath` came from when no config or prerender entry named
+       * it: the running app showed it (`param "lang" from /[lang]`,
+       * `linked from /`, `redirect from /`, `from sitemap.xml`).
+       */
+      requestPathFrom?: string;
       samples: number[];
       /**
        * Full post-GC memory samples. RSS matters as much as the heap: a
@@ -111,6 +132,12 @@ export type RouteReport =
       /** Requests each cycle served — what the growth rates normalize by. */
       requestsPerCycle: number;
       /**
+       * Why a repetition the verdict needed did not run. The verdict is shown
+       * with this reason and does not satisfy `--fail-on`: it was never
+       * confirmed the way the run meant to confirm it.
+       */
+      unconfirmed?: string;
+      /**
        * One entry per repetition when `repeat` was greater than 1, in the
        * order they ran. Absent for a single measurement, so `run.json` keeps
        * its existing shape unless repetition was asked for.
@@ -130,6 +157,14 @@ export type RouteReport =
        * the counters alone do not say which was intended.
        */
       abandon?: { afterMs: number; from: AbandonOrigin };
+      /**
+       * The method the route was requested with, when the config names one
+       * other than GET. Absent otherwise, so `run.json` keeps its shape for
+       * every run that does not use the key. The body is not recorded: it is
+       * as likely to carry a credential as the headers are, and they are not
+       * recorded either.
+       */
+      method?: Exclude<RequestMethod, "GET">;
       /**
        * Distinct keys the load cycled through, when the route asked for a
        * bounded set. A verdict about a cache depends on how many keys it saw,
@@ -217,6 +252,11 @@ export type RouteReport =
        */
       connections?: number;
       /**
+       * Set when the route was started at fewer connections because one
+       * revalidation-driven render took this many ms, with no timeout first.
+       */
+      slowStartRenderMs?: number;
+      /**
        * Heap limit this route was measured under, when it ran out of heap at
        * the run's own and its baseline already filled more than half of that:
        * an app that large needs more room before growth can be told from size.
@@ -229,6 +269,9 @@ export type RouteReport =
        */
       incomplete?: true;
     };
+
+/** `contentHash`: hex sha256 of the route's built code, on a Turbopack build that traced it. */
+export type RouteReport = RouteOutcome & { contentHash?: string };
 
 export type MeasuredRoute = Extract<RouteReport, { status: "measured" }>;
 
@@ -342,6 +385,19 @@ export type RunOptions = {
    */
   confirmBudgetMs?: number;
   /**
+   * Wall-clock limit, in ms, for measuring routes, counted from the end of the
+   * preflight. Undefined means no limit. A pass in progress is never cut; the
+   * routes the limit leaves are reported as not selected.
+   */
+  budgetMs?: number;
+  /**
+   * Route -> verdict (or status) of a base run, for ordering: a route it
+   * flagged or never saw is measured first.
+   */
+  history?: ReadonlyMap<string, string>;
+  /** Route -> `contentHash` of the base run, for the routes that carry one. */
+  baseContentHashes?: ReadonlyMap<string, string>;
+  /**
    * Node binaries the measured server runs on, checked up front. Several
    * measure each route once per binary; the first is the headline.
    */
@@ -388,6 +444,11 @@ export type RunnerDeps = {
   memoryLimit?: () => number | null;
   /** Why the disk cannot take another route's snapshots, null when it can. Default: statfs. */
   diskShortfall?: (workDir: string, heapBytes: number) => string | null;
+  /**
+   * Asks every planned route once before the first pass. Default: starts the
+   * server once and sends the requests. Null when it could not.
+   */
+  preflight?: (input: PreflightInput) => Promise<PreflightAnswer[] | null>;
 };
 
 export type ProgressFn = (message: string) => void;
@@ -402,8 +463,24 @@ export type MeasurementContext = {
   registry: Awaited<ReturnType<typeof extractModuleRegistry>>;
   nextVersion: string | null;
   progress: ProgressFn;
+  /** Paths the preflight found and validated for routes nothing else named, by route. */
+  found?: ReadonlyMap<string, FoundPath>;
   /** What is left of the confirmation budget, spent as the run goes. */
   confirmBudget: { remainingMs: number };
+  /** The run's time budget, when one applies. */
+  timeBudget?: { endsAtMs: number; minutes: number };
+  /**
+   * Set under a time budget: whether another route still waits for its first
+   * pass (then a pass over a fifth of the budget is put after them), and
+   * whether this is the run's only route (then a pass over the time left is
+   * measured anyway). With no route waiting, a pass projected over the time
+   * left is not run.
+   */
+  deferSlowPasses?: { othersWaiting: () => boolean; onlyRoute: () => boolean };
+  /** Connections a route deferred from its 10-connection retry starts at, by route path. */
+  startConnections?: ReadonlyMap<string, number>;
+  /** Heap limit (MB) a route deferred from its larger-heap retry starts at, by route path. */
+  startHeapMb?: ReadonlyMap<string, number>;
   /** Saves the route's best result so far, before a further pass starts. */
   checkpoint?: (inProgress: RouteReport) => Promise<void>;
 };

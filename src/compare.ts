@@ -20,6 +20,7 @@ const baseRunSchema: Parser<BaseRun> = z.looseObject({
       route: z.string(),
       status: z.string(),
       growthPer1000Requests: z.optional(z.number()),
+      contentHash: z.optional(z.string()),
       trend: z.optional(z.looseObject({ verdict: z.enum(VERDICTS) })),
       confidence: z.optional(z.looseObject({ supersededVerdict: z.optional(z.enum(VERDICTS)) })),
     })
@@ -37,6 +38,7 @@ type BaseRun = {
     route: string;
     status: string;
     growthPer1000Requests?: number | undefined;
+    contentHash?: string | undefined;
     trend?: { [key: string]: unknown; verdict: TrendVerdict } | undefined;
     confidence?: { [key: string]: unknown; supersededVerdict?: TrendVerdict | undefined } | undefined;
   }[];
@@ -58,7 +60,17 @@ export type RouteChange = {
   change: "regressed" | "improved" | "same" | "grew" | "new";
 };
 
-export type Comparison = { comparable: true; changes: RouteChange[] } | { comparable: false; reason: string };
+export type Comparison =
+  | {
+      comparable: true;
+      changes: RouteChange[];
+      /**
+       * Routes one of the two runs did not select, so there is nothing to
+       * compare. Absent when there are none.
+       */
+      notCompared?: string[];
+    }
+  | { comparable: false; reason: string };
 
 /** How bad a verdict is. The three in the middle are not ordered among themselves. */
 const SEVERITY: Record<TrendVerdict, number> = { stable: 0, saturating: 1, inconclusive: 1, pressure: 1, leak: 2 };
@@ -176,12 +188,25 @@ export function compareRuns(report: ComparedRun, base: BaseRun): Comparison {
   const { loadRequests, minGrowthPerCycle } = report.parameters;
   const gatePer1000 = (minGrowthPerCycle * 1000) / loadRequests;
   const baseRoutes = new Map(base.routes.map((route) => [route.route, route]));
+  const notCompared = new Set<string>();
+  for (const route of base.routes) {
+    if (route.status === "not-selected") {
+      notCompared.add(route.route);
+    }
+  }
   const changes = report.routes.flatMap((route): RouteChange[] => {
+    if (route.status === "not-selected") {
+      notCompared.add(route.route);
+      return [];
+    }
     const verdict = verdictOf(route);
     if (verdict === null) {
       return [];
     }
     const baseRoute = baseRoutes.get(route.route);
+    if (baseRoute?.status === "not-selected") {
+      return [];
+    }
     const baseVerdict = baseVerdictOf(baseRoute);
     const baseGrowth = baseVerdict === null ? null : (baseRoute?.growthPer1000Requests ?? null);
     const growth = route.status === "measured" ? route.growthPer1000Requests : null;
@@ -197,7 +222,9 @@ export function compareRuns(report: ComparedRun, base: BaseRun): Comparison {
       },
     ];
   });
-  return { comparable: true, changes };
+  return notCompared.size === 0
+    ? { comparable: true, changes }
+    : { comparable: true, changes, notCompared: [...notCompared] };
 }
 
 /** Reads the base `run.json` and compares. A file that is not one says so instead of failing the run. */
@@ -248,8 +275,54 @@ export function comparisonLines(comparison: Comparison): string[] {
     return [`not compared with the base run: ${comparison.reason}`];
   }
   const moved = comparison.changes.filter((change) => change.change !== "same" && change.change !== "new");
+  const skipped = comparison.notCompared?.length ?? 0;
+  const notCompared =
+    skipped === 0 ? [] : [`${skipped} route(s) were not selected in one of the two runs and are not compared`];
   if (moved.length === 0) {
-    return ["against the base run: no route changed its verdict"];
+    return ["against the base run: no route changed its verdict", ...notCompared];
   }
-  return ["against the base run:", ...moved.map((change) => `  ${change.route}  ${change.verdict} — ${describeChange(change)}`)];
+  return [
+    "against the base run:",
+    ...moved.map((change) => `  ${change.route}  ${change.verdict} — ${describeChange(change)}`),
+    ...notCompared,
+  ];
+}
+
+/**
+ * Route -> verdict of a base run, or its status for a route that died or was
+ * not measured, to order this run by. Empty when the file cannot be read: the
+ * comparison reports that on its own.
+ */
+export async function historyFromFile(
+  file: string,
+  read: (file: string) => Promise<string> = (path) => readFile(path, "utf8")
+): Promise<Map<string, string>> {
+  return (await baseFromFile(file, read)).history;
+}
+
+/** `historyFromFile` and the `contentHash` of each route of the base run that carries one. */
+export async function baseFromFile(
+  file: string,
+  read: (file: string) => Promise<string> = (path) => readFile(path, "utf8")
+): Promise<{ history: Map<string, string>; contentHashes: Map<string, string> }> {
+  const history = new Map<string, string>();
+  const contentHashes = new Map<string, string>();
+  try {
+    const parsed = baseRunSchema.safeParse(JSON.parse(await read(file)));
+    if (!parsed.success) {
+      return { history, contentHashes };
+    }
+    for (const route of parsed.data.routes) {
+      // A route the base did not select was never seen, so it stays unknown.
+      if (route.status !== "not-selected") {
+        history.set(route.route, baseVerdictOf(route) ?? route.status);
+        if (route.contentHash !== undefined) {
+          contentHashes.set(route.route, route.contentHash);
+        }
+      }
+    }
+  } catch {
+    // Reported by compareWithFile.
+  }
+  return { history, contentHashes };
 }

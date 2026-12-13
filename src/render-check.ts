@@ -11,9 +11,10 @@
  * the error fallback and 16.2.2 "did not reproduce".
  */
 
-/** The digest of the first server render error the HTML reports, or null. */
-import { ROUTE_CONFIG_FILE } from "./route-config.js";
+import { loggedForDigest } from "./load.js";
+import { probeInit, ROUTE_CONFIG_FILE, type RouteRequest } from "./route-config.js";
 
+/** The digest of the first server render error the HTML reports, or null. */
 export function renderErrorDigest(html: string): string | null {
   const boundary = /\$RX\("[^"]*","([^"]+)"/.exec(html);
   if (boundary?.[1] !== undefined) {
@@ -62,11 +63,19 @@ const HTTP_FALLBACK_CALLS: Record<string, string> = {
 export async function inspectRender(
   url: string,
   headers: Record<string, string> | undefined,
-  fetchImpl: RenderFetch = fetch
+  fetchImpl: RenderFetch = fetch,
+  request?: RouteRequest,
+  serverLog?: () => string
 ): Promise<string | RenderRedirect | null> {
   let body: string;
   try {
-    const response = await fetchImpl(url, { redirect: "manual", ...(headers !== undefined && { headers }) });
+    const response = await fetchImpl(url, {
+      redirect: "manual",
+      // The route's own method and body: what a GET renders is not what the
+      // load is about to measure when the route is requested another way.
+      ...probeInit(request),
+      ...(headers !== undefined && { headers }),
+    });
     if (!(response.headers.get("content-type") ?? "").includes("text/html")) {
       return null;
     }
@@ -96,7 +105,7 @@ export async function inspectRender(
   }
   return (
     `the route answers 200 but its render failed: a server component threw and Next served ` +
-    `the error fallback (React digest ${digest}). Measuring it would describe the error page, ` +
+    `the error fallback (React digest ${digest})${loggedForDigest(serverLog, digest)}. Measuring it would describe the error page, ` +
     `not the route — find digest ${digest} in the app's server output, fix the cause ` +
     `(often a missing environment variable or an unreachable upstream), and run again`
   );

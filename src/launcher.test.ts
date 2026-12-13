@@ -1,4 +1,4 @@
-import { mkdtemp, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -15,6 +15,7 @@ const hangingServer = fileURLToPath(
 const hostileRootServer = fileURLToPath(
   new URL("./__fixtures__/hostile-root-server.js", import.meta.url)
 );
+const postOnlyServer = fileURLToPath(new URL("./__fixtures__/post-only-server.js", import.meta.url));
 const fakeNextDev = fileURLToPath(new URL("./__fixtures__/fake-next-dev.js", import.meta.url));
 const dropsConnectionsServer = fileURLToPath(
   new URL("./__fixtures__/accepts-then-drops-server.js", import.meta.url)
@@ -78,6 +79,54 @@ describe("launchInstrumented", () => {
 
     const response = await fetch(`http://127.0.0.1:${app.appPort}/en/subscription`);
     expect(((await response.json()) as { ok: boolean }).ok).toBe(true);
+  }, 20_000);
+
+  // The probe reaches the app once, before the baseline. Sent as a GET to a
+  // route measured with POST, that one request runs a handler the run is not
+  // about — or, on a handler with no GET, starts the measurement on a 405.
+  it("asks the readiness probe with the method and body the route is measured with", async () => {
+    const workDir = await mkdtemp(path.join(tmpdir(), "next-leak-ready-post-"));
+    const log = path.join(workDir, "requests.jsonl");
+    app = await launchOnFreePort({
+      serverPath: postOnlyServer,
+      workDir,
+      bootstrapPath,
+      readyPath: "/api/items",
+      readyRequest: {
+        method: "POST",
+        body: '{"name":"x-0"}',
+        headers: { "content-type": "application/json" },
+      },
+      readyTimeoutMs: 5000,
+      env: { REQUEST_LOG: log },
+    });
+
+    expect((await readFile(log, "utf8")).trim().split("\n").map((line) => JSON.parse(line) as unknown)).toEqual([
+      {
+        method: "POST",
+        url: "/api/items",
+        contentType: "application/json",
+        contentLength: "14",
+        body: '{"name":"x-0"}',
+      },
+    ]);
+  }, 20_000);
+
+  it("keeps the readiness probe a GET when the route is measured with one", async () => {
+    const workDir = await mkdtemp(path.join(tmpdir(), "next-leak-ready-get-"));
+    const log = path.join(workDir, "requests.jsonl");
+    app = await launchOnFreePort({
+      serverPath: postOnlyServer,
+      workDir,
+      bootstrapPath,
+      readyPath: "/api/items",
+      readyTimeoutMs: 5000,
+      env: { REQUEST_LOG: log },
+    });
+
+    expect((await readFile(log, "utf8")).trim().split("\n").map((line) => JSON.parse(line) as unknown)).toEqual([
+      { method: "GET", url: "/api/items", body: "" },
+    ]);
   }, 20_000);
 
   // The same run, judged the old way: a redirect loop on `/` is not a closed

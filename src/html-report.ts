@@ -169,8 +169,12 @@ function measuredSection(route: RouteReport, parameters: RunParameters): string 
     .join("");
   return (
     `<section><h2><span class="badge" style="background:${color}">${verdict}</span> ` +
+    (route.unconfirmed === undefined ? "" : `<span class="meta">unconfirmed: ${escapeHtml(route.unconfirmed)}</span> `) +
     `<code>${escapeHtml(route.route)}</code></h2>` +
     heapCurveSvg(route.samples, color) +
+    (route.unconfirmed === undefined
+      ? ""
+      : `<p class="warn">Unconfirmed: ${escapeHtml(route.unconfirmed)}</p>`) +
     `<p class="curve">heap ${curve} MB · ${(route.growthPer1000Requests / MB).toFixed(2)} MB/1000 req</p>` +
     nodeComparisonBlock(route) +
     withdrawn +
@@ -194,10 +198,23 @@ const DEATH_CAUSE = {
   "died-of-memory": "Killed by the system's out-of-memory killer",
 } as const;
 
+function reasonList(title: string, routes: RouteReport[]): string {
+  if (routes.length === 0) {
+    return "";
+  }
+  const items = routes.map(
+    (route) =>
+      `<li><code>${escapeHtml(route.route)}</code> — ${escapeHtml("reason" in route ? route.reason : "")}</li>`
+  );
+  return `<h2>${title}</h2><ul>${items.join("")}</ul>`;
+}
+
 export function renderHtmlReport(run: RunReport): string {
   const measured = run.routes.filter((route) => route.status === "measured");
   const skipped = run.routes.filter((route) => route.status === "skipped");
   const failed = run.routes.filter((route) => route.status === "failed");
+  const notExercised = run.routes.filter((route) => route.status === "not-exercised");
+  const notSelected = run.routes.filter((route) => route.status === "not-selected");
   // Its own section rather than a row among the measured ones: there is no
   // after-snapshot and no complete curve to draw, and leaving it out of the
   // page altogether would drop a leak verdict on the floor.
@@ -264,6 +281,8 @@ ${
         .map((route) => `<li><code>${escapeHtml(route.route)}</code> — ${escapeHtml(route.status === "failed" ? route.reason : "")}</li>`)
         .join("")}</ul>`
 }
+${reasonList("Not exercised", notExercised)}
+${reasonList("Not selected", notSelected)}
 <p class="meta">Raw snapshots and run.json live next to this file — verify in Chrome DevTools → Memory → Load.</p>
 </body></html>`;
 }
