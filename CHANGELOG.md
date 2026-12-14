@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.38.0](https://github.com/xabierlameiro/next-leak/compare/v0.37.0...v0.38.0) (2026-12-14)
+
+
+### Features
+
+* run next-leak scan on pull requests from the Action ([#268](https://github.com/xabierlameiro/next-leak/issues/268)) ([232c8cc](https://github.com/xabierlameiro/next-leak/commit/232c8ccbc041df016ba3eb29fa4cbe269ba77c3c))
+
 ## [0.37.0](https://github.com/xabierlameiro/next-leak/compare/v0.36.0...v0.37.0) (2026-12-14)
 
 
