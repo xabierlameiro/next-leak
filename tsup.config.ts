@@ -34,6 +34,7 @@ export default defineConfig({
     "util.promisify",
     "zod",
     "semver",
+    "@babel/parser",
   ],
   esbuildOptions(options) {
     // memlab loads browser tooling eagerly at module init; alias it to a

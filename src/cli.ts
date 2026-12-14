@@ -111,7 +111,8 @@ function handleNonRunCommand(parsed: ParsedCli): boolean {
     process.exitCode = 1;
     return true;
   }
-  const guardFailure = checkRuntime();
+  // scan only reads files: the POSIX process control the guard protects is not involved.
+  const guardFailure = parsed.kind === "scan" ? null : checkRuntime();
   if (guardFailure !== null) {
     console.error(`error: ${guardFailure}`);
     process.exitCode = 1;
@@ -261,6 +262,17 @@ async function main(): Promise<void> {
       parsed.options.output,
       parsed.options.attributeBuild
     );
+    return;
+  }
+  if (parsed.kind === "scan") {
+    // Loaded on demand: the parser it bundles is not needed by any other command.
+    const { runScan } = await import("./scan/command.js");
+    const aborter = new AbortController();
+    process.once("SIGINT", () => aborter.abort());
+    const outcome = await runScan(parsed.options, aborter.signal);
+    if (outcome.stdout !== "") process.stdout.write(outcome.stdout);
+    if (outcome.stderr !== "") process.stderr.write(outcome.stderr);
+    process.exitCode = outcome.exitCode;
     return;
   }
   if (parsed.kind === "analyze") {

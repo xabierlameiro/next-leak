@@ -1,0 +1,7 @@
+{
+  // comments and trailing commas are allowed in a tsconfig
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": { "@acme/shared/*": ["../../packages/shared/src/*"], },
+  },
+}
