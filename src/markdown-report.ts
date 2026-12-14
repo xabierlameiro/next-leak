@@ -1,6 +1,16 @@
 import { type Comparison, describeChange } from "./compare.js";
 import { effectiveVerdict } from "./confidence.js";
-import { coverageLine, formatGrowth, formatMb, ownerLabel, unconfirmedSuffix, VERDICT_ICON } from "./report.js";
+import {
+  causeNumber,
+  causeState,
+  coverageLine,
+  formatGrowth,
+  formatMb,
+  knownCausesHeading,
+  ownerLabel,
+  unconfirmedSuffix,
+  VERDICT_ICON,
+} from "./report.js";
 import type { RouteReport, RunReport } from "./run-types.js";
 import { sharedCulpritNotes } from "./shared-culprit.js";
 
@@ -55,19 +65,17 @@ function knownCauses(report: RunReport): string[] {
 }
 
 function inRange(report: RunReport): string[] {
-  const causes = report.knownCausesInRange ?? [];
-  const version = report.environment.nextVersion;
-  if (causes.length === 0 || version === null) {
+  const heading = knownCausesHeading(report);
+  if (heading === null) {
     return [];
   }
   return [
     "",
-    `Next ${version} is in the range of known causes this run did not observe:`,
+    heading,
     "",
-    ...causes.map(
+    ...(report.knownCausesInRange ?? []).map(
       (cause) =>
-        `- [#${cause.issue.slice(cause.issue.lastIndexOf("/") + 1)}](${cause.issue}) ${cell(cause.title)} — ` +
-        `${cell(cause.trigger)}; ${cause.fixedIn === null ? "open upstream" : `fixed in ${cause.fixedIn}`}`
+        `- [${causeNumber(cause.issue)}](${cause.issue}) ${cell(cause.title)} — ${cell(cause.trigger)}; ${causeState(cause)}`
     ),
   ];
 }

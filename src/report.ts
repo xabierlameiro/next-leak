@@ -701,22 +701,35 @@ function stoppedLines(report: RunReport): string[] {
   ];
 }
 
-const causeNumber = (issue: string): string => `#${issue.slice(issue.lastIndexOf("/") + 1)}`;
+/** `#97938` from an issue URL. */
+export const causeNumber = (issue: string): string => `#${issue.slice(issue.lastIndexOf("/") + 1)}`;
 
-/** Known causes in range of the app's Next version that no route matched: context, never a finding. */
-function knownCauseLines(report: RunReport): string[] {
+/** "fixed in 16.3.5" or "open upstream". */
+export const causeState = (cause: { fixedIn: string | null }): string =>
+  cause.fixedIn === null ? "open upstream" : "fixed in " + cause.fixedIn;
+
+/**
+ * The heading of the known causes in range, or null when there are none to
+ * list: context for the console and the Markdown report, never a finding.
+ */
+export function knownCausesHeading(report: RunReport): string | null {
   const causes = report.knownCausesInRange ?? [];
   const version = report.environment.nextVersion;
-  if (causes.length === 0 || version === null) {
+  return causes.length === 0 || version === null
+    ? null
+    : `Next ${version} is in the range of known causes this run did not observe:`;
+}
+
+function knownCauseLines(report: RunReport): string[] {
+  const heading = knownCausesHeading(report);
+  if (heading === null) {
     return [];
   }
   return [
     "",
-    `Next ${version} is in the range of known causes this run did not observe:`,
-    ...causes.map(
-      (cause) =>
-        `  ${causeNumber(cause.issue)} ${cause.title} — ${cause.trigger}; ` +
-        (cause.fixedIn === null ? "open upstream" : `fixed in ${cause.fixedIn}`)
+    heading,
+    ...(report.knownCausesInRange ?? []).map(
+      (cause) => `  ${causeNumber(cause.issue)} ${cause.title} — ${cause.trigger}; ${causeState(cause)}`
     ),
   ];
 }
@@ -760,8 +773,13 @@ export function formatReport(report: RunReport): string {
     resolvedCycles.length === 0
       ? `${cycles} cycles`
       : `${cycles} cycles (${resolvedCycles.join(", ")} where resolved)`;
-  lines.push(...knownCauseLines(report));
-  lines.push("", coverageLine(report), ...attributionGapLine(report), ...harnessLine(report));
+  lines.push(
+    ...knownCauseLines(report),
+    "",
+    coverageLine(report),
+    ...attributionGapLine(report),
+    ...harnessLine(report)
+  );
   lines.push(
     `judged over ${cyclesLabel} × ${loadRequests} requests, growth gate ` +
       `${(minGrowthPerCycle / 1024).toFixed(0)} KiB/cycle ` +
