@@ -263,6 +263,17 @@ async function main(): Promise<void> {
     );
     return;
   }
+  if (parsed.kind === "scan") {
+    // Loaded on demand: the parser it bundles is not needed by any other command.
+    const { runScan } = await import("./scan/command.js");
+    const aborter = new AbortController();
+    process.once("SIGINT", () => aborter.abort());
+    const outcome = await runScan(parsed.options, aborter.signal);
+    if (outcome.stdout !== "") process.stdout.write(outcome.stdout);
+    if (outcome.stderr !== "") process.stderr.write(outcome.stderr);
+    process.exitCode = outcome.exitCode;
+    return;
+  }
   if (parsed.kind === "analyze") {
     if (!hasHeapHeadroom()) {
       reexecWithHeadroom();

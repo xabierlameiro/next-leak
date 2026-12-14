@@ -107,6 +107,18 @@ and sits on the instrument's noise floor instead, so less traffic really does
 buy a less sensitive run: that is the trade `--quick` makes at 2000 requests.
 Every report prints the gate it used.
 
+## Before measuring: `next-leak scan`
+
+```bash
+npx next-leak scan
+```
+
+Reads your source in seconds and points at `file:line` where a pattern next-leak
+has already measured in real code appears, with the command that would confirm
+it. It does not build or start anything, and it sends nothing and collects no
+telemetry. A finding is a possibility, not a verdict; no finding does not rule
+anything out. Rules, flags and exit codes: [docs/scan.md](./docs/scan.md).
+
 ## Options
 
 | Flag | Default | What it does |

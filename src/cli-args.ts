@@ -104,7 +104,18 @@ export type CliAnalyzeOptions = {
   json: boolean;
 };
 
+export type CliScanOptions = {
+  dir: string;
+  app: string | null;
+  json: boolean;
+  /** Rule ids, or "any"; checked against the catalog when the scan runs. */
+  failOn: string[] | null;
+  rules: boolean;
+  candidates: boolean;
+};
+
 export type ParsedCli =
+  | { kind: "scan"; options: CliScanOptions }
   | { kind: "run"; options: CliRunOptions }
   | { kind: "analyze"; options: CliAnalyzeOptions }
   | { kind: "bisect"; options: CliBisectOptions }
@@ -159,6 +170,49 @@ function parseAnalyze(argv: string[]): ParsedCli {
     };
   }
   return { kind: "analyze", options: { baseline, after, appDir, json } };
+}
+
+/** The command name that reads a Next.js app's source for patterns that were measured. */
+const SCAN_COMMAND = "scan";
+
+/**
+ * `next-leak scan [dir] [--app <path>] [--json] [--fail-on <ids|any>] [--rules] [--candidates]`.
+ * Parsed on its own: it reads source and takes none of the measurement flags.
+ */
+function parseScan(argv: string[]): ParsedCli {
+  const options: CliScanOptions = { dir: ".", app: null, json: false, failOn: null, rules: false, candidates: false };
+  let dirGiven = false;
+  for (let index = 0; index < argv.length; index += 1) {
+    const argument = argv[index] ?? "";
+    if (argument === "--help" || argument === "-h") return { kind: "help" };
+    if (argument === "--json") options.json = true;
+    else if (argument === "--rules") options.rules = true;
+    else if (argument === "--candidates") options.candidates = true;
+    else if (argument === "--app" || argument === "--fail-on") {
+      const value = argv[index + 1] ?? "";
+      if (value === "" || value.startsWith("-")) {
+        return { kind: "error", message: `option "${argument}" needs a value` };
+      }
+      index += 1;
+      if (argument === "--app") options.app = value;
+      else {
+        const ids = value.split(",").map((id) => id.trim()).filter((id) => id !== "");
+        if (ids.length === 0) return { kind: "error", message: `option "--fail-on" needs rule ids or "any"` };
+        options.failOn = [...new Set(ids)];
+      }
+    } else if (argument.startsWith("-")) {
+      return {
+        kind: "error",
+        message: `option "${argument}" does not apply to "next-leak scan", which takes --app, --json, --fail-on, --rules and --candidates`,
+      };
+    } else if (dirGiven) {
+      return { kind: "error", message: `unexpected extra argument "${argument}" — one directory only` };
+    } else {
+      options.dir = argument;
+      dirGiven = true;
+    }
+  }
+  return { kind: "scan", options };
 }
 
 /** The command name that switches from a standalone server to `next dev`. */
@@ -477,6 +531,9 @@ Usage:
                                        find the first version whose next build peaks at twice the good end
   next-leak bisect <app-dir> --node-range <good>..<bad> --routes <route> [options]
                                        find the first Node.js release where the route leaks
+  next-leak scan [dir] [--app <path>] [--json] [--fail-on <rule ids|any>] [--rules] [--candidates]
+                                       read the source for patterns next-leak has measured, in seconds,
+                                       with the command that would confirm each; no build, no server
   next-leak analyze <baseline.heapsnapshot> <after.heapsnapshot> [--app <dir>] [--json]
                                        diff two snapshots taken elsewhere (production, a container);
                                        --app names owners and known causes from that build
@@ -973,6 +1030,9 @@ export function parseCliArgs(argv: string[]): ParsedCli {
   // `next-leak build <dir>` measures a build; anything else keeps the original
   // meaning. Only an exact first token counts, so a directory named "build" is
   // still reachable as `next-leak ./build`.
+  if (argv[0] === SCAN_COMMAND) {
+    return parseScan(argv.slice(1));
+  }
   if (argv[0] === ANALYZE_COMMAND) {
     return parseAnalyze(argv.slice(1));
   }

@@ -83,3 +83,23 @@ describe("cli surface", () => {
     expect(outcome.stderr).not.toContain("at async");
   }, 30_000);
 });
+
+describe("cli surface: scan", () => {
+  const fixtures = path.join(rootDir, "src", "__fixtures__", "scan");
+
+  it("scans a fixture from the built CLI and exits 2 only with --fail-on", async () => {
+    const plain = await invoke(["scan", path.join(fixtures, "perf-positive")]);
+    expect(plain.code).toBe(0);
+    expect(plain.stdout).toContain("possible retention in lib/perf.ts:");
+    const gated = await invoke(["scan", path.join(fixtures, "perf-positive"), "--fail-on", "any"]);
+    expect(gated.code).toBe(2);
+  }, 30_000);
+
+  it("prints only JSON with --json and exits 1 on an unknown flag or a non-app", async () => {
+    const json = await invoke(["scan", path.join(fixtures, "perf-positive"), "--json"]);
+    expect(JSON.parse(json.stdout).schemaVersion).toBe(1);
+    expect((await invoke(["scan", "--nope"])).code).toBe(1);
+    expect((await invoke(["scan", path.join(fixtures, "not-next")])).code).toBe(1);
+    expect((await invoke(["scan", "--rules"])).code).toBe(0);
+  }, 60_000);
+});
