@@ -15,6 +15,17 @@ describe("parseFailOn", () => {
   });
 });
 
+describe("failOnMatches with known causes in range", () => {
+  it("does not change which routes fail", () => {
+    const report = makeRunReport();
+    const before = failOnMatches(report, ["leak"]);
+    report.knownCausesInRange = [
+      { id: "x", issue: "https://github.com/vercel/next.js/issues/1", title: "t", trigger: "x", fixedIn: null },
+    ];
+    expect(failOnMatches(report, ["leak"])).toEqual(before);
+  });
+});
+
 describe("failOnMatches", () => {
   it("matches the reported verdict and ignores routes without one", () => {
     const report = makeRunReport();

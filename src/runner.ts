@@ -28,7 +28,7 @@ import {
 import { prerenderedErrorStatus, prerenderedPathsFor, servedPath } from "./route-guidance.js";
 import type { FoundPath } from "./sample-paths.js";
 import { PassDeferred, RITUAL_DEFAULTS, runRitual } from "./ritual.js";
-import { readNextVersion } from "./signatures.js";
+import { knownCausesInRange, readNextVersion } from "./signatures.js";
 import { validateTarget, type ValidatedTarget } from "./target.js";
 import { validateDevTarget } from "./dev-target.js";
 import { detectBuiltProxy, detectSourceProxy, type ProxyInfo } from "./proxy-detect.js";
@@ -778,6 +778,11 @@ export async function runMeasurement(
     // The order routes were measured in is the run's own; the report keeps the
     // order it always had.
     routes: byRoute(reports, contentHashes),
+    knownCausesInRange: knownCausesInRange(
+      nextVersion,
+      options.dev === true ? "dev" : "server",
+      new Set(reports.flatMap((route) => (route.status === "measured" ? route.signatures.map(({ id }) => id) : [])))
+    ),
     bundle: { htmlReport: path.join(workDir, "report.html"), issues: [] },
   });
   // Written aside and renamed into place: a kill mid-write must leave the

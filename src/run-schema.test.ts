@@ -70,6 +70,23 @@ describe("routeVerdict", () => {
   });
 });
 
+describe("knownCausesInRange", () => {
+  const base = {
+    appDir: "/app",
+    startedAt: "2026-12-09T00:00:00Z",
+    harness: { verified: false },
+    environment: { nodeVersion: "v24", nextVersion: "16.3.2", nextLeakVersion: "0.0.0" },
+    parameters: { warmupRequests: 1, loadRequests: 1, connections: 1, cycles: 1, idleMs: 0, maxOldSpaceMb: 512, minGrowthPerCycle: 1 },
+    routes: [],
+  };
+
+  it("parses when present and when absent", () => {
+    const cause = { id: "a", issue: "https://github.com/vercel/next.js/issues/1", title: "t", trigger: "x", fixedIn: null };
+    expect(parseRun({ ...base, knownCausesInRange: [cause] }).knownCausesInRange).toEqual([cause]);
+    expect(parseRun(base).knownCausesInRange).toBeUndefined();
+  });
+});
+
 describe("routes a run did not select", () => {
   const run = (routes: unknown[]) => ({
     appDir: "/app",
