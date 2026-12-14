@@ -185,10 +185,22 @@ Stdout carries one document and nothing else:
 | `notParsed[]` | `file`, `line`, `message` |
 | `skipped[]` | `rule`, `reason` |
 | `elapsedMs` | scan time |
+| `coveredChanged` | optional; only with `--changed`: `true` when at least one listed file is one the scan covered |
+
+`schemaVersion` stays `1`; `coveredChanged` is optional, so older output still validates.
 
 ## Flags and exit codes
 
-`next-leak scan [dir] [--app <path>] [--json] [--fail-on <rule ids | any>] [--rules] [--candidates]`
+`next-leak scan [dir] [--app <path>] [--json] [--fail-on <rule ids | any>] [--rules] [--candidates] [--changed <file>] [--markdown <file>]`
+
+- `--changed <file>`: the file holds one changed path per line (what `git diff
+  --name-only` prints). Only findings in those files are kept, and the JSON
+  carries `coveredChanged`. Each path is read relative to the directory you run
+  in (the repository root) and relative to the app, so a monorepo app matches
+  either way. `--fail-on` then looks at the kept findings only.
+- `--markdown <file>`: writes the pull request section, `Static scan (not
+  measured)`, to that file. The file is empty when `--changed` was given and
+  none of its files is covered, so there is nothing to say.
 
 - `0`: the scan ran, with or without findings. `--rules` also exits 0.
 - `2`: only when `--fail-on` lists the rule id of a finding, or is `any`.
@@ -196,3 +208,27 @@ Stdout carries one document and nothing else:
 - `1`: bad arguments, an unknown flag, or a project that is not a Next.js app
   (or holds several, without `--app`).
 - `130`: interrupted.
+
+## On pull requests: the Action
+
+The Action runs the scan with `scan: true` (default `false`), only on
+`pull_request` and `pull_request_target` events. It lists the files changed
+between the pull request's base and head commits (`git diff --name-only`,
+fetching either commit with git when the checkout lacks it) and runs
+`next-leak scan --changed`. It never starts the app and uses no network beyond
+git. For `pull_request_target`, check out the pull request's head, or the scan
+reads the base.
+
+- If no changed file is one the scan covers, the Action says nothing about it.
+- Otherwise the comment gets a separate section, `Static scan (not measured)`,
+  after the measured verdicts: `possible retention in <file>:<line> (rule <id>)`
+  with the command that would confirm it. It changes no verdict, and it still
+  renders when the measured run fails or produces no summary.
+- A pull request from a fork gets the section in the job summary only, not in
+  the comment.
+- `scan-fail-on` (default empty) takes rule ids or `any`. Without it a finding
+  never changes the exit code. With it, a matching finding in a changed file
+  fails the job and the `exit-code` output is `2`. If the measured run already
+  exited non-zero, that code is kept (1 stays 1); the scan only turns 0 into 2.
+- A scan that cannot run (for example a `version` without `scan`) is a
+  warning, not a failure.

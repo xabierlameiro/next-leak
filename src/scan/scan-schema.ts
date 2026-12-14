@@ -22,6 +22,7 @@ const scanSchema = z.looseObject({
   notParsed: z.array(z.looseObject({ file: z.string(), line: z.int(), message: z.string() })),
   skipped: z.array(z.looseObject({ rule: z.string(), reason: z.string() })),
   elapsedMs: z.number(),
+  coveredChanged: z.optional(z.boolean()),
 }) as unknown as Parser<ScanReport>;
 
 /** Reads a `next-leak scan --json` document, throwing with zod's message when a field is missing. */

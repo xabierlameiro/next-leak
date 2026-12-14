@@ -272,6 +272,9 @@ async function main(): Promise<void> {
     const outcome = await runScan(parsed.options, aborter.signal);
     if (outcome.stdout !== "") process.stdout.write(outcome.stdout);
     if (outcome.stderr !== "") process.stderr.write(outcome.stderr);
+    if (outcome.markdown !== undefined && parsed.options.markdown !== null) {
+      await writeFile(parsed.options.markdown, outcome.markdown);
+    }
     process.exitCode = outcome.exitCode;
     return;
   }
