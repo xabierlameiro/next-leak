@@ -16,6 +16,13 @@ describe("renderErrorDigest", () => {
     expect(renderErrorDigest(String.raw`self.__next_f.push([1,"19:E{\"digest\":\"42\"}\n"])`)).toBe("42");
   });
 
+  it("does not read a client-side bailout as an error, and finds a real error after one", () => {
+    const bailout = ERRORED.split("3227098399").join("BAILOUT_TO_CLIENT_SIDE_RENDERING");
+    expect(renderErrorDigest(bailout)).toBeNull();
+    expect(renderErrorDigest(`${bailout}<script>$RX("B:1","77")</script>`)).toBe("77");
+    expect(renderErrorDigest(`${bailout}<script>self.__next_f.push([1,"1a:E{\\"digest\\":\\"88\\"}\\n"])</script>`)).toBe("88");
+  });
+
   it("finds nothing in a page that rendered, or in $RX's own definition", () => {
     expect(renderErrorDigest(HEALTHY)).toBeNull();
     expect(renderErrorDigest('<script>$RX=function(b,c,d,e,f){}</script>')).toBeNull();
