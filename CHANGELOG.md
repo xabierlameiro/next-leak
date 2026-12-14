@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.38.3](https://github.com/xabierlameiro/next-leak/compare/v0.38.2...v0.38.3) (2026-12-14)
+
+
+### Bug Fixes
+
+* name the dynamic route a URL selector belongs to ([#274](https://github.com/xabierlameiro/next-leak/issues/274)) ([c57e4ac](https://github.com/xabierlameiro/next-leak/commit/c57e4ac354345b6b1d27c7871c7c7293f75895c1))
+
 ## [0.38.2](https://github.com/xabierlameiro/next-leak/compare/v0.38.1...v0.38.2) (2026-12-14)
 
 
