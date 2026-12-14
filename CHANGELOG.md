@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.38.2](https://github.com/xabierlameiro/next-leak/compare/v0.38.1...v0.38.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* do not read a client-side rendering bailout as a failed render ([#272](https://github.com/xabierlameiro/next-leak/issues/272)) ([186923c](https://github.com/xabierlameiro/next-leak/commit/186923c213ecf3363ab72683297577cb65f57e39))
+
 ## [0.38.1](https://github.com/xabierlameiro/next-leak/compare/v0.38.0...v0.38.1) (2026-12-14)
 
 
