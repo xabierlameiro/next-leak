@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.37.0](https://github.com/xabierlameiro/next-leak/compare/v0.36.0...v0.37.0) (2026-12-14)
+
+
+### Features
+
+* add next-leak scan, a static check for retention patterns with a measured case ([#260](https://github.com/xabierlameiro/next-leak/issues/260)) ([08ec752](https://github.com/xabierlameiro/next-leak/commit/08ec75246b7759155e8f596d24177460dea260b4))
+
 ## [0.36.0](https://github.com/xabierlameiro/next-leak/compare/v0.35.0...v0.36.0) (2026-12-14)
 
 
