@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.38.1](https://github.com/xabierlameiro/next-leak/compare/v0.38.0...v0.38.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **scan:** skip client code and removed listeners in listener-per-request ([#270](https://github.com/xabierlameiro/next-leak/issues/270)) ([2b20639](https://github.com/xabierlameiro/next-leak/commit/2b20639ef8fef7826ff445e99b233f61300993fb))
+
 ## [0.38.0](https://github.com/xabierlameiro/next-leak/compare/v0.37.0...v0.38.0) (2026-12-14)
 
 
