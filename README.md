@@ -731,6 +731,8 @@ steps:
 | `baseline` | `true` | Compare each pull request with the base branch (below) |
 | `self-check` | `true` | On the default branch runs that store the baseline, run `--self-check` first: a planted leak the harness has to find on this runner. Pull request runs skip it |
 | `report-artifact` | `next-leak-report` | Name of the artifact that carries `report.html`, linked from the comment. Empty uploads nothing |
+| `scan` | `false` | On pull requests, also run [`next-leak scan`](./docs/scan.md#on-pull-requests-the-action) on the files the pull request changes and add its possible findings to the comment, in a separate section that does not change any verdict. Nothing is added when no changed file is covered; a fork gets it in the job summary |
+| `scan-fail-on` | none | Scan rule ids, or `any`, that fail the job with `exit-code` 2. Empty never fails on a scan finding. A non-zero code of the measured run is kept |
 | `version` | the action's | next-leak version run from npm |
 | `command` | `npx next-leak@<version>` | How to run it, e.g. `pnpm exec next-leak` when it is a devDependency |
 

@@ -40,6 +40,8 @@ export type ScanReport = {
   notParsed: Array<{ file: string; line: number; message: string }>;
   skipped: Array<{ rule: string; reason: string }>;
   elapsedMs: number;
+  /** Only with `changed`: true when a listed file is one the scan covered. */
+  coveredChanged?: boolean;
 };
 
 export type ScanOptions = {
@@ -47,6 +49,8 @@ export type ScanOptions = {
   /** How the confirming commands name the app: relative to where the user runs next-leak. */
   appPath: string;
   candidates: boolean;
+  /** Absolute paths of the changed files; findings elsewhere are dropped. */
+  changed?: ReadonlySet<string>;
   signal?: AbortSignal;
 };
 
@@ -366,7 +370,10 @@ export async function scanApp(options: ScanOptions): Promise<ScanReport> {
     return { routes, command, ...(note !== undefined && { note }) };
   };
 
-  const findings = run(applied);
+  const changed = options.changed;
+  const keep = (list: Finding[]): Finding[] =>
+    changed === undefined ? list : list.filter((finding) => changed.has(path.resolve(appDir, finding.file)));
+  const findings = keep(run(applied));
   const report: ScanReport = {
     schemaVersion: 1,
     appDir,
@@ -376,7 +383,11 @@ export async function scanApp(options: ScanOptions): Promise<ScanReport> {
     skipped,
     elapsedMs: 0,
   };
-  if (options.candidates) report.candidates = run(CANDIDATE_RULES);
+  if (options.candidates) report.candidates = keep(run(CANDIDATE_RULES));
+  if (changed !== undefined) {
+    const covered = [...modules.keys(), ...notParsed.map((entry) => path.resolve(appDir, entry.file))];
+    report.coveredChanged = covered.some((file) => changed.has(file));
+  }
   report.elapsedMs = Math.round(performance.now() - started);
   return report;
 }

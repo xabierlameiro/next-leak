@@ -39,6 +39,12 @@ inputs:
   command:
     description: 'Command that runs next-leak, instead of npx (e.g. "pnpm exec next-leak" when it is a devDependency)'
     default: ""
+  scan:
+    description: 'On a pull request, also read the source the pull request changes with next-leak scan (static: the app is not started) and add its possible findings to the comment in a separate section, "Static scan (not measured)". Never changes a verdict'
+    default: "false"
+  scan-fail-on:
+    description: 'Scan rule ids that fail the job, comma-separated, or "any" (exit-code output 2). Empty never fails on a scan finding'
+    default: ""
   github-token:
     description: 'Token used to post the comment'
     default: ${{ github.token }}
@@ -81,6 +87,11 @@ runs:
         NEXT_LEAK_BASE_DIR: ${{ runner.temp }}/next-leak-base
         NEXT_LEAK_SELF_CHECK: ${{ inputs.self-check }}
         NEXT_LEAK_SAVE_BASE: ${{ inputs.baseline == 'true' && github.event_name == 'push' && github.ref_name == github.event.repository.default_branch }}
+        NEXT_LEAK_SCAN: ${{ inputs.scan }}
+        NEXT_LEAK_SCAN_FAIL_ON: ${{ inputs.scan-fail-on }}
+        NEXT_LEAK_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        NEXT_LEAK_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        NEXT_LEAK_FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
         GH_TOKEN: ${{ inputs.github-token }}
 
     - if: always() && inputs.report-artifact != '' && steps.run.outputs.report != ''

@@ -8,6 +8,17 @@ summary="${RUNNER_TEMP:-/tmp}/next-leak-summary.md"
 run_json="${RUNNER_TEMP:-/tmp}/next-leak-run.json"
 base_dir="${NEXT_LEAK_BASE_DIR:-${RUNNER_TEMP:-/tmp}/next-leak-base}"
 marker="<!-- next-leak -->"
+
+# The files a pull request changes, one per line; the base is fetched when the
+# checkout does not have it. Fails, so that nothing is scanned, when git cannot say.
+changed_files() {
+  local sha
+  for sha in "$1" "$2"; do
+    [ -n "$sha" ] || return 1
+    git cat-file -e "$sha^{commit}" 2> /dev/null || git fetch --no-tags --depth=1 origin "$sha" > /dev/null 2>&1 || return 1
+  done
+  git -c core.quotePath=false diff --name-only "$1" "$2"
+}
 rm -f "$summary" "$run_json"
 
 if [ -n "${NEXT_LEAK_COMMAND:-}" ]; then
@@ -50,6 +61,36 @@ fi
 "${command[@]}" "${NEXT_LEAK_APP_DIR:-.}" "${options[@]}" "${extra[@]}" > "$run_json"
 code=$?
 
+# `scan`: a static read of the files the pull request changes. It never starts
+# the app and never changes a verdict. Its only effect on the exit code: a
+# non-zero code of the measured run is kept, and a scan whose scan-fail-on
+# matched turns a 0 into 2.
+scan_md="${RUNNER_TEMP:-/tmp}/next-leak-scan.md"
+rm -f "$scan_md"
+scan_code=0
+case "${GITHUB_EVENT_NAME:-}" in
+  pull_request | pull_request_target) scan_event=true ;;
+  *) scan_event=false ;;
+esac
+if [ "${NEXT_LEAK_SCAN:-false}" = "true" ] && [ "$scan_event" = "true" ]; then
+  changed_list="${RUNNER_TEMP:-/tmp}/next-leak-changed.txt"
+  if changed_files "${NEXT_LEAK_BASE_SHA:-}" "${NEXT_LEAK_HEAD_SHA:-}" > "$changed_list" && [ -s "$changed_list" ]; then
+    scan_options=(--json --changed "$changed_list" --markdown "$scan_md")
+    if [ -n "${NEXT_LEAK_SCAN_FAIL_ON:-}" ]; then
+      scan_options+=(--fail-on "$NEXT_LEAK_SCAN_FAIL_ON")
+    fi
+    "${command[@]}" scan "${NEXT_LEAK_APP_DIR:-.}" "${scan_options[@]}" > "${RUNNER_TEMP:-/tmp}/next-leak-scan.json"
+    scan_code=$?
+    if [ "$scan_code" -ne 0 ] && [ "$scan_code" -ne 2 ]; then
+      echo "::warning::next-leak scan could not run (exit $scan_code); the pull request was not scanned"
+      scan_code=0
+    fi
+  fi
+fi
+if [ "$code" -eq 0 ] && [ "$scan_code" -eq 2 ]; then
+  code=2
+fi
+
 # The full report: the page with every curve and finding, kept as an artifact.
 report=""
 if [ -s "$run_json" ]; then
@@ -72,20 +113,37 @@ if [ -n "${GITHUB_OUTPUT:-}" ]; then
   } >> "$GITHUB_OUTPUT"
 fi
 
-if [ ! -f "$summary" ]; then
+if [ ! -f "$summary" ] && [ ! -s "$scan_md" ]; then
   exit "$code"
 fi
 
-cat "$summary"
-if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-  cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+# The measured result first, the static scan after it, each only when present.
+# A pull request from a fork gets the scan in the job summary alone, as the
+# measured run does when its token cannot comment.
+parts=()
+[ -f "$summary" ] && parts+=("$summary")
+[ -s "$scan_md" ] && parts+=("$scan_md")
+for part in "${parts[@]}"; do
+  cat "$part"
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    cat "$part" >> "$GITHUB_STEP_SUMMARY"
+  fi
+done
+comment_parts=()
+[ -f "$summary" ] && comment_parts+=("$summary")
+if [ -s "$scan_md" ] && [ "${NEXT_LEAK_FORK:-false}" != "true" ]; then
+  comment_parts+=("$scan_md")
 fi
+comment_text=""
+for part in "${comment_parts[@]}"; do
+  comment_text="$(printf '%s%s' "${comment_text:+$comment_text$'\n\n'}" "$(cat "$part")")"
+done
 
 # One comment per pull request, rewritten on every run. A token that cannot
 # write (a pull request from a fork) is not a reason to fail the measurement.
-if [ "${NEXT_LEAK_COMMENT:-true}" = "true" ] && [ -n "${NEXT_LEAK_PR:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ]; then
-  body="$(printf '%s\n\n%s' "$marker" "$(cat "$summary")")"
-  if [ -n "$report" ] && [ -n "${NEXT_LEAK_REPORT_ARTIFACT:-}" ] && [ -n "${GITHUB_RUN_ID:-}" ]; then
+if [ "${NEXT_LEAK_COMMENT:-true}" = "true" ] && [ -n "${NEXT_LEAK_PR:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ] && [ -n "$comment_text" ]; then
+  body="$(printf '%s\n\n%s' "$marker" "$comment_text")"
+  if [ -f "$summary" ] && [ -n "$report" ] && [ -n "${NEXT_LEAK_REPORT_ARTIFACT:-}" ] && [ -n "${GITHUB_RUN_ID:-}" ]; then
     run_url="${GITHUB_SERVER_URL:-https://github.com}/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
     body="$(printf '%s\n\n%s' "$body" "Full report: \`report.html\` in the \`$NEXT_LEAK_REPORT_ARTIFACT\` artifact of [this run]($run_url).")"
   fi

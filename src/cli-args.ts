@@ -112,6 +112,10 @@ export type CliScanOptions = {
   failOn: string[] | null;
   rules: boolean;
   candidates: boolean;
+  /** File with one changed path per line: only findings in those files are kept. */
+  changed: string | null;
+  /** Where to write the pull request section (Markdown) of the scan. */
+  markdown: string | null;
 };
 
 export type ParsedCli =
@@ -176,24 +180,24 @@ function parseAnalyze(argv: string[]): ParsedCli {
 const SCAN_COMMAND = "scan";
 
 /**
- * `next-leak scan [dir] [--app <path>] [--json] [--fail-on <ids|any>] [--rules] [--candidates]`.
+ * `next-leak scan [dir] [--app <path>] [--json] [--fail-on <ids|any>] [--rules] [--candidates] [--changed <file>] [--markdown <file>]`.
  * Parsed on its own: it reads source and takes none of the measurement flags.
  */
 function parseScan(argv: string[]): ParsedCli {
-  const options: CliScanOptions = { dir: ".", app: null, json: false, failOn: null, rules: false, candidates: false };
+  const options: CliScanOptions = { dir: ".", app: null, json: false, failOn: null, rules: false, candidates: false, changed: null, markdown: null };
   let dirGiven = false;
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index] ?? "";
     if (argument === "--help" || argument === "-h") return { kind: "help" };
     if (applyScanSwitch(argument, options)) continue;
-    if (argument === "--app" || argument === "--fail-on") {
+    if (SCAN_VALUE_FLAGS.has(argument)) {
       const failure = applyScanValue(argument, argv[index + 1] ?? "", options);
       if (failure !== null) return failure;
       index += 1;
     } else if (argument.startsWith("-")) {
       return {
         kind: "error",
-        message: `option "${argument}" does not apply to "next-leak scan", which takes --app, --json, --fail-on, --rules and --candidates`,
+        message: `option "${argument}" does not apply to "next-leak scan", which takes --app, --json, --fail-on, --rules, --candidates, --changed and --markdown`,
       };
     } else if (dirGiven) {
       return { kind: "error", message: `unexpected extra argument "${argument}" — one directory only` };
@@ -204,6 +208,8 @@ function parseScan(argv: string[]): ParsedCli {
   }
   return { kind: "scan", options };
 }
+
+const SCAN_VALUE_FLAGS = new Set(["--app", "--fail-on", "--changed", "--markdown"]);
 
 /** Sets a scan flag that takes no value; false when `argument` is not one. */
 function applyScanSwitch(argument: string, options: CliScanOptions): boolean {
@@ -221,6 +227,10 @@ function applyScanValue(argument: string, value: string, options: CliScanOptions
   }
   if (argument === "--app") {
     options.app = value;
+    return null;
+  }
+  if (argument === "--changed" || argument === "--markdown") {
+    options[argument === "--changed" ? "changed" : "markdown"] = value;
     return null;
   }
   const ids = value.split(",").map((id) => id.trim()).filter((id) => id !== "");
@@ -546,8 +556,11 @@ Usage:
   next-leak bisect <app-dir> --node-range <good>..<bad> --routes <route> [options]
                                        find the first Node.js release where the route leaks
   next-leak scan [dir] [--app <path>] [--json] [--fail-on <rule ids|any>] [--rules] [--candidates]
+                 [--changed <file>] [--markdown <file>]
                                        read the source for patterns next-leak has measured, in seconds,
-                                       with the command that would confirm each; no build, no server
+                                       with the command that would confirm each; no build, no server;
+                                       --changed <file> keeps findings in the paths listed there (one
+                                       per line), --markdown <file> writes a pull request section
   next-leak analyze <baseline.heapsnapshot> <after.heapsnapshot> [--app <dir>] [--json]
                                        diff two snapshots taken elsewhere (production, a container);
                                        --app names owners and known causes from that build
