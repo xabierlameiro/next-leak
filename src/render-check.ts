@@ -14,14 +14,24 @@
 import { loggedForDigest } from "./load.js";
 import { probeInit, ROUTE_CONFIG_FILE, type RouteRequest } from "./route-config.js";
 
+/**
+ * What `dynamic(..., { ssr: false })` and `useSearchParams()` outside Suspense
+ * stream on purpose: the boundary renders on the client. Not an error — on
+ * mhl5.vercel.app (Next 16.3.0) two pages carried it on every request and were
+ * reported as failed renders.
+ */
+const CLIENT_BAILOUT = "BAILOUT_TO_CLIENT_SIDE_RENDERING";
+
+const firstError = (html: string, pattern: RegExp): string | null => {
+  for (const match of html.matchAll(pattern)) {
+    if (match[1] !== undefined && match[1] !== CLIENT_BAILOUT) return match[1];
+  }
+  return null;
+};
+
 /** The digest of the first server render error the HTML reports, or null. */
 export function renderErrorDigest(html: string): string | null {
-  const boundary = /\$RX\("[^"]*","([^"]+)"/.exec(html);
-  if (boundary?.[1] !== undefined) {
-    return boundary[1];
-  }
-  const flight = /:E\{\\?"digest\\?":\\?"([^"\\]+)\\?"/.exec(html);
-  return flight?.[1] ?? null;
+  return firstError(html, /\$RX\("[^"]*","([^"]+)"/g) ?? firstError(html, /:E\{\\?"digest\\?":\\?"([^"\\]+)\\?"/g);
 }
 
 /**
