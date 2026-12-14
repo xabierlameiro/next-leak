@@ -182,7 +182,7 @@ pages.
 
 A route whose memory rises and then stays there reads `saturating` or `pressure`, not
 `leak`. On heroui-docs all 26 measured routes read `pressure`. [Peak pressure: `stable` is
-not the same as safe](../README.md#peak-pressure-stable-is-not-the-same-as-safe) says what
+not the same as safe](./guide.md#peak-pressure-stable-is-not-the-same-as-safe) says what
 that means.
 
 Some causes need more than these runs ask for. [#100492](https://github.com/vercel/next.js/issues/100492)
