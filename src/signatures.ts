@@ -15,13 +15,22 @@ export type Signature = {
   cause: string;
   issue: string;
   historical: boolean;
+  /** What the app must use or do for the cause to apply. */
+  trigger: string;
+  /** The server the cause lives in: the production server or `next dev`. */
+  mode: "server" | "dev";
+  /** The release that fixed it, or null while it is open upstream. */
+  fixedIn: string | null;
   match: {
     chainIncludes?: string | string[] | undefined;
     typeDeltaAbove?: { type: string; bytes: number } | undefined;
   };
 };
 
-const signatureSchema: Parser<Signature> = z.strictObject({
+/** A catalog entry as written: `mode` defaults to the server, `fixedIn` comes from the range. */
+type RawSignature = Omit<Signature, "mode" | "fixedIn"> & { mode?: "server" | "dev" | undefined };
+
+const signatureSchema: Parser<RawSignature> = z.strictObject({
   id: nonEmpty,
   title: nonEmpty,
   nextRange: z.string().check(
@@ -31,6 +40,8 @@ const signatureSchema: Parser<Signature> = z.strictObject({
   issue: z.url(),
   /** True when the leak is already fixed upstream — still valuable for old deployments. */
   historical: z.boolean(),
+  trigger: nonEmpty,
+  mode: z.optional(z.enum(["server", "dev"])),
   match: z
     .object({
       /** One substring, or several when the same cycle is reached from either end: any of them matches. */
@@ -60,6 +71,8 @@ const RAW_SIGNATURES: unknown[] = [
       "Node/undici updates.",
     issue: "https://github.com/vercel/next.js/issues/90433",
     historical: true,
+    trigger:
+      "server-side fetch under load in an output: standalone deployment",
     // The issue's symptom is retained response buffers, not undici objects in
     // chains — chain matching on "undici" false-positives on any standalone
     // app under keep-alive load (observed in the 5.2 gate run).
@@ -74,6 +87,8 @@ const RAW_SIGNATURES: unknown[] = [
       "non-standalone deployments. Fixed in 16.3.0.",
     issue: "https://github.com/vercel/next.js/issues/94919",
     historical: true,
+    trigger:
+      "an App Router app on a non-standalone deployment, under many requests",
     match: { chainIncludes: "ReactServer" },
   },
   {
@@ -88,6 +103,8 @@ const RAW_SIGNATURES: unknown[] = [
       "A handler that copies entries to exact-size buffers avoids it.",
     issue: "https://github.com/vercel/next.js/issues/100492",
     historical: false,
+    trigger:
+      "a route with `use cache` on the default handler, past its memory budget with many distinct URLs",
     // Both rules: the handler's LRU in the chain is every app that uses the
     // cache; the native memory beside it is what the slabs add. On the
     // reproduction, 8,000 requests grew `native` by 62.5 MB.
@@ -108,6 +125,8 @@ const RAW_SIGNATURES: unknown[] = [
       "with listeners. Fixed in 16.3.5.",
     issue: "https://github.com/vercel/next.js/issues/97938",
     historical: true,
+    trigger:
+      "`cacheComponents` with `use cache`: each cached scope's prerender",
     // Node's own set, so app code that leaves listeners on composites lands
     // here too: the version range is what ties it to this cause. On the
     // reproduction (16.3.4, Node 22.23) the set held 40 MB after 180 requests.
@@ -125,6 +144,9 @@ const RAW_SIGNATURES: unknown[] = [
       "small page on 16.5.0-canary.17). Development only.",
     issue: "https://github.com/vercel/next.js/issues/99983",
     historical: false,
+    trigger:
+      "`next dev` rendering App Router pages: every HTML request",
+    mode: "dev",
     // The Map only exists in the dev server, so the chain alone is specific.
     match: { chainIncludes: "Context#object[.reactDebugChannelsByHtmlRequestId]" },
   },
@@ -139,6 +161,8 @@ const RAW_SIGNATURES: unknown[] = [
       "list grows with each request (112.5 MB on the reproduction). Fixed in 16.3.0.",
     issue: "https://github.com/vercel/next.js/issues/95094",
     historical: true,
+    trigger:
+      "a middleware that calls setTimeout, on every request",
     // The manager only exists in the edge sandbox, so the chain alone is specific.
     match: { chainIncludes: "TimeoutsManager#object[.resources]" },
   },
@@ -155,6 +179,8 @@ const RAW_SIGNATURES: unknown[] = [
       "`experimental.turbopackScopeHoisting: false` avoids it.",
     issue: "https://github.com/vercel/next.js/issues/84884",
     historical: false,
+    trigger:
+      "a fetch with an AbortSignal from proxy/middleware (axios's composeSignals) built with Turbopack scope hoisting",
     // The two ends of the cycle: two runs of one build reached the retained
     // context through the signal's listener and through the registry's held
     // value. undici's own listener, so app code that reuses one long-lived
@@ -178,6 +204,8 @@ const RAW_SIGNATURES: unknown[] = [
       "each request put in its context on the reproduction.",
     issue: "https://github.com/vercel/next.js/issues/98561",
     historical: false,
+    trigger:
+      "a promise given to `after()` that never settles",
     // The awaiter's set is the only thing that holds these promises.
     match: { chainIncludes: "AwaiterMulti#object[.promises]" },
   },
@@ -194,6 +222,8 @@ const RAW_SIGNATURES: unknown[] = [
       "paths on 16.4.0-canary.50). A fixed set of paths fills it once and stops.",
     issue: "https://github.com/vercel/next.js/issues/99335",
     historical: false,
+    trigger:
+      "an ISR route with an open set of paths, as new ones keep arriving",
     // The store only shows up in a diff while it is growing.
     match: { chainIncludes: "SharedCacheControls#closure[.properties]" },
   },
@@ -213,12 +243,64 @@ const RAW_SIGNATURES: unknown[] = [
       "measure, or time with performance.now() and skip the timeline.",
     issue: "https://nodejs.org/api/perf_hooks.html#performanceclearmarksname",
     historical: false,
+    trigger:
+      "code that marks and measures each request without clearing",
     match: { chainIncludes: ["[.measureEntryBuffer]", "[.markEntryBuffer]"] },
   },
 ];
 
+/**
+ * The release that fixed a cause: the upper bound of its range when it is
+ * historical (`<16.3.5` → 16.3.5), null while it is open upstream.
+ */
+function fixedInOf(signature: RawSignature): string | null {
+  if (!signature.historical) {
+    return null;
+  }
+  return /<\s*(\d+\.\d+\.\d+)\s*$/.exec(signature.nextRange)?.[1] ?? null;
+}
+
 export function loadSignatures(raw: unknown[] = RAW_SIGNATURES): Signature[] {
-  return raw.map((entry) => signatureSchema.parse(entry));
+  return raw.map((entry) => {
+    const signature = signatureSchema.parse(entry);
+    return { ...signature, mode: signature.mode ?? "server", fixedIn: fixedInOf(signature) };
+  });
+}
+
+export type KnownCauseInRange = {
+  id: string;
+  issue: string;
+  title: string;
+  trigger: string;
+  fixedIn: string | null;
+};
+
+const NEXT_ISSUE = /^https:\/\/github\.com\/vercel\/next\.js\/issues\/\d+$/;
+
+/**
+ * The Next.js causes of the catalog whose range includes the app's version, for
+ * the server this run measured, that no measured route matched. Context only:
+ * nothing here was observed. Unknown version → empty.
+ */
+export function knownCausesInRange(
+  nextVersion: string | null,
+  mode: "server" | "dev",
+  matchedIds: ReadonlySet<string>,
+  signatures: Signature[] = loadSignatures()
+): KnownCauseInRange[] {
+  const version = nextVersion === null ? null : semver.coerce(nextVersion);
+  if (version === null) {
+    return [];
+  }
+  return signatures
+    .filter(
+      (signature) =>
+        NEXT_ISSUE.test(signature.issue) &&
+        signature.mode === mode &&
+        !matchedIds.has(signature.id) &&
+        semver.satisfies(version, signature.nextRange)
+    )
+    .map(({ id, issue, title, trigger, fixedIn }) => ({ id, issue, title, trigger, fixedIn }));
 }
 
 export type MatchedSignature = Pick<Signature, "id" | "title" | "cause" | "issue" | "historical">;

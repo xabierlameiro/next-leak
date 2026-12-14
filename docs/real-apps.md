@@ -169,6 +169,28 @@ dynamic routes have no sample params. The run ended in 16 s with exit code 1.
 **ai-chatbot.** No route answers 2xx. 13 of 14 routes redirect (307) to `/api/auth/guest`,
 which answers 500 itself, so nothing is measured. The run ended in 3 s with exit code 1.
 
+## What these runs say about the leaks people report
+
+15 apps were measured across the two tables above, and one of them leaked in its own code:
+cal.com, where performance marks and measures are never cleared. Every issue in
+[verified.md](verified.md) is a cause in the framework or a library, tied to a window of
+Next versions, and several only show under `next dev` or `next build`.
+
+Most of the apps that could be measured without services are documentation sites, and their
+routes are static. On mui-docs, 492 of 522 routes were not selected, all of them static
+pages.
+
+A route whose memory rises and then stays there reads `saturating` or `pressure`, not
+`leak`. On heroui-docs all 26 measured routes read `pressure`. [Peak pressure: `stable` is
+not the same as safe](../README.md#peak-pressure-stable-is-not-the-same-as-safe) says what
+that means.
+
+Some causes need more than these runs ask for. [#100492](https://github.com/vercel/next.js/issues/100492)
+showed past the cache budget, with 48,000 distinct URLs. A run that requests a few URLs per
+route does not get there.
+
+Since this change every run lists the known causes in range of the app's Next version.
+
 ## What these runs changed in the tool
 
 - A route whose baseline is already over half the heap limit is measured again with more

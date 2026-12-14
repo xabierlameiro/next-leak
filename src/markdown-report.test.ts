@@ -9,6 +9,28 @@ const leaky = (report: RunReport): Extract<RouteReport, { status: "measured" }> 
   return route;
 };
 
+describe("formatMarkdown known causes in range", () => {
+  it("lists them linked to their issue, and nothing when empty", () => {
+    const report: RunReport = {
+      ...makeRunReport(),
+      knownCausesInRange: [
+        {
+          id: "x",
+          issue: "https://github.com/vercel/next.js/issues/97938",
+          title: "composites",
+          trigger: "`use cache`",
+          fixedIn: "16.3.5",
+        },
+      ],
+    };
+    expect(formatMarkdown(report)).toContain(
+      "- [#97938](https://github.com/vercel/next.js/issues/97938) composites — `use cache`; fixed in 16.3.5"
+    );
+    expect(formatMarkdown(report)).toContain("is in the range of known causes this run did not observe:");
+    expect(formatMarkdown(makeRunReport())).not.toContain("known causes this run did not observe");
+  });
+});
+
 describe("formatMarkdown", () => {
   const base = makeRunReport();
   const output = formatMarkdown(base);

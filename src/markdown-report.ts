@@ -1,6 +1,16 @@
 import { type Comparison, describeChange } from "./compare.js";
 import { effectiveVerdict } from "./confidence.js";
-import { coverageLine, formatGrowth, formatMb, ownerLabel, unconfirmedSuffix, VERDICT_ICON } from "./report.js";
+import {
+  causeNumber,
+  causeState,
+  coverageLine,
+  formatGrowth,
+  formatMb,
+  knownCausesHeading,
+  ownerLabel,
+  unconfirmedSuffix,
+  VERDICT_ICON,
+} from "./report.js";
 import type { RouteReport, RunReport } from "./run-types.js";
 import { sharedCulpritNotes } from "./shared-culprit.js";
 
@@ -52,6 +62,22 @@ function knownCauses(report: RunReport): string[] {
     }
   }
   return [...seen.values()];
+}
+
+function inRange(report: RunReport): string[] {
+  const heading = knownCausesHeading(report);
+  if (heading === null) {
+    return [];
+  }
+  return [
+    "",
+    heading,
+    "",
+    ...(report.knownCausesInRange ?? []).map(
+      (cause) =>
+        `- [${causeNumber(cause.issue)}](${cause.issue}) ${cell(cause.title)} — ${cell(cause.trigger)}; ${causeState(cause)}`
+    ),
+  ];
 }
 
 function unmeasured(report: RunReport): string[] {
@@ -152,6 +178,7 @@ export function formatMarkdown(report: RunReport, comparison?: Comparison): stri
     "",
     ...table,
     ...(notes.length === 0 ? [] : ["", ...notes]),
+    ...inRange(report),
     ...unmeasured(report),
     ...notSelected(report),
     "",

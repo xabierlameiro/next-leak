@@ -281,6 +281,8 @@ separates them, because each one has a different fix:
 
 ## Reading the verdicts
 
+After the route verdicts, a run lists the known Next.js causes whose version range includes your app's Next version and that no route matched, with what the app must use for each to apply and the release that fixed it. It is context, not a finding: nothing in it was observed, and it never changes a verdict, the exit code or `--fail-on`.
+
 - **`stable`** — no growth this run could detect: across the cycles it ran, the
   post-GC curve never cleared the growth gate printed at the foot of the
   report. Before trusting a page of these, prove the instrument works where you
@@ -493,6 +495,9 @@ change between releases:
 
 - `schemaVersion`, `appDir`, `startedAt`, `harness.verified`
 - `environment`: `nodeVersion`, `nextVersion`, `nextLeakVersion`
+- `knownCausesInRange` (when present): `id`, `issue`, `title`, `trigger`, `fixedIn`
+  (`null` while open upstream) for each known Next.js cause in range of the app's
+  version that no route matched
 - `parameters`: `warmupRequests`, `loadRequests`, `connections`, `cycles`,
   `idleMs`, `maxOldSpaceMb`, `minGrowthPerCycle`
 - per route: `route`, `status`, `reason`, `growthPer1000Requests`,
@@ -710,7 +715,7 @@ steps:
     with:
       node-version: 24
   - run: npm ci && npm run build # next.config: output: "standalone"
-  - uses: xabierlameiro/next-leak@v0.35.0 # x-release-please-version
+  - uses: xabierlameiro/next-leak@v0.36.0 # x-release-please-version
     with:
       args: --routes /api,/blog --ci
 ```
@@ -756,7 +761,7 @@ steps:
     with:
       node-version: 24
   - run: npm ci && npm run build # next.config: output: "standalone"
-  - uses: xabierlameiro/next-leak@v0.35.0 # x-release-please-version
+  - uses: xabierlameiro/next-leak@v0.36.0 # x-release-please-version
     with:
       args: --ci
       budget: 0

@@ -19,7 +19,7 @@ import type {
   runRitual,
   SettleOutcome,
 } from "./ritual.js";
-import type { MatchedSignature, readNextVersion } from "./signatures.js";
+import type { KnownCauseInRange, MatchedSignature, readNextVersion } from "./signatures.js";
 import type { ValidatedTarget } from "./target.js";
 import type { TrendResult, TrendVerdict } from "./trend.js";
 
@@ -329,6 +329,11 @@ export type RunReport = {
   environment: MeasurementEnvironment;
   parameters: RunParameters;
   routes: RouteReport[];
+  /**
+   * Known Next.js causes whose version range includes the app's and that no
+   * measured route matched. Context, not a finding: nothing here was observed.
+   */
+  knownCausesInRange?: KnownCauseInRange[];
   bundle: {
     htmlReport: string;
     issues: Array<{ route: string; file: string }>;

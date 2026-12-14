@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.36.0](https://github.com/xabierlameiro/next-leak/compare/v0.35.0...v0.36.0) (2026-12-14)
+
+
+### Features
+
+* list the known causes whose Next version range includes the app ([#258](https://github.com/xabierlameiro/next-leak/issues/258)) ([76ffe3e](https://github.com/xabierlameiro/next-leak/commit/76ffe3e70baa1b6dc36b8a7f71758193b0a25dd1))
+
 ## [0.35.0](https://github.com/xabierlameiro/next-leak/compare/v0.34.0...v0.35.0) (2026-12-10)
 
 
