@@ -24,6 +24,15 @@ function attempt(code: string, jsx: boolean): Node {
   }) as unknown as Node;
 }
 
+/** Drops a trailing ` (line:column)` the parser appends to its messages. */
+function stripPosition(message: string): string {
+  const trimmed = message.trimEnd();
+  if (!trimmed.endsWith(")")) return message;
+  const open = trimmed.lastIndexOf("(");
+  if (open === -1 || !/^\d+:\d+$/.test(trimmed.slice(open + 1, -1))) return message;
+  return trimmed.slice(0, open).trimEnd();
+}
+
 /** Parses source text. Never executes it, never throws: a failure is a value. */
 export function parseSource(code: string, file: string): ParseResult {
   const extension = path.extname(file);
@@ -32,7 +41,7 @@ export function parseSource(code: string, file: string): ParseResult {
   const plain = extension === ".ts" || extension === ".mts" || extension === ".cts";
   try {
     return { ok: true, program: attempt(code, !plain) };
-  } catch (first) {
+  } catch (error_) {
     if (plain) {
       try {
         return { ok: true, program: attempt(code, true) };
@@ -40,8 +49,8 @@ export function parseSource(code: string, file: string): ParseResult {
         /* report the first error */
       }
     }
-    const error = first as { message?: string; loc?: { line?: number }; lineNumber?: number };
-    const message = String(error.message ?? "syntax error").replace(/\s*\(\d+:\d+\)\s*$/, "");
+    const error = error_ as { message?: string; loc?: { line?: number }; lineNumber?: number };
+    const message = stripPosition(String(error.message ?? "syntax error"));
     return { ok: false, failure: { line: error.loc?.line ?? 1, message } };
   }
 }
@@ -119,25 +128,29 @@ export function columnOf(node: Node): number {
   return (node.loc?.start.column ?? 0) + 1;
 }
 
+const IMPORT_DECLARATIONS = new Set(["ImportDeclaration", "ExportAllDeclaration", "ExportNamedDeclaration", "ImportExpression"]);
+
+function isRequireOrImportCall(node: Node): boolean {
+  if (node.type !== "CallExpression") return false;
+  const callee = node.callee as Node;
+  const args = node.arguments as unknown[];
+  const isRequire = callee.type === "Identifier" && callee.name === "require";
+  return (isRequire || callee.type === "Import") && args.length >= 1;
+}
+
+/** The module specifier a node names, or null. */
+function specifierOf(node: Node): string | null {
+  if (IMPORT_DECLARATIONS.has(node.type) && node.source) return stringValue(node.source);
+  if (isRequireOrImportCall(node)) return stringValue((node.arguments as unknown[])[0]);
+  return null;
+}
+
 /** Every static module specifier a file names: import, export-from, import(), require(). */
 export function moduleSpecifiers(program: Node): string[] {
   const found: string[] = [];
   walk(program, (node) => {
-    if ((node.type === "ImportDeclaration" || node.type === "ExportAllDeclaration" || node.type === "ExportNamedDeclaration") && node.source) {
-      const value = stringValue(node.source);
-      if (value !== null) found.push(value);
-    } else if (node.type === "CallExpression") {
-      const callee = node.callee as Node;
-      const args = node.arguments as unknown[];
-      const isRequire = callee.type === "Identifier" && callee.name === "require";
-      if ((isRequire || callee.type === "Import") && args.length >= 1) {
-        const value = stringValue(args[0]);
-        if (value !== null) found.push(value);
-      }
-    } else if (node.type === "ImportExpression") {
-      const value = stringValue(node.source);
-      if (value !== null) found.push(value);
-    }
+    const value = specifierOf(node);
+    if (value !== null) found.push(value);
   });
   return found;
 }

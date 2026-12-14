@@ -38,7 +38,7 @@ export function rankRoutes(routes: Iterable<string>): string[] {
   );
 }
 
-const quote = (value: string): string => (/^[\w./@+-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`);
+const quote = (value: string): string => (/^[\w./@+-]+$/.test(value) ? value : `'${value.replaceAll("'", String.raw`'\''`)}'`);
 
 export type Confirmation = { command: string; note?: string };
 
@@ -60,42 +60,70 @@ export function confirmation(appPath: string, routes: string[]): Confirmation {
 
 export type Matcher = { kind: "all" } | { kind: "patterns"; patterns: string[] } | { kind: "unreadable" };
 
-/** Reads `export const config = { matcher }` when the matcher is a string or an array of strings. */
-export function readMatcher(program: Node): Matcher {
+/** The `config` declarator of the first `export const` that declares one. */
+function configDeclarator(program: Node): Node | undefined {
   const body = ((program.program as Node | undefined)?.body as Node[] | undefined) ?? [];
   for (const statement of body) {
     if (statement.type !== "ExportNamedDeclaration") continue;
     const declaration = statement.declaration as Node | null | undefined;
     if (!isNode(declaration) || declaration.type !== "VariableDeclaration") continue;
-    for (const item of (declaration.declarations as Node[]) ?? []) {
-      if (identifierName(item.id) !== "config") continue;
-      const init = item.init as Node | null | undefined;
-      if (!isNode(init) || init.type !== "ObjectExpression") return { kind: "unreadable" };
-      const property = ((init.properties as Node[]) ?? []).find(
-        (entry) => entry.type === "ObjectProperty" && (identifierName(entry.key) ?? stringValue(entry.key)) === "matcher"
-      );
-      if (property === undefined) return { kind: "all" };
-      const value = property.value as Node;
-      const single = stringValue(value);
-      if (single !== null) return { kind: "patterns", patterns: [single] };
-      if (value.type === "ArrayExpression") {
-        const items = ((value.elements as unknown[]) ?? []).map(stringValue);
-        if (items.length > 0 && items.every((entry): entry is string => entry !== null)) {
-          return { kind: "patterns", patterns: items };
-        }
-      }
-      return { kind: "unreadable" };
+    const found = ((declaration.declarations as Node[]) ?? []).find((item) => identifierName(item.id) === "config");
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
+function matcherFromValue(value: Node): Matcher {
+  const single = stringValue(value);
+  if (single !== null) return { kind: "patterns", patterns: [single] };
+  if (value.type === "ArrayExpression") {
+    const items = ((value.elements as unknown[]) ?? []).map(stringValue);
+    if (items.length > 0 && items.every((entry): entry is string => entry !== null)) {
+      return { kind: "patterns", patterns: items };
     }
   }
-  return { kind: "all" };
+  return { kind: "unreadable" };
+}
+
+function matcherFromConfig(init: Node | null | undefined): Matcher {
+  if (!isNode(init) || init.type !== "ObjectExpression") return { kind: "unreadable" };
+  const property = ((init.properties as Node[]) ?? []).find(
+    (entry) => entry.type === "ObjectProperty" && (identifierName(entry.key) ?? stringValue(entry.key)) === "matcher"
+  );
+  return property === undefined ? { kind: "all" } : matcherFromValue(property.value as Node);
+}
+
+/** Reads `export const config = { matcher }` when the matcher is a string or an array of strings. */
+export function readMatcher(program: Node): Matcher {
+  const declarator = configDeclarator(program);
+  return declarator === undefined ? { kind: "all" } : matcherFromConfig(declarator.init as Node | null | undefined);
+}
+
+const isWordChar = (char: string | undefined): boolean => char !== undefined && /\w/.test(char);
+
+/** Removes a trailing `/:name`, with an optional `*`, `+` or `?`, from a route pattern. */
+function stripParamSuffix(pattern: string): string {
+  let end = pattern.length;
+  if ("*+?".includes(pattern[end - 1] ?? "")) end -= 1;
+  let start = end;
+  while (start > 0 && isWordChar(pattern[start - 1])) start -= 1;
+  if (start === end || pattern[start - 1] !== ":" || !/[A-Za-z_]/.test(pattern[start] as string)) return pattern;
+  const colon = start - 1;
+  return pattern.slice(0, colon > 0 && pattern[colon - 1] === "/" ? colon - 1 : colon);
+}
+
+/** Removes trailing `*` characters and the slash before them. */
+function stripTrailingStars(pattern: string): string {
+  let end = pattern.length;
+  while (end > 0 && pattern[end - 1] === "*") end -= 1;
+  if (end === pattern.length) return pattern;
+  return pattern.slice(0, end > 0 && pattern[end - 1] === "/" ? end - 1 : end);
 }
 
 /** Simple prefix match: `/dashboard/:path*` covers /dashboard and everything below it. */
 export function patternCovers(pattern: string, route: string): boolean | null {
   if (/[()]/.test(pattern)) return null;
-  const prefix = pattern
-    .replace(/\/?:[A-Za-z_]\w*[*+?]?$/, "")
-    .replace(/\/?\*+$/, "");
+  const prefix = stripTrailingStars(stripParamSuffix(pattern));
   if (prefix.includes(":") || prefix.includes("*")) return null;
   if (pattern === "/") return route === "/";
   if (prefix === pattern) return route === pattern;

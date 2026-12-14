@@ -30,49 +30,51 @@ function bodyOf(program: Node): Node[] {
   return ((program.program as Node | undefined)?.body as Node[] | undefined) ?? [];
 }
 
-/** Local names that refer to a `performance` object, and those bound to the perf_hooks module. */
-function performanceBindings(program: Node): { objects: Set<string>; modules: Set<string>; shadowed: Set<string> } {
-  const objects = new Set<string>(["performance"]);
-  const modules = new Set<string>();
-  const shadowed = new Set<string>();
-  for (const statement of bodyOf(program)) {
-    if (statement.type === "ImportDeclaration") {
-      const source = stringValue(statement.source) ?? "";
-      for (const specifier of (statement.specifiers as Node[]) ?? []) {
-        const local = identifierName(specifier.local);
-        if (local === null) continue;
-        if (!PERF_HOOKS.has(source)) {
-          if (local === "performance") shadowed.add(local);
-          continue;
-        }
-        if (specifier.type === "ImportSpecifier" && (identifierName(specifier.imported) ?? stringValue(specifier.imported)) === "performance") {
-          objects.add(local);
-          shadowed.delete(local);
-        } else if (specifier.type !== "ImportSpecifier") {
-          modules.add(local);
-        }
-      }
-    } else if (statement.type === "VariableDeclaration") {
-      for (const declaration of (statement.declarations as Node[]) ?? []) {
-        const init = declaration.init as Node | null | undefined;
-        if (!isNode(init) || init.type !== "CallExpression") continue;
-        const callee = init.callee as Node;
-        const firstArgument = (init.arguments as unknown[])[0];
-        if (callee.type !== "Identifier" || callee.name !== "require" || !PERF_HOOKS.has(stringValue(firstArgument) ?? "")) continue;
-        const id = declaration.id as Node;
-        if (id.type === "Identifier") modules.add(id.name as string);
-        if (id.type === "ObjectPattern") {
-          for (const property of (id.properties as Node[]) ?? []) {
-            const key = identifierName(property.key);
-            const value = identifierName(property.value);
-            if (key === "performance" && value !== null) objects.add(value);
-          }
-        }
-      }
+type PerformanceBindings = { objects: Set<string>; modules: Set<string>; shadowed: Set<string> };
+
+function importPerformanceBindings(statement: Node, bindings: PerformanceBindings): void {
+  const source = stringValue(statement.source) ?? "";
+  for (const specifier of (statement.specifiers as Node[]) ?? []) {
+    const local = identifierName(specifier.local);
+    if (local === null) continue;
+    if (!PERF_HOOKS.has(source)) {
+      if (local === "performance") bindings.shadowed.add(local);
+    } else if (specifier.type !== "ImportSpecifier") {
+      bindings.modules.add(local);
+    } else if ((identifierName(specifier.imported) ?? stringValue(specifier.imported)) === "performance") {
+      bindings.objects.add(local);
+      bindings.shadowed.delete(local);
     }
   }
-  for (const name of shadowed) objects.delete(name);
-  return { objects, modules, shadowed };
+}
+
+function requirePerformanceBindings(declaration: Node, bindings: PerformanceBindings): void {
+  const init = declaration.init as Node | null | undefined;
+  if (!isNode(init) || init.type !== "CallExpression") return;
+  const callee = init.callee as Node;
+  const firstArgument = (init.arguments as unknown[])[0];
+  if (callee.type !== "Identifier" || callee.name !== "require" || !PERF_HOOKS.has(stringValue(firstArgument) ?? "")) return;
+  const id = declaration.id as Node;
+  if (id.type === "Identifier") bindings.modules.add(id.name as string);
+  if (id.type !== "ObjectPattern") return;
+  for (const property of (id.properties as Node[]) ?? []) {
+    const value = identifierName(property.value);
+    if (identifierName(property.key) === "performance" && value !== null) bindings.objects.add(value);
+  }
+}
+
+/** Local names that refer to a `performance` object, and those bound to the perf_hooks module. */
+function performanceBindings(program: Node): PerformanceBindings {
+  const bindings: PerformanceBindings = { objects: new Set<string>(["performance"]), modules: new Set<string>(), shadowed: new Set<string>() };
+  for (const statement of bodyOf(program)) {
+    if (statement.type === "ImportDeclaration") {
+      importPerformanceBindings(statement, bindings);
+    } else if (statement.type === "VariableDeclaration") {
+      for (const declaration of (statement.declarations as Node[]) ?? []) requirePerformanceBindings(declaration, bindings);
+    }
+  }
+  for (const name of bindings.shadowed) bindings.objects.delete(name);
+  return bindings;
 }
 
 function isPerformanceObject(node: unknown, bindings: ReturnType<typeof performanceBindings>): boolean {
@@ -188,7 +190,7 @@ function isCollectionInit(init: unknown): boolean {
   return name === "Map" || name === "Set";
 }
 
-const moduleCollectionOnlyAdded: Matcher = ({ program }) => {
+function declaredCollections(program: Node): Map<string, Node> {
   const declared = new Map<string, Node>();
   for (const statement of bodyOf(program)) {
     const declaration = statement.type === "ExportNamedDeclaration" ? (statement.declaration as Node | null) : statement;
@@ -198,48 +200,66 @@ const moduleCollectionOnlyAdded: Matcher = ({ program }) => {
       if (name !== null && isCollectionInit(item.init)) declared.set(name, item);
     }
   }
+  return declared;
+}
+
+type Usage = { declared: Map<string, Node>; added: Set<string>; removed: Set<string> };
+
+function noteCollectionCall(node: Node, ancestors: Node[], usage: Usage): void {
+  const callee = node.callee as Node;
+  if (callee.type !== "MemberExpression") return;
+  const object = identifierName(callee.object);
+  const method = propertyName(callee);
+  if (object === null || method === null || !usage.declared.has(object)) return;
+  if (ADDERS.has(method) && insideFunction(ancestors)) usage.added.add(object);
+  if (REMOVERS.has(method)) usage.removed.add(object);
+}
+
+function noteCollectionAssignment(node: Node, ancestors: Node[], usage: Usage): void {
+  const left = node.left as Node;
+  if (left.type === "Identifier") {
+    if (usage.declared.has(left.name as string)) usage.removed.add(left.name as string);
+    return;
+  }
+  if (left.type !== "MemberExpression") return;
+  const object = identifierName(left.object);
+  if (object === null || !usage.declared.has(object)) return;
+  if (propertyName(left) === "length") usage.removed.add(object);
+  else if (left.computed === true && insideFunction(ancestors)) usage.added.add(object);
+}
+
+/** `delete cache[key]` */
+function noteCollectionDelete(node: Node, usage: Usage): void {
+  const argument = node.argument as Node;
+  if (node.operator !== "delete" || argument.type !== "MemberExpression") return;
+  const object = identifierName(argument.object);
+  if (object !== null && usage.declared.has(object)) usage.removed.add(object);
+}
+
+const moduleCollectionOnlyAdded: Matcher = ({ program }) => {
+  const declared = declaredCollections(program);
   if (declared.size === 0) return [];
-  const added = new Set<string>();
-  const removed = new Set<string>();
+  const usage: Usage = { declared, added: new Set<string>(), removed: new Set<string>() };
   walk(program, (node, ancestors) => {
-    if (node.type === "CallExpression") {
-      const callee = node.callee as Node;
-      if (callee.type !== "MemberExpression") return;
-      const object = identifierName(callee.object);
-      const method = propertyName(callee);
-      if (object === null || method === null || !declared.has(object)) return;
-      if (ADDERS.has(method) && insideFunction(ancestors)) added.add(object);
-      if (REMOVERS.has(method)) removed.add(object);
-    } else if (node.type === "AssignmentExpression") {
-      const left = node.left as Node;
-      if (left.type === "MemberExpression") {
-        const object = identifierName(left.object);
-        if (object !== null && declared.has(object)) {
-          if (propertyName(left) === "length") removed.add(object);
-          else if (left.computed === true && insideFunction(ancestors)) added.add(object);
-        }
-      } else if (left.type === "Identifier" && declared.has(left.name as string)) {
-        removed.add(left.name as string);
-      }
-    } else if (node.type === "UpdateExpression" || node.type === "UnaryExpression") {
-      // `delete cache[key]`
-      const argument = node.argument as Node;
-      if (node.operator === "delete" && argument.type === "MemberExpression") {
-        const object = identifierName(argument.object);
-        if (object !== null && declared.has(object)) removed.add(object);
-      }
-    }
+    if (node.type === "CallExpression") noteCollectionCall(node, ancestors, usage);
+    else if (node.type === "AssignmentExpression") noteCollectionAssignment(node, ancestors, usage);
+    else if (node.type === "UpdateExpression" || node.type === "UnaryExpression") noteCollectionDelete(node, usage);
   });
-  return [...declared].filter(([name]) => added.has(name) && !removed.has(name)).map(([, node]) => at(node));
+  return [...declared].filter(([name]) => usage.added.has(name) && !usage.removed.has(name)).map(([, node]) => at(node));
 };
+
+/** The bare name a call goes through: `f` for `f()` and `a.f()`. */
+function calleeName(callee: Node): string | null {
+  if (callee.type === "Identifier") return callee.name as string;
+  return callee.type === "MemberExpression" ? propertyName(callee) : null;
+}
 
 const intervalNeverCleared: Matcher = ({ program }) => {
   const intervals: Node[] = [];
   let cleared = false;
   walk(program, (node) => {
     if (node.type !== "CallExpression") return;
-    const callee = node.callee as Node;
-    const bare = callee.type === "Identifier" ? (callee.name as string) : callee.type === "MemberExpression" ? propertyName(callee) : null;
+    const bare = calleeName(node.callee as Node);
     if (bare === "clearInterval") cleared = true;
     else if (bare === "setInterval") intervals.push(node);
   });
@@ -248,16 +268,18 @@ const intervalNeverCleared: Matcher = ({ program }) => {
 
 const LISTENER_OBJECTS_ON = new Set(["on", "addListener", "prependListener"]);
 
+function isListenerCall(callee: Node): boolean {
+  if (callee.type === "Identifier") return callee.name === "addEventListener";
+  if (callee.type !== "MemberExpression") return false;
+  const method = propertyName(callee);
+  if (method === "addEventListener") return true;
+  return method !== null && LISTENER_OBJECTS_ON.has(method) && identifierName(callee.object) === "process";
+}
+
 const listenerPerRequest: Matcher = ({ program }) => {
   const found: Node[] = [];
   walk(program, (node, ancestors) => {
-    if (node.type !== "CallExpression" || !insideFunction(ancestors)) return;
-    const callee = node.callee as Node;
-    if (callee.type === "Identifier" && callee.name === "addEventListener") found.push(node);
-    if (callee.type !== "MemberExpression") return;
-    const method = propertyName(callee);
-    if (method === "addEventListener") found.push(node);
-    else if (method !== null && LISTENER_OBJECTS_ON.has(method) && identifierName(callee.object) === "process") found.push(node);
+    if (node.type === "CallExpression" && insideFunction(ancestors) && isListenerCall(node.callee as Node)) found.push(node);
   });
   return found.map(at);
 };

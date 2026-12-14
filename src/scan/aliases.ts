@@ -30,10 +30,24 @@ function resolveExtends(from: string, specifier: string): string | null {
   return null;
 }
 
+function firstConfigFile(appDir: string): string | undefined {
+  return ["tsconfig.json", "jsconfig.json"].map((name) => path.join(appDir, name)).find((file) => existsSync(file));
+}
+
+function collectPaths(paths: Record<string, unknown>): AliasMap["paths"] {
+  const out: AliasMap["paths"] = [];
+  for (const [pattern, targets] of Object.entries(paths)) {
+    if (Array.isArray(targets)) {
+      out.push({ pattern, targets: targets.filter((target): target is string => typeof target === "string") });
+    }
+  }
+  return out;
+}
+
 /** Reads tsconfig.json or jsconfig.json (and relative `extends`) as text. Nothing is executed. */
 export function readAliases(appDir: string): AliasMap {
   const result: AliasMap = { paths: [], baseUrl: null };
-  const start = ["tsconfig.json", "jsconfig.json"].map((name) => path.join(appDir, name)).find((file) => existsSync(file));
+  const start = firstConfigFile(appDir);
   if (start === undefined) return result;
   const seen = new Set<string>();
   let current: string | null = start;
@@ -48,11 +62,7 @@ export function readAliases(appDir: string): AliasMap {
     }
     if (result.paths.length === 0 && typeof options.paths === "object" && options.paths !== null) {
       pathsOwner = path.dirname(current);
-      for (const [pattern, targets] of Object.entries(options.paths as Record<string, unknown>)) {
-        if (Array.isArray(targets)) {
-          result.paths.push({ pattern, targets: targets.filter((target): target is string => typeof target === "string") });
-        }
-      }
+      result.paths = collectPaths(options.paths as Record<string, unknown>);
     }
     current = typeof config.extends === "string" ? resolveExtends(current, config.extends) : null;
   }
@@ -65,6 +75,15 @@ export function readAliases(appDir: string): AliasMap {
   return result;
 }
 
+function wildcardTargets(specifier: string, pattern: string, targets: string[], star: number): string[] {
+  const prefix = pattern.slice(0, star);
+  const suffix = pattern.slice(star + 1);
+  if (!specifier.startsWith(prefix) || !specifier.endsWith(suffix)) return [];
+  if (specifier.length < prefix.length + suffix.length) return [];
+  const middle = specifier.slice(prefix.length, specifier.length - suffix.length);
+  return targets.map((target) => path.resolve(target.split("*").join(middle)));
+}
+
 /** Candidate absolute paths (without extension resolution) a bare specifier could mean. */
 export function aliasCandidates(specifier: string, aliases: AliasMap): string[] {
   const out: string[] = [];
@@ -72,13 +91,8 @@ export function aliasCandidates(specifier: string, aliases: AliasMap): string[] 
     const star = pattern.indexOf("*");
     if (star === -1) {
       if (specifier === pattern) out.push(...targets);
-      continue;
-    }
-    const prefix = pattern.slice(0, star);
-    const suffix = pattern.slice(star + 1);
-    if (specifier.startsWith(prefix) && specifier.endsWith(suffix) && specifier.length >= prefix.length + suffix.length) {
-      const middle = specifier.slice(prefix.length, specifier.length - suffix.length);
-      out.push(...targets.map((target) => path.resolve(target.replace("*", middle))));
+    } else {
+      out.push(...wildcardTargets(specifier, pattern, targets, star));
     }
   }
   if (aliases.baseUrl !== null) out.push(path.resolve(aliases.baseUrl, specifier));

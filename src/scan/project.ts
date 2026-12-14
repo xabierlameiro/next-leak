@@ -5,6 +5,9 @@ const IGNORED_DIRS = new Set(["node_modules", ".git", ".next", "dist", "build", 
 const APP_DIRS = ["app", "pages", "src/app", "src/pages"];
 const MAX_SEARCH_DEPTH = 4;
 
+/** Byte-wise (UTF-16 code unit) order, the same as `sort()` without a compare function. */
+export const compareOrdinal = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 export function isIgnoredDir(name: string): boolean {
   return IGNORED_DIRS.has(name);
 }
@@ -57,7 +60,7 @@ export function findApps(dir: string): string[] {
       entries = readdirSync(current, { withFileTypes: true })
         .filter((entry) => entry.isDirectory() && !isIgnoredDir(entry.name))
         .map((entry) => entry.name)
-        .sort();
+        .sort(compareOrdinal);
     } catch {
       return;
     }

@@ -185,21 +185,11 @@ function parseScan(argv: string[]): ParsedCli {
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index] ?? "";
     if (argument === "--help" || argument === "-h") return { kind: "help" };
-    if (argument === "--json") options.json = true;
-    else if (argument === "--rules") options.rules = true;
-    else if (argument === "--candidates") options.candidates = true;
-    else if (argument === "--app" || argument === "--fail-on") {
-      const value = argv[index + 1] ?? "";
-      if (value === "" || value.startsWith("-")) {
-        return { kind: "error", message: `option "${argument}" needs a value` };
-      }
+    if (applyScanSwitch(argument, options)) continue;
+    if (argument === "--app" || argument === "--fail-on") {
+      const failure = applyScanValue(argument, argv[index + 1] ?? "", options);
+      if (failure !== null) return failure;
       index += 1;
-      if (argument === "--app") options.app = value;
-      else {
-        const ids = value.split(",").map((id) => id.trim()).filter((id) => id !== "");
-        if (ids.length === 0) return { kind: "error", message: `option "--fail-on" needs rule ids or "any"` };
-        options.failOn = [...new Set(ids)];
-      }
     } else if (argument.startsWith("-")) {
       return {
         kind: "error",
@@ -213,6 +203,30 @@ function parseScan(argv: string[]): ParsedCli {
     }
   }
   return { kind: "scan", options };
+}
+
+/** Sets a scan flag that takes no value; false when `argument` is not one. */
+function applyScanSwitch(argument: string, options: CliScanOptions): boolean {
+  if (argument === "--json") options.json = true;
+  else if (argument === "--rules") options.rules = true;
+  else if (argument === "--candidates") options.candidates = true;
+  else return false;
+  return true;
+}
+
+/** Sets `--app` or `--fail-on`; an error result when the value is missing or empty. */
+function applyScanValue(argument: string, value: string, options: CliScanOptions): ParsedCli | null {
+  if (value === "" || value.startsWith("-")) {
+    return { kind: "error", message: `option "${argument}" needs a value` };
+  }
+  if (argument === "--app") {
+    options.app = value;
+    return null;
+  }
+  const ids = value.split(",").map((id) => id.trim()).filter((id) => id !== "");
+  if (ids.length === 0) return { kind: "error", message: `option "--fail-on" needs rule ids or "any"` };
+  options.failOn = [...new Set(ids)];
+  return null;
 }
 
 /** The command name that switches from a standalone server to `next dev`. */
@@ -1026,16 +1040,19 @@ function bisectCommand(options: CliRunOptions): ParsedCli {
   };
 }
 
+/** The commands that are parsed on their own, apart from the run options. */
+function parseStandaloneCommand(argv: string[]): ParsedCli | null {
+  if (argv[0] === SCAN_COMMAND) return parseScan(argv.slice(1));
+  if (argv[0] === ANALYZE_COMMAND) return parseAnalyze(argv.slice(1));
+  return null;
+}
+
 export function parseCliArgs(argv: string[]): ParsedCli {
   // `next-leak build <dir>` measures a build; anything else keeps the original
   // meaning. Only an exact first token counts, so a directory named "build" is
   // still reachable as `next-leak ./build`.
-  if (argv[0] === SCAN_COMMAND) {
-    return parseScan(argv.slice(1));
-  }
-  if (argv[0] === ANALYZE_COMMAND) {
-    return parseAnalyze(argv.slice(1));
-  }
+  const standalone = parseStandaloneCommand(argv);
+  if (standalone !== null) return standalone;
   const isBuild = argv[0] === BUILD_COMMAND;
   const isDev = argv[0] === DEV_COMMAND;
   const isBisect = argv[0] === BISECT_COMMAND;

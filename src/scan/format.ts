@@ -16,25 +16,15 @@ function findingLines(finding: Finding): string[] {
   return lines;
 }
 
-export function formatScan(report: ScanReport, view: { discoveredAs: string | null; appPath: string }): string {
+function candidateLines(candidates: Finding[]): string[] {
+  const out = ["", "candidates (not measured)"];
+  if (candidates.length === 0) out.push("  none");
+  for (const finding of candidates) out.push(...findingLines(finding).map((line) => `  ${line}`));
+  return out;
+}
+
+function tailLines(report: ScanReport): string[] {
   const out: string[] = [];
-  if (view.discoveredAs !== null) out.push(`scanning the Next.js app at ${terminalSafe(view.discoveredAs)}`, "");
-  if (report.findings.length === 0) {
-    out.push(
-      `none of the ${report.rules.length} active rules applies; this does not rule out leaks`,
-      `to measure the app: npx next-leak ${terminalSafe(view.appPath)}`
-    );
-  } else {
-    for (const finding of report.findings) out.push(...findingLines(finding), "");
-    out.pop();
-  }
-  if (report.candidates !== undefined) {
-    out.push("", "candidates (not measured)");
-    if (report.candidates.length === 0) out.push("  none");
-    for (const finding of report.candidates) {
-      out.push(...findingLines(finding).map((line) => `  ${line}`));
-    }
-  }
   if (report.notParsed.length > 0) {
     out.push("", "not parsed (the rest was scanned):");
     for (const entry of report.notParsed) out.push(`  ${terminalSafe(entry.file)}:${entry.line} ${terminalSafe(entry.message)}`);
@@ -44,6 +34,28 @@ export function formatScan(report: ScanReport, view: { discoveredAs: string | nu
     for (const entry of report.skipped) out.push(`  ${entry.rule}: ${entry.reason}`);
   }
   out.push("", `scanned in ${report.elapsedMs} ms`);
+  return out;
+}
+
+function mainLines(report: ScanReport, appPath: string): string[] {
+  if (report.findings.length === 0) {
+    return [
+      `none of the ${report.rules.length} active rules applies; this does not rule out leaks`,
+      `to measure the app: npx next-leak ${terminalSafe(appPath)}`,
+    ];
+  }
+  const out: string[] = [];
+  for (const finding of report.findings) out.push(...findingLines(finding), "");
+  out.pop();
+  return out;
+}
+
+export function formatScan(report: ScanReport, view: { discoveredAs: string | null; appPath: string }): string {
+  const out: string[] = [];
+  if (view.discoveredAs !== null) out.push(`scanning the Next.js app at ${terminalSafe(view.discoveredAs)}`, "");
+  out.push(...mainLines(report, view.appPath));
+  if (report.candidates !== undefined) out.push(...candidateLines(report.candidates));
+  out.push(...tailLines(report));
   return out.join("\n");
 }
 

@@ -1,27 +1,49 @@
-/** Parses JSON with comments and trailing commas, as tsconfig allows. Returns null when it is not JSON. */
-export function parseJsonc(text: string): unknown {
+/** End index (exclusive) of the string literal that starts at `start`. */
+function stringEnd(text: string, start: number): number {
+  let end = start + 1;
+  while (end < text.length && text[end] !== '"') end += text[end] === "\\" ? 2 : 1;
+  return end + 1;
+}
+
+function lineCommentEnd(text: string, start: number): number {
+  let index = start;
+  while (index < text.length && text[index] !== "\n") index += 1;
+  return index;
+}
+
+function blockCommentEnd(text: string, start: number): number {
+  const end = text.indexOf("*/", start + 2);
+  return end === -1 ? text.length : end + 2;
+}
+
+/** Drops comments, keeping string literals untouched. */
+function stripComments(text: string): string {
   let out = "";
   let index = 0;
   while (index < text.length) {
     const char = text[index] as string;
     const next = text[index + 1];
     if (char === '"') {
-      let end = index + 1;
-      while (end < text.length && text[end] !== '"') end += text[end] === "\\" ? 2 : 1;
-      out += text.slice(index, end + 1);
-      index = end + 1;
+      const end = stringEnd(text, index);
+      out += text.slice(index, end);
+      index = end;
     } else if (char === "/" && next === "/") {
-      while (index < text.length && text[index] !== "\n") index += 1;
+      index = lineCommentEnd(text, index);
     } else if (char === "/" && next === "*") {
-      const end = text.indexOf("*/", index + 2);
-      index = end === -1 ? text.length : end + 2;
+      index = blockCommentEnd(text, index);
     } else {
       out += char;
       index += 1;
     }
   }
+  return out;
+}
+
+/** Parses JSON with comments and trailing commas, as tsconfig allows. Returns null when it is not JSON. */
+export function parseJsonc(text: string): unknown {
+  const out = stripComments(text);
   try {
-    return JSON.parse(out.replace(/^﻿/, "").replace(/,(\s*[}\]])/g, "$1"));
+    return JSON.parse(out.replace(/^\uFEFF/, "").replace(/,(\s*[}\]])/g, "$1"));
   } catch {
     return null;
   }

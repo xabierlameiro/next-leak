@@ -57,7 +57,8 @@ export function validateRules(raw: unknown): ScanRule[] {
     const parsed = ruleSchema.safeParse(entry);
     if (!parsed.success) {
       const id = (entry as { id?: unknown } | null)?.id;
-      throw new Error(`scan rule ${typeof id === "string" ? id : `#${index}`} is invalid: ${parsed.error.message}`);
+      const name = typeof id === "string" ? id : `#${index}`;
+      throw new Error(`scan rule ${name} is invalid: ${parsed.error.message}`);
     }
     return parsed.data;
   });

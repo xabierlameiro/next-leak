@@ -5,7 +5,7 @@ import { setImmediate as yieldToLoop } from "node:timers/promises";
 import { aliasCandidates, readAliases, type AliasMap } from "./aliases.js";
 import { moduleSpecifiers, parseSource, SOURCE_EXTENSIONS, type Node } from "./ast.js";
 import { MATCHERS } from "./matchers.js";
-import { isIgnoredDir } from "./project.js";
+import { compareOrdinal, isIgnoredDir } from "./project.js";
 import {
   appRoute,
   confirmation,
@@ -51,7 +51,7 @@ export type ScanOptions = {
 };
 
 const GENERATED = /@generated|auto-generated|this file is generated/i;
-const SOURCE = new RegExp(`(${SOURCE_EXTENSIONS.map((extension) => extension.replace(".", "\\.")).join("|")})$`);
+const SOURCE = new RegExp(`(${SOURCE_EXTENSIONS.map((extension) => extension.replace(".", String.raw`\.`)).join("|")})$`);
 const CONFIG_NAMES = ["next.config.js", "next.config.mjs", "next.config.ts", "next.config.cjs"];
 
 /** The text of the first comment of a file, or "" when it does not start with one. */
@@ -59,8 +59,19 @@ export function firstComment(text: string): string {
   const source = text.replace(/^﻿/, "").replace(/^#!.*\n/, "");
   const block = /^\s*\/\*([\s\S]*?)\*\//.exec(source);
   if (block !== null) return block[1] ?? "";
-  const lines = /^(?:\s*\/\/[^\n]*\n?)+/.exec(source);
-  return lines?.[0] ?? "";
+  return lineComments(source);
+}
+
+/** The leading run of `//` comment lines, with the blank space before each. */
+function lineComments(source: string): string {
+  let end = 0;
+  for (;;) {
+    let start = end;
+    while (start < source.length && /\s/.test(source[start] as string)) start += 1;
+    if (!source.startsWith("//", start)) return source.slice(0, end);
+    const newline = source.indexOf("\n", start);
+    end = newline === -1 ? source.length : newline + 1;
+  }
 }
 
 function listSources(dir: string, into: Set<string>): void {
@@ -127,59 +138,133 @@ type Entries = {
   files: Set<string>;
 };
 
+const LAYOUT_EXTENSIONS = [".tsx", ".jsx", ".ts", ".js"];
+
+type AddRoot = (route: string, file: string) => void;
+
+/** Layouts and templates of every directory from the root down wrap the page. */
+function addLayouts(appRoot: string, file: string, route: string, found: Set<string>, add: AddRoot): void {
+  const relative = path.relative(appRoot, path.dirname(file)).split(path.sep).filter(Boolean);
+  for (let depth = 0; depth <= relative.length; depth += 1) {
+    const dir = path.join(appRoot, ...relative.slice(0, depth));
+    for (const name of ["layout", "template"]) {
+      for (const extension of LAYOUT_EXTENSIONS) {
+        if (found.has(path.join(dir, name + extension))) add(route, path.join(dir, name + extension));
+      }
+    }
+  }
+}
+
+function collectAppRoutes(appRoot: string, files: Set<string>, add: AddRoot): void {
+  const found = new Set<string>();
+  listSources(appRoot, found);
+  for (const file of found) {
+    files.add(file);
+    const route = appRoute(appRoot, file);
+    if (route === null) continue;
+    add(route, file);
+    addLayouts(appRoot, file, route, found, add);
+  }
+}
+
+function collectPagesRoutes(pagesRoot: string, files: Set<string>, add: AddRoot): void {
+  const found = new Set<string>();
+  listSources(pagesRoot, found);
+  const shared = [...found].filter((file) => /^_(app|document)\.[cm]?[jt]sx?$/.test(path.relative(pagesRoot, file)));
+  for (const file of found) {
+    files.add(file);
+    const route = pagesRoute(pagesRoot, file);
+    if (route === null) continue;
+    add(route, file);
+    if (!route.startsWith("/api")) for (const extra of shared) add(route, extra);
+  }
+}
+
+function findProxyFile(appDir: string): string | null {
+  for (const base of [appDir, path.join(appDir, "src")]) {
+    for (const name of ["proxy", "middleware"]) {
+      for (const extension of [".ts", ".js", ".mjs"]) {
+        const file = path.join(base, name + extension);
+        if (isFile(file)) return file;
+      }
+    }
+  }
+  return null;
+}
+
 function collectEntries(appDir: string): Entries {
   const files = new Set<string>();
   const roots = new Map<string, string[]>();
-  const add = (route: string, file: string): void => {
+  const add: AddRoot = (route, file) => {
     roots.set(route, [...(roots.get(route) ?? []), file]);
   };
   for (const base of [appDir, path.join(appDir, "src")]) {
     const appRoot = path.join(base, "app");
     const pagesRoot = path.join(base, "pages");
-    if (existsSync(appRoot)) {
-      const found = new Set<string>();
-      listSources(appRoot, found);
-      for (const file of found) {
-        files.add(file);
-        const route = appRoute(appRoot, file);
-        if (route === null) continue;
-        add(route, file);
-        // Layouts and templates of every directory from the root down wrap the page.
-        const relative = path.relative(appRoot, path.dirname(file)).split(path.sep).filter(Boolean);
-        for (let depth = 0; depth <= relative.length; depth += 1) {
-          const dir = path.join(appRoot, ...relative.slice(0, depth));
-          for (const name of ["layout", "template"]) {
-            for (const extension of [".tsx", ".jsx", ".ts", ".js"]) {
-              if (found.has(path.join(dir, name + extension))) add(route, path.join(dir, name + extension));
-            }
-          }
-        }
-      }
-    }
-    if (existsSync(pagesRoot)) {
-      const found = new Set<string>();
-      listSources(pagesRoot, found);
-      const shared = [...found].filter((file) => /^_(app|document)\.[cm]?[jt]sx?$/.test(path.relative(pagesRoot, file)));
-      for (const file of found) {
-        files.add(file);
-        const route = pagesRoute(pagesRoot, file);
-        if (route === null) continue;
-        add(route, file);
-        if (!route.startsWith("/api")) for (const extra of shared) add(route, extra);
-      }
-    }
+    if (existsSync(appRoot)) collectAppRoutes(appRoot, files, add);
+    if (existsSync(pagesRoot)) collectPagesRoutes(pagesRoot, files, add);
   }
-  let proxyFile: string | null = null;
-  for (const base of [appDir, path.join(appDir, "src")]) {
-    for (const name of ["proxy", "middleware"]) {
-      for (const extension of [".ts", ".js", ".mjs"]) {
-        const file = path.join(base, name + extension);
-        if (proxyFile === null && isFile(file)) proxyFile = file;
-      }
-    }
-  }
+  const proxyFile = findProxyFile(appDir);
   if (proxyFile !== null) files.add(proxyFile);
   return { roots, proxyFile, files };
+}
+
+type ParseState = {
+  appDir: string;
+  aliases: AliasMap;
+  notParsed: ScanReport["notParsed"];
+  signal: AbortSignal | undefined;
+  modules: Map<string, Module>;
+  seen: Set<string>;
+};
+
+async function readSource(file: string): Promise<string | null> {
+  try {
+    return await readFile(file, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+/** Parses one file, records it, and returns the files it imports that are not seen yet. */
+function parseOne(file: string, text: string | null, state: ParseState): string[] {
+  if (text === null || GENERATED.test(firstComment(text))) return [];
+  const parsed = parseSource(text, file);
+  if (!parsed.ok) {
+    state.notParsed.push({ file: portable(path.relative(state.appDir, file)), ...parsed.failure });
+    return [];
+  }
+  const imports: string[] = [];
+  const next: string[] = [];
+  for (const specifier of moduleSpecifiers(parsed.program)) {
+    const resolved = resolveSpecifier(specifier, file, state.aliases);
+    if (resolved === null || ignoredPath(state.appDir, resolved)) continue;
+    imports.push(resolved);
+    if (!state.seen.has(resolved)) next.push(resolved);
+  }
+  state.modules.set(file, { program: parsed.program, imports });
+  return next;
+}
+
+/** One breadth-first level: files are read together, then handled in queue order. */
+async function parseLevel(level: string[], state: ParseState): Promise<void> {
+  if (state.signal?.aborted) return;
+  const batch: string[] = [];
+  for (const file of level) {
+    if (state.seen.has(file) || ignoredPath(state.appDir, file)) continue;
+    state.seen.add(file);
+    batch.push(file);
+  }
+  const texts = await Promise.all(batch.map(readSource));
+  const next: string[] = [];
+  for (const [index, file] of batch.entries()) {
+    if (state.signal?.aborted) return;
+    next.push(...parseOne(file, texts[index] as string | null, state));
+    // `seen` is only updated when a level starts, so repeats in `next` are dropped there.
+  }
+  if (next.length === 0) return;
+  await yieldToLoop();
+  await parseLevel(next, state);
 }
 
 async function parseAll(
@@ -189,38 +274,9 @@ async function parseAll(
   notParsed: ScanReport["notParsed"],
   signal: AbortSignal | undefined
 ): Promise<Map<string, Module>> {
-  const modules = new Map<string, Module>();
-  const seen = new Set<string>();
-  const queue = [...seeds].sort();
-  while (queue.length > 0) {
-    if (signal?.aborted) break;
-    const file = queue.shift() as string;
-    if (seen.has(file) || ignoredPath(appDir, file)) continue;
-    seen.add(file);
-    let text: string;
-    try {
-      text = await readFile(file, "utf8");
-    } catch {
-      continue;
-    }
-    if (GENERATED.test(firstComment(text))) continue;
-    const parsed = parseSource(text, file);
-    if (!parsed.ok) {
-      notParsed.push({ file: portable(path.relative(appDir, file)), ...parsed.failure });
-      continue;
-    }
-    const imports: string[] = [];
-    for (const specifier of moduleSpecifiers(parsed.program)) {
-      const resolved = resolveSpecifier(specifier, file, aliases);
-      if (resolved !== null && !ignoredPath(appDir, resolved)) {
-        imports.push(resolved);
-        if (!seen.has(resolved)) queue.push(resolved);
-      }
-    }
-    modules.set(file, { program: parsed.program, imports });
-    await yieldToLoop();
-  }
-  return modules;
+  const state: ParseState = { appDir, aliases, notParsed, signal, modules: new Map(), seen: new Set() };
+  await parseLevel([...seeds].sort(compareOrdinal), state);
+  return state.modules;
 }
 
 function routesReaching(roots: Map<string, string[]>, modules: Map<string, Module>): Map<string, Set<string>> {
@@ -316,7 +372,7 @@ export async function scanApp(options: ScanOptions): Promise<ScanReport> {
     appDir,
     rules: applied.map((rule) => rule.id),
     findings,
-    notParsed: notParsed.sort((a, b) => a.file.localeCompare(b.file)),
+    notParsed: notParsed.toSorted((a, b) => a.file.localeCompare(b.file)),
     skipped,
     elapsedMs: 0,
   };
