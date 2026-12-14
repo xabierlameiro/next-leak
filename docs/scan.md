@@ -6,6 +6,8 @@ npx next-leak scan ./my-repo  # an app, or a repo with one app below it
 npx next-leak scan --rules    # every rule, with the case it was measured on
 ```
 
+Unlike the measuring commands, `scan` only reads files, so it also runs on Windows; paths in its output use `/` on every platform.
+
 `scan` reads a Next.js app's source in seconds and reports **possible**
 retention at `file:line` for patterns next-leak has measured in real code, with
 the exact `next-leak` command that would confirm each one.

@@ -36,7 +36,7 @@ describe("perf-entries-uncleared", () => {
     const [finding] = report.findings;
     expect(finding).toMatchObject({
       rule: "perf-entries-uncleared",
-      file: path.join("lib", "perf.ts"),
+      file: "lib/perf.ts",
       line: lineOf(path.join(fixture("perf-positive"), "lib/perf.ts"), "performance.mark"),
       routes: ["/api/version"],
       command: "npx next-leak perf-positive --routes /api/version",
@@ -54,7 +54,7 @@ describe("perf-entries-uncleared", () => {
 
   it("follows performance imported from node:perf_hooks under another name", async () => {
     const report = await scan("perf-hooks-import");
-    expect(report.findings.map((finding) => finding.file)).toEqual([path.join("app", "api", "time", "route.ts")]);
+    expect(report.findings.map((finding) => finding.file)).toEqual(["app/api/time/route.ts"]);
   });
 
   it("says so when no route imports the file, and gives the command without --routes", async () => {
@@ -74,7 +74,7 @@ describe("perf-entries-uncleared", () => {
 
   it("reaches a file through a tsconfig path alias and _app on the pages router", async () => {
     const [finding] = (await scan("pages-router")).findings;
-    expect(finding?.file).toBe(path.join("src", "lib", "perf.ts"));
+    expect(finding?.file).toBe("src/lib/perf.ts");
     expect(finding?.routes).toEqual(["/"]);
   });
 });
@@ -109,7 +109,7 @@ describe("axios-signal-in-proxy", () => {
 
   it("finds an axios instance in src/middleware.ts and says when the matcher cannot be read", async () => {
     const [finding] = (await scan("axios-unreadable-matcher")).findings;
-    expect(finding?.file).toBe(path.join("src", "middleware.ts"));
+    expect(finding?.file).toBe("src/middleware.ts");
     expect(finding?.note).toContain("matcher could not be read");
     expect(finding?.command).toBe("npx next-leak axios-unreadable-matcher");
   });
@@ -126,7 +126,7 @@ describe("candidates", () => {
     const report = await scan("candidate-array", true);
     expect(report.findings).toEqual([]);
     expect(report.candidates?.map((entry) => [entry.rule, entry.file])).toEqual([
-      ["module-collection-only-added", path.join("app", "leaky", "route.ts")],
+      ["module-collection-only-added", "app/leaky/route.ts"],
     ]);
   });
 
@@ -144,7 +144,7 @@ describe("coverage", () => {
   it("reports an unparseable file with the parser's line and message, and carries on", async () => {
     const report = await scan("broken-tsx");
     expect(report.notParsed).toHaveLength(1);
-    expect(report.notParsed[0]?.file).toBe(path.join("app", "broken", "page.tsx"));
+    expect(report.notParsed[0]?.file).toBe("app/broken/page.tsx");
     expect(report.notParsed[0]?.line).toBeGreaterThan(0);
     expect(report.notParsed[0]?.message.length).toBeGreaterThan(0);
     expect(report.findings).toHaveLength(1);
@@ -162,7 +162,7 @@ describe("coverage", () => {
   it("reaches a workspace package through an alias and reads tsconfig with comments", async () => {
     const report = await scanApp({ appDir: fixture("monorepo/apps/web"), appPath: "apps/web", candidates: false });
     expect(report.findings.map((finding) => [finding.file, finding.routes])).toEqual([
-      [path.join("..", "..", "packages", "shared", "src", "perf.ts"), ["/api/version"]],
+      ["../../packages/shared/src/perf.ts", ["/api/version"]],
     ]);
   });
 });
@@ -241,8 +241,8 @@ describe("runScan", () => {
     const many = await runScan(options({ dir: root }));
     expect(many.exitCode).toBe(1);
     expect(many.stderr).toContain("--app <path>");
-    expect(many.stderr).toContain(path.join("apps", "web"));
-    expect(many.stderr).toContain(path.join("apps", "docs"));
+    expect(many.stderr).toContain("apps/web");
+    expect(many.stderr).toContain("apps/docs");
     const web = await runScan(options({ dir: root, app: "apps/web" }));
     expect(web.exitCode).toBe(0);
     expect(web.stdout).toContain("possible retention in");
@@ -257,7 +257,7 @@ describe("runScan", () => {
     cpSync(fixture("monorepo/apps/docs"), path.join(root, "apps", "docs"), { recursive: true });
     const outcome = await runScan(options({ dir: root }), undefined, root);
     expect(outcome.exitCode).toBe(0);
-    expect(outcome.stdout).toContain(`scanning the Next.js app at ${path.join("apps", "docs")}`);
+    expect(outcome.stdout).toContain(`scanning the Next.js app at apps/docs`);
   });
 
   it("returns 130 when interrupted", async () => {

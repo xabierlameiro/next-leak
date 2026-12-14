@@ -2,7 +2,7 @@ import path from "node:path";
 import { RULES } from "./rules.js";
 import { formatRules, formatScan } from "./format.js";
 import { resolveApp } from "./project.js";
-import { scanApp } from "./scan.js";
+import { portable, scanApp } from "./scan.js";
 
 export type ScanCommandOptions = {
   dir: string;
@@ -34,7 +34,7 @@ export async function runScan(options: ScanCommandOptions, signal?: AbortSignal,
   }
   const resolved = resolveApp(options.dir, options.app, cwd);
   if (resolved.kind === "error") return { stdout: "", stderr: `error: ${resolved.message}\n`, exitCode: 1 };
-  const appPath = path.relative(cwd, resolved.appDir) || ".";
+  const appPath = portable(path.relative(cwd, resolved.appDir)) || ".";
   const report = await scanApp({
     appDir: resolved.appDir,
     appPath,

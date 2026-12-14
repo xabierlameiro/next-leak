@@ -90,7 +90,7 @@ export function resolveApp(dir: string, appFlag: string | null, cwd: string = pr
   const apps = findApps(root);
   if (apps.length === 1) return { kind: "app", appDir: apps[0] as string, discovered: true };
   if (apps.length > 1) {
-    const listed = apps.map((app) => `  ${path.relative(root, app) || "."}`).join("\n");
+    const listed = apps.map((app) => `  ${path.relative(root, app).split(path.sep).join("/") || "."}`).join("\n");
     return {
       kind: "error",
       message: `${apps.length} Next.js apps found below ${dir}; pick one with --app <path>:\n${listed}`,

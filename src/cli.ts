@@ -111,7 +111,8 @@ function handleNonRunCommand(parsed: ParsedCli): boolean {
     process.exitCode = 1;
     return true;
   }
-  const guardFailure = checkRuntime();
+  // scan only reads files: the POSIX process control the guard protects is not involved.
+  const guardFailure = parsed.kind === "scan" ? null : checkRuntime();
   if (guardFailure !== null) {
     console.error(`error: ${guardFailure}`);
     process.exitCode = 1;

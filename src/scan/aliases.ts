@@ -78,7 +78,7 @@ export function aliasCandidates(specifier: string, aliases: AliasMap): string[] 
     const suffix = pattern.slice(star + 1);
     if (specifier.startsWith(prefix) && specifier.endsWith(suffix) && specifier.length >= prefix.length + suffix.length) {
       const middle = specifier.slice(prefix.length, specifier.length - suffix.length);
-      out.push(...targets.map((target) => target.replace("*", middle)));
+      out.push(...targets.map((target) => path.resolve(target.replace("*", middle))));
     }
   }
   if (aliases.baseUrl !== null) out.push(path.resolve(aliases.baseUrl, specifier));

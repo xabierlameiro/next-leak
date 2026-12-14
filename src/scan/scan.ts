@@ -15,6 +15,9 @@ import {
   readMatcher,
   type Matcher,
 } from "./routes.js";
+
+/** Paths in the report use `/` on every platform, so the JSON reads the same everywhere. */
+export const portable = (relative: string): string => relative.split(path.sep).join("/");
 import { ACTIVE_RULES, CANDIDATE_RULES, type ScanRule } from "./rules.js";
 
 export type Finding = {
@@ -203,7 +206,7 @@ async function parseAll(
     if (GENERATED.test(firstComment(text))) continue;
     const parsed = parseSource(text, file);
     if (!parsed.ok) {
-      notParsed.push({ file: path.relative(appDir, file), ...parsed.failure });
+      notParsed.push({ file: portable(path.relative(appDir, file)), ...parsed.failure });
       continue;
     }
     const imports: string[] = [];
@@ -283,7 +286,7 @@ export async function scanApp(options: ScanOptions): Promise<ScanReport> {
       const isProxy = file === entries.proxyFile;
       for (const rule of rules) {
         for (const hit of MATCHERS[rule.id]?.({ program: module.program, isProxy }) ?? []) {
-          out.push({ rule: rule.id, file: path.relative(appDir, file), ...hit, ...describe(file, isProxy) });
+          out.push({ rule: rule.id, file: portable(path.relative(appDir, file)), ...hit, ...describe(file, isProxy) });
         }
       }
     }
