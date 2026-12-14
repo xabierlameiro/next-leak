@@ -13,8 +13,6 @@ const testSignature = {
   issue: "https://github.com/vercel/next.js/issues/1",
   historical: true,
   trigger: "a fetch under load",
-  mode: "server",
-  fixedIn: "16.1.0",
   match: { chainIncludes: "undici" },
 };
 

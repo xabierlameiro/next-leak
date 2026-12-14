@@ -27,7 +27,10 @@ export type Signature = {
   };
 };
 
-const signatureSchema: Parser<Signature> = z.strictObject({
+/** A catalog entry as written: `mode` defaults to the server, `fixedIn` comes from the range. */
+type RawSignature = Omit<Signature, "mode" | "fixedIn"> & { mode?: "server" | "dev" | undefined };
+
+const signatureSchema: Parser<RawSignature> = z.strictObject({
   id: nonEmpty,
   title: nonEmpty,
   nextRange: z.string().check(
@@ -38,8 +41,7 @@ const signatureSchema: Parser<Signature> = z.strictObject({
   /** True when the leak is already fixed upstream — still valuable for old deployments. */
   historical: z.boolean(),
   trigger: nonEmpty,
-  mode: z.enum(["server", "dev"]),
-  fixedIn: z.nullable(nonEmpty),
+  mode: z.optional(z.enum(["server", "dev"])),
   match: z
     .object({
       /** One substring, or several when the same cycle is reached from either end: any of them matches. */
@@ -71,8 +73,6 @@ const RAW_SIGNATURES: unknown[] = [
     historical: true,
     trigger:
       "server-side fetch under load in an output: standalone deployment",
-    mode: "server",
-    fixedIn: "16.1.0",
     // The issue's symptom is retained response buffers, not undici objects in
     // chains — chain matching on "undici" false-positives on any standalone
     // app under keep-alive load (observed in the 5.2 gate run).
@@ -89,8 +89,6 @@ const RAW_SIGNATURES: unknown[] = [
     historical: true,
     trigger:
       "an App Router app on a non-standalone deployment, under many requests",
-    mode: "server",
-    fixedIn: "16.3.0",
     match: { chainIncludes: "ReactServer" },
   },
   {
@@ -107,8 +105,6 @@ const RAW_SIGNATURES: unknown[] = [
     historical: false,
     trigger:
       "a route with `use cache` on the default handler, past its memory budget with many distinct URLs",
-    mode: "server",
-    fixedIn: null,
     // Both rules: the handler's LRU in the chain is every app that uses the
     // cache; the native memory beside it is what the slabs add. On the
     // reproduction, 8,000 requests grew `native` by 62.5 MB.
@@ -131,8 +127,6 @@ const RAW_SIGNATURES: unknown[] = [
     historical: true,
     trigger:
       "`cacheComponents` with `use cache`: each cached scope's prerender",
-    mode: "server",
-    fixedIn: "16.3.5",
     // Node's own set, so app code that leaves listeners on composites lands
     // here too: the version range is what ties it to this cause. On the
     // reproduction (16.3.4, Node 22.23) the set held 40 MB after 180 requests.
@@ -153,7 +147,6 @@ const RAW_SIGNATURES: unknown[] = [
     trigger:
       "`next dev` rendering App Router pages: every HTML request",
     mode: "dev",
-    fixedIn: null,
     // The Map only exists in the dev server, so the chain alone is specific.
     match: { chainIncludes: "Context#object[.reactDebugChannelsByHtmlRequestId]" },
   },
@@ -170,8 +163,6 @@ const RAW_SIGNATURES: unknown[] = [
     historical: true,
     trigger:
       "a middleware that calls setTimeout, on every request",
-    mode: "server",
-    fixedIn: "16.3.0",
     // The manager only exists in the edge sandbox, so the chain alone is specific.
     match: { chainIncludes: "TimeoutsManager#object[.resources]" },
   },
@@ -190,8 +181,6 @@ const RAW_SIGNATURES: unknown[] = [
     historical: false,
     trigger:
       "a fetch with an AbortSignal from proxy/middleware (axios's composeSignals) built with Turbopack scope hoisting",
-    mode: "server",
-    fixedIn: null,
     // The two ends of the cycle: two runs of one build reached the retained
     // context through the signal's listener and through the registry's held
     // value. undici's own listener, so app code that reuses one long-lived
@@ -217,8 +206,6 @@ const RAW_SIGNATURES: unknown[] = [
     historical: false,
     trigger:
       "a promise given to `after()` that never settles",
-    mode: "server",
-    fixedIn: null,
     // The awaiter's set is the only thing that holds these promises.
     match: { chainIncludes: "AwaiterMulti#object[.promises]" },
   },
@@ -237,8 +224,6 @@ const RAW_SIGNATURES: unknown[] = [
     historical: false,
     trigger:
       "an ISR route with an open set of paths, as new ones keep arriving",
-    mode: "server",
-    fixedIn: null,
     // The store only shows up in a diff while it is growing.
     match: { chainIncludes: "SharedCacheControls#closure[.properties]" },
   },
@@ -260,14 +245,26 @@ const RAW_SIGNATURES: unknown[] = [
     historical: false,
     trigger:
       "code that marks and measures each request without clearing",
-    mode: "server",
-    fixedIn: null,
     match: { chainIncludes: ["[.measureEntryBuffer]", "[.markEntryBuffer]"] },
   },
 ];
 
+/**
+ * The release that fixed a cause: the upper bound of its range when it is
+ * historical (`<16.3.5` → 16.3.5), null while it is open upstream.
+ */
+function fixedInOf(signature: RawSignature): string | null {
+  if (!signature.historical) {
+    return null;
+  }
+  return /<\s*(\d+\.\d+\.\d+)\s*$/.exec(signature.nextRange)?.[1] ?? null;
+}
+
 export function loadSignatures(raw: unknown[] = RAW_SIGNATURES): Signature[] {
-  return raw.map((entry) => signatureSchema.parse(entry));
+  return raw.map((entry) => {
+    const signature = signatureSchema.parse(entry);
+    return { ...signature, mode: signature.mode ?? "server", fixedIn: fixedInOf(signature) };
+  });
 }
 
 export type KnownCauseInRange = {
