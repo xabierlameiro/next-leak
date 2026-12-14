@@ -138,6 +138,13 @@ describe("candidates", () => {
     const rules = (await scan("candidate-others", true)).candidates?.map((entry) => entry.rule).sort();
     expect(rules).toEqual(["abort-signal-per-request-proxy", "interval-never-cleared", "listener-per-request"]);
   });
+
+  it("lists a listener added per request, not one in client code or removed in the same module", async () => {
+    const report = await scan("candidate-listeners", true);
+    expect(report.candidates?.map((entry) => [entry.rule, entry.file])).toEqual([
+      ["listener-per-request", "app/api/subscribe/route.ts"],
+    ]);
+  });
 });
 
 describe("coverage", () => {

@@ -145,11 +145,11 @@ toward `--fail-on`, the exit code or the "none of the rules applies" message.
 
 - **Status:** candidate (pending measurement)
 - **Pattern:** `process.on`, `process.addListener` or `addEventListener` called
-  inside a function body.
+  inside a function body, in a module that removes no listener. Not reported in
+  `"use client"` modules or inside React effects, which do not run per request.
 - **Reason:** a listener on a long-lived emitter stays with its closure until
   it is removed.
-- **False positives:** a function that runs once at startup; a listener removed
-  in the same module.
+- **False positives:** a function that runs once at startup.
 - **Fix:** register once at module level, or remove the listener afterwards.
 
 ### `abort-signal-per-request-proxy`
