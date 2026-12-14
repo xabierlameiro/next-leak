@@ -24,7 +24,7 @@ the date of its own last check or re-measurement where it has one (most recently
 | [#89091](https://github.com/vercel/next.js/issues/89091) | zlib retention on mid-stream aborts | +42.5 MB/1000 aborted req on 16.1.5; **+0.03 on 16.3.1** | closed |
 | [#95094](https://github.com/vercel/next.js/issues/95094) | Middleware `setTimeout` ids retained by the sandbox | 112 MB retained; flat after the fix | fixed in 16.3.0 |
 | [#94890](https://github.com/vercel/next.js/issues/94890) | Router LRU cache doesn't count its keys | 26.7 → 71.9 MB | fixed in 16.3.0 |
-| [#94919](https://github.com/vercel/next.js/issues/94919) | Retention on client aborts | 39 → 139 MB · [with a caveat](../README.md#scope-and-limits-read-before-filing-issues) | fixed in 16.3.0 |
+| [#94919](https://github.com/vercel/next.js/issues/94919) | Retention on client aborts | 39 → 139 MB · [with a caveat](./guide.md#scope-and-limits-read-before-filing-issues) | fixed in 16.3.0 |
 
 **#97802, and a measurement of ours that did not hold up.** Earlier versions of this
 table said the regression was bisected to 16.3.0, on the strength of a 16.2.12 arm

@@ -54,7 +54,7 @@ not routes). An import graph from those files, their layouts, `_app` and
 `_document` says which routes reach a finding's file. The command is
 `npx next-leak <app path> --routes <route>` with up to three routes, static
 ones first. For a dynamic route it adds that sample params are needed (see
-[the README](../README.md#options)). When no route imports the file it says so
+[the guide](./guide.md#options)). When no route imports the file it says so
 and the command has no `--routes`.
 
 A finding in the proxy or middleware file is reached by every route its matcher
