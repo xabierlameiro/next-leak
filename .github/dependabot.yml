@@ -2,6 +2,10 @@ version: 2
 updates:
   - package-ecosystem: npm
     directory: /
+    # Test fixtures: their package.json files only make a directory look like
+    # a Next.js app to `next-leak scan`; nothing installs or runs them.
+    exclude-paths:
+      - "src/__fixtures__/**"
     schedule:
       interval: weekly
       day: saturday
