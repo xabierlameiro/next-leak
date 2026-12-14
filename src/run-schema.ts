@@ -39,6 +39,17 @@ const runSchema: Parser<Run> = z.looseObject({
     maxOldSpaceMb: z.number(),
     minGrowthPerCycle: z.number(),
   }),
+  knownCausesInRange: z.optional(
+    z.array(
+      z.looseObject({
+        id: z.string(),
+        issue: z.string(),
+        title: z.string(),
+        trigger: z.string(),
+        fixedIn: z.nullable(z.string()),
+      })
+    )
+  ),
   routes: z.array(
     z.looseObject({
       route: z.string(),
@@ -116,6 +127,9 @@ export type Run = {
     minGrowthPerCycle: number;
   };
   routes: RunRoute[];
+  knownCausesInRange?:
+    | { [key: string]: unknown; id: string; issue: string; title: string; trigger: string; fixedIn: string | null }[]
+    | undefined;
 };
 
 /** Reads a parsed `run.json`, throwing with zod's message when a contract field is missing. */

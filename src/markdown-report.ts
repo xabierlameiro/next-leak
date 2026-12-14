@@ -54,6 +54,24 @@ function knownCauses(report: RunReport): string[] {
   return [...seen.values()];
 }
 
+function inRange(report: RunReport): string[] {
+  const causes = report.knownCausesInRange ?? [];
+  const version = report.environment.nextVersion;
+  if (causes.length === 0 || version === null) {
+    return [];
+  }
+  return [
+    "",
+    `Next ${version} is in the range of known causes this run did not observe:`,
+    "",
+    ...causes.map(
+      (cause) =>
+        `- [#${cause.issue.slice(cause.issue.lastIndexOf("/") + 1)}](${cause.issue}) ${cell(cause.title)} — ` +
+        `${cell(cause.trigger)}; ${cause.fixedIn === null ? "open upstream" : `fixed in ${cause.fixedIn}`}`
+    ),
+  ];
+}
+
 function unmeasured(report: RunReport): string[] {
   const rest = report.routes.flatMap((route) =>
     route.status === "skipped" || route.status === "failed" || route.status === "not-exercised"
@@ -152,6 +170,7 @@ export function formatMarkdown(report: RunReport, comparison?: Comparison): stri
     "",
     ...table,
     ...(notes.length === 0 ? [] : ["", ...notes]),
+    ...inRange(report),
     ...unmeasured(report),
     ...notSelected(report),
     "",

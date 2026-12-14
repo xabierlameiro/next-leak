@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { HeapDiff } from "./heap-diff.js";
-import { loadSignatures, matchSignatures, readNextVersion } from "./signatures.js";
+import { knownCausesInRange, loadSignatures, matchSignatures, readNextVersion } from "./signatures.js";
 
 const testSignature = {
   id: "test-sig",
@@ -12,6 +12,9 @@ const testSignature = {
   cause: "because",
   issue: "https://github.com/vercel/next.js/issues/1",
   historical: true,
+  trigger: "a fetch under load",
+  mode: "server",
+  fixedIn: "16.1.0",
   match: { chainIncludes: "undici" },
 };
 
@@ -355,5 +358,53 @@ describe("signatures matched by chain alone", () => {
     const byId = new Map(loadSignatures().map((signature) => [signature.id, signature]));
     expect(byId.get("use-cache-abort-signal-composites")?.historical).toBe(true);
     expect(byId.get("dev-react-debug-channels")?.historical).toBe(false);
+  });
+});
+
+describe("knownCausesInRange", () => {
+  const none = new Set<string>();
+
+  it("lists #97938 with its fix on 16.3.2", () => {
+    const causes = knownCausesInRange("16.3.2", "server", none);
+    expect(causes.find((cause) => cause.issue.endsWith("/97938"))).toMatchObject({
+      id: "use-cache-abort-signal-composites",
+      fixedIn: "16.3.5",
+    });
+  });
+
+  it("marks an open cause with a null fix", () => {
+    const causes = knownCausesInRange("16.4.6", "server", none);
+    expect(causes.find((cause) => cause.issue.endsWith("/100492"))?.fixedIn).toBeNull();
+  });
+
+  it("leaves a dev-only cause out of a server run, and lists it on dev", () => {
+    expect(knownCausesInRange("16.4.6", "server", none).map((cause) => cause.id)).not.toContain("dev-react-debug-channels");
+    expect(knownCausesInRange("16.4.6", "dev", none).map((cause) => cause.id)).toEqual(["dev-react-debug-channels"]);
+  });
+
+  it("adds nothing outside every range", () => {
+    expect(knownCausesInRange("17.0.0", "server", none)).toEqual([]);
+    expect(knownCausesInRange("17.0.0", "dev", none)).toEqual([]);
+  });
+
+  it("does not repeat a cause a route matched", () => {
+    const ids = knownCausesInRange("16.3.2", "server", new Set(["use-cache-abort-signal-composites"])).map((cause) => cause.id);
+    expect(ids).not.toContain("use-cache-abort-signal-composites");
+  });
+
+  it("adds nothing when the version is unknown", () => {
+    expect(knownCausesInRange(null, "server", none)).toEqual([]);
+    expect(knownCausesInRange("not a version", "server", none)).toEqual([]);
+  });
+
+  it("only counts Next.js issues", () => {
+    const ids = knownCausesInRange("16.4.3", "server", none).map((cause) => cause.id);
+    expect(ids).not.toContain("perf-hooks-entries-never-cleared");
+  });
+
+  it("gives every catalog entry a trigger", () => {
+    for (const signature of loadSignatures()) {
+      expect(signature.trigger.length).toBeGreaterThan(0);
+    }
   });
 });

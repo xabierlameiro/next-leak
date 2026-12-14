@@ -1442,6 +1442,33 @@ describe("runMeasurement", () => {
     expect(JSON.parse(await readFile(path.join(report.workDir, "run.json"), "utf8"))).toEqual(report);
   });
 
+  it("records the known causes in range of the app's Next version in run.json", async () => {
+    const appDir = await makeAppDir({ "/page": "app/page.js" });
+    const outputDir = await mkdtemp(path.join(tmpdir(), "next-leak-out-"));
+
+    const report = await runMeasurement({ appDir, bootstrapPath: "/fake/bootstrap.js", outputDir }, makeDeps([]));
+
+    const ids = (report.knownCausesInRange ?? []).map((cause) => cause.id);
+    expect(ids).toContain("middleware-sandbox-timeout-ids");
+    expect(ids).not.toContain("dev-react-debug-channels");
+    const written = JSON.parse(await readFile(path.join(report.workDir, "run.json"), "utf8"));
+    expect(written.knownCausesInRange).toEqual(report.knownCausesInRange);
+    expect(written.knownCausesInRange[0]).toEqual(
+      expect.objectContaining({ id: expect.any(String), issue: expect.any(String), title: expect.any(String), trigger: expect.any(String) })
+    );
+    expect(written.knownCausesInRange[0]).toHaveProperty("fixedIn");
+  });
+
+  it("adds no list when the Next version is unknown", async () => {
+    const appDir = await makeAppDir({ "/page": "app/page.js" });
+    const outputDir = await mkdtemp(path.join(tmpdir(), "next-leak-out-"));
+    const report = await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js", outputDir },
+      { ...makeDeps([]), nextVersion: async () => null }
+    );
+    expect(report.knownCausesInRange).toEqual([]);
+  });
+
   it("captures the environment and writes the evidence bundle", async () => {
     const appDir = await makeAppDir({
       "/page": "app/page.js",

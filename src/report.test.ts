@@ -4,6 +4,47 @@ import { makeRunReport, wrappedStoreFindings } from "./run-report.fixture.js";
 
 const MB = 1024 * 1024;
 
+describe("known causes in range", () => {
+  const withCauses = () => ({
+    ...makeRunReport(),
+    knownCausesInRange: [
+      {
+        id: "use-cache-abort-signal-composites",
+        issue: "https://github.com/vercel/next.js/issues/97938",
+        title: "`use cache` leaves an AbortSignal.any composite alive per render",
+        trigger: "`cacheComponents` with `use cache`",
+        fixedIn: "16.3.5" as string | null,
+      },
+      {
+        id: "use-cache-default-handler-slab",
+        issue: "https://github.com/vercel/next.js/issues/100492",
+        title: "default handler slab",
+        trigger: "many distinct URLs",
+        fixedIn: null as string | null,
+      },
+    ],
+  });
+
+  it("lists them after the verdicts and before the coverage line, as context", () => {
+    const report = withCauses();
+    const lines = formatReport(report).split("\n");
+    const head = lines.findIndex((line) => line.startsWith("Next 16.0.1 is in the range of known causes this run did not observe:"));
+    expect(head).toBeGreaterThan(lines.findIndex((line) => line.includes("✖ /leaky  leak")));
+    expect(head).toBeLessThan(lines.findIndex((line) => line === coverageLine(report)));
+    expect(lines[head + 1]).toContain("#97938 `use cache` leaves an AbortSignal.any composite alive per render — `cacheComponents` with `use cache`; fixed in 16.3.5");
+    expect(lines[head + 2]).toContain("#100492 default handler slab — many distinct URLs; open upstream");
+    expect(lines.slice(head, head + 3).join(" ")).not.toMatch(/finding|leak in/i);
+  });
+
+  it("prints nothing when the list is empty or absent, or the version is unknown", () => {
+    expect(formatReport(makeRunReport())).not.toContain("known causes this run did not observe");
+    expect(formatReport({ ...withCauses(), knownCausesInRange: [] })).not.toContain("known causes this run did not observe");
+    const unknown = withCauses();
+    unknown.environment = { ...unknown.environment, nextVersion: null };
+    expect(formatReport(unknown)).not.toContain("known causes this run did not observe");
+  });
+});
+
 describe("formatReport", () => {
   it("renders verdicts, curves, findings, and non-measured routes", () => {
     const output = formatReport(makeRunReport());
