@@ -15,6 +15,7 @@ import {
   formatEstimate,
   routeSlug,
   runMeasurement,
+  templateServing,
   type RouteReport,
   type RunnerDeps,
 } from "./runner.js";
@@ -1254,6 +1255,7 @@ describe("runMeasurement", () => {
       "/page": "app/page.js",
       "/leaky/page": "app/leaky/page.js",
       "/api/health/route": "app/api/health/route.js",
+      "/blog/[slug]/page": "app/blog/[slug]/page.js",
     });
     const outputDir = await mkdtemp(path.join(tmpdir(), "next-leak-out-"));
     const events: string[] = [];
@@ -1264,7 +1266,7 @@ describe("runMeasurement", () => {
         appDir,
         bootstrapPath: "/fake/bootstrap.js",
         outputDir,
-        routeFilter: ["/api", "/nope"],
+        routeFilter: ["/api", "/nope", "/blog/hello"],
         onProgress: (message) => progress.push(message),
       },
       makeDeps(events)
@@ -1272,6 +1274,10 @@ describe("runMeasurement", () => {
 
     expect(report.routes.map((route) => route.route)).toEqual(["/api/health"]);
     expect(progress.some((message) => message.includes('"/nope" matched no'))).toBe(true);
+    expect(progress).toContain(
+      'selector "/blog/hello" is a URL of /blog/[slug], not a route: select /blog/[slug], ' +
+        "and set the URL it requests with sample params in next-leak.config.json"
+    );
   });
 
   it('treats "/" as exact and prefixes as segment-aware (no /apiary for /api)', async () => {
@@ -4977,5 +4983,23 @@ describe("the larger-heap pass of a route under a time budget", () => {
     ]);
     expect(progress.some((m) => m.startsWith("deferring /a-slow"))).toBe(true);
     expect(slow).toMatchObject({ status: "measured", maxOldSpaceMb: 2048 });
+  });
+});
+
+describe("templateServing", () => {
+  const route = (path: string) => ({ path, kind: "page" as const, dynamic: path.includes("[") });
+  const routes = [route("/snippets"), route("/snippets/[...slug]"), route("/blog/[slug]"), route("/docs/[[...page]]")];
+
+  it("names the dynamic route a concrete URL is served by", () => {
+    expect(templateServing(routes, "/snippets/components/AutoGrid")).toBe("/snippets/[...slug]");
+    expect(templateServing(routes, "/blog/hello/")).toBe("/blog/[slug]");
+    expect(templateServing(routes, "/docs")).toBe("/docs/[[...page]]");
+    expect(templateServing(routes, "/docs/a/b")).toBe("/docs/[[...page]]");
+  });
+
+  it("returns null when no dynamic route serves it", () => {
+    expect(templateServing(routes, "/nope")).toBeNull();
+    expect(templateServing(routes, "/blog/a/b")).toBeNull();
+    expect(templateServing(routes, "/blog")).toBeNull();
   });
 });

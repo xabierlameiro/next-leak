@@ -181,6 +181,35 @@ function trimTrailingSlashes(value: string): string {
 }
 
 /**
+ * The dynamic route template a concrete URL is served by, or null. A URL
+ * passed as a selector matches no template by itself, and a reader who sees
+ * that route measured anyway (through another selector's prefix) thinks the
+ * URL was what ran.
+ */
+export function templateServing(routes: readonly DiscoveredRoute[], url: string): string | null {
+  const parts = trimTrailingSlashes(url).split("/").filter((part) => part !== "");
+  const fits = (template: string): boolean => {
+    const segments = template.split("/").filter((segment) => segment !== "");
+    let at = 0;
+    for (const [index, segment] of segments.entries()) {
+      if (segment.startsWith("[[...")) {
+        return index === segments.length - 1;
+      }
+      if (segment.startsWith("[...")) {
+        return index === segments.length - 1 && at < parts.length;
+      }
+      const part = parts[at];
+      if (part === undefined || (!segment.startsWith("[") && segment !== part)) {
+        return false;
+      }
+      at += 1;
+    }
+    return at === parts.length;
+  };
+  return routes.find((route) => route.path.includes("[") && fits(route.path))?.path ?? null;
+}
+
+/**
  * Segment-aware selector filtering: "/" selects only "/", "/api" selects
  * "/api" and "/api/health" but never "/apiary".
  */
@@ -198,7 +227,13 @@ export function filterRoutes(
   };
   for (const selector of selectors) {
     if (!routes.some((route) => matches(route.path, selector))) {
-      progress(`selector "${selector}" matched no discovered route`);
+      const template = templateServing(routes, selector);
+      progress(
+        template === null
+          ? `selector "${selector}" matched no discovered route`
+          : `selector "${selector}" is a URL of ${template}, not a route: select ${template}, and set the URL ` +
+              "it requests with sample params in next-leak.config.json"
+      );
     }
   }
   return routes.filter((route) => selectors.some((selector) => matches(route.path, selector)));
