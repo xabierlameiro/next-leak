@@ -143,6 +143,7 @@ describe("candidates", () => {
     const report = await scan("candidate-listeners", true);
     expect(report.candidates?.map((entry) => [entry.rule, entry.file])).toEqual([
       ["listener-per-request", "app/api/subscribe/route.ts"],
+      ["listener-per-request", "lib/memo.ts"],
     ]);
   });
 });
