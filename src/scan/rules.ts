@@ -147,10 +147,11 @@ const CATALOG: ScanRule[] = [
   {
     id: "listener-per-request",
     title: "process.on or addEventListener registered inside a function",
-    pattern: "process.on, process.addListener or addEventListener called inside a function body.",
+    pattern:
+      "process.on, process.addListener or addEventListener called inside a function body, in a module that removes no listener. Skipped in 'use client' modules and inside React effects, which do not run per request.",
     reason: "A listener registered on a long-lived emitter stays there with its closure until it is removed.",
     measuredCase: null,
-    falsePositives: ["a function that runs once at startup", "a listener removed in the same module"],
+    falsePositives: ["a function that runs once at startup"],
     fix: "Register once at module level, or remove the listener when the work is done.",
     status: "candidate",
   },

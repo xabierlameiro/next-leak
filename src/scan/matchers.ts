@@ -276,12 +276,45 @@ function isListenerCall(callee: Node): boolean {
   return method !== null && LISTENER_OBJECTS_ON.has(method) && identifierName(callee.object) === "process";
 }
 
-const listenerPerRequest: Matcher = ({ program }) => {
-  const found: Node[] = [];
-  walk(program, (node, ancestors) => {
-    if (node.type === "CallExpression" && insideFunction(ancestors) && isListenerCall(node.callee as Node)) found.push(node);
+const LISTENER_REMOVERS = new Set(["removeEventListener", "removeListener", "off"]);
+const CLIENT_EFFECTS = new Set(["useEffect", "useLayoutEffect", "useInsertionEffect"]);
+
+/** A `"use client"` module runs in the browser, not once per server request. */
+function isClientModule(program: Node): boolean {
+  const directives = ((program.program as Node | undefined)?.directives as Node[] | undefined) ?? [];
+  return directives.some((directive) => (directive.value as Node | undefined)?.value === "use client");
+}
+
+function isListenerRemoval(callee: Node): boolean {
+  if (callee.type === "Identifier") return callee.name === "removeEventListener";
+  if (callee.type !== "MemberExpression") return false;
+  const method = propertyName(callee);
+  if (method === "removeEventListener") return true;
+  return method !== null && LISTENER_REMOVERS.has(method) && identifierName(callee.object) === "process";
+}
+
+/** True when one of the enclosing functions is the callback of a React effect, which never runs on the server. */
+function insideClientEffect(ancestors: Node[]): boolean {
+  return ancestors.some((ancestor, index) => {
+    if (!isFunctionNode(ancestor)) return false;
+    const parent = ancestors[index - 1];
+    if (parent?.type !== "CallExpression" || (parent.arguments as unknown[])?.[0] !== ancestor) return false;
+    const name = calleeName(parent.callee as Node);
+    return name !== null && CLIENT_EFFECTS.has(name);
   });
-  return found.map(at);
+}
+
+const listenerPerRequest: Matcher = ({ program }) => {
+  if (isClientModule(program)) return [];
+  const found: Node[] = [];
+  let removed = false;
+  walk(program, (node, ancestors) => {
+    if (node.type !== "CallExpression") return;
+    const callee = node.callee as Node;
+    if (isListenerRemoval(callee)) removed = true;
+    else if (insideFunction(ancestors) && isListenerCall(callee) && !insideClientEffect(ancestors)) found.push(node);
+  });
+  return removed ? [] : found.map(at);
 };
 
 const abortSignalPerRequestProxy: Matcher = ({ program, isProxy }) => {
