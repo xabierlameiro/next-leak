@@ -355,9 +355,10 @@ function memorySourceLines(route: MeasuredRouteView, verdict: string): string[] 
   // on 5 MB of ordinary jitter during short runs.
   // `pressure` belongs here too, and for the same reason: its heap is flat by
   // definition, so the RSS curve is the only thing in the report that shows
-  // where the memory went.
+  // where the memory went. `saturating` too: its heap levels off, so RSS that
+  // keeps climbing is not the bounded store the verdict describes.
   if (
-    (verdict === "stable" || verdict === "pressure") &&
+    (verdict === "stable" || verdict === "saturating" || verdict === "pressure") &&
     hasSustainedRssGrowth(route.memorySamples)
   ) {
     const rssCurve = route.memorySamples.map((sample) => formatMb(sample.rss)).join(" → ");
