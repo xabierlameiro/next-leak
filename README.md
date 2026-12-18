@@ -97,6 +97,11 @@ Every flag: [docs/options.md](./docs/options.md).
 
 ## More
 
+- **Doesn't forcing a GC hide leaks?** Each cycle is sampled before and after
+  the collection, heap, `external`/`arrayBuffers` and RSS are judged separately,
+  and memory a GC takes back but a long-running server may not is flagged
+  (`unreclaimed`, `pressure`):
+  [docs/guide.md](./docs/guide.md#memory-a-gc-reclaims-that-production-never-reclaims).
 - **Only happens in production?** `next-leak analyze` diffs two heap snapshots
   taken there: [docs/production.md](./docs/production.md).
 - **Only in `next dev`, or `next build` runs out of memory?** `next-leak dev .`
