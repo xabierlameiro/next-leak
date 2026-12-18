@@ -433,6 +433,24 @@ describe("formatReport RSS awareness", () => {
     expect(output).not.toContain("RSS grows");
   });
 
+  // From a real run (@sentry/nextjs, Next 16.5.3): the heap levelled off, so the
+  // route read `saturating`, while RSS climbed ~160 MB over the last four cycles.
+  it("flags climbing RSS on a saturating heap too", () => {
+    const report = makeRunReport();
+    const route = report.routes[0];
+    if (route?.status !== "measured") throw new Error("fixture broken");
+    route.trend = { ...route.trend, verdict: "saturating" };
+    route.memorySamples = [170, 355, 367, 370, 372, 411, 445, 482, 515].map((mb) => ({
+      gcExposed: true,
+      heapUsed: 36 * MBs,
+      rss: mb * MBs,
+      external: 0,
+      arrayBuffers: 0,
+    }));
+    route.rssPer1000Requests = 2 * MBs;
+    expect(formatReport(report)).toContain("heap is flat but RSS grows");
+  });
+
   it("requires sustained growth, not one big jump", () => {
     const output = withRss([100 * MBs, 900 * MBs, 905 * MBs, 902 * MBs], 30 * MBs);
     expect(output).not.toContain("RSS grows");
