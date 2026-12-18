@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.38.4](https://github.com/xabierlameiro/next-leak/compare/v0.38.3...v0.38.4) (2026-12-18)
+
+
+### Bug Fixes
+
+* show the RSS note on saturating routes too ([#278](https://github.com/xabierlameiro/next-leak/issues/278)) ([250a9d7](https://github.com/xabierlameiro/next-leak/commit/250a9d795b9017600425d70f681e54621f3c486d))
+
 ## [0.38.3](https://github.com/xabierlameiro/next-leak/compare/v0.38.2...v0.38.3) (2026-12-14)
 
 
