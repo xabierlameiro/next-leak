@@ -67,7 +67,7 @@
     }
   },
   "devDependencies": {
-    "@babel/parser": "^7.29.15",
+    "@babel/parser": "^8.1.8",
     "@commitlint/cli": "^21.2.1",
     "@commitlint/config-conventional": "^21.2.0",
     "@memlab/core": "^2.0.4",
