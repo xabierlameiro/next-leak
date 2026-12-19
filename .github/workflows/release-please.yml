@@ -39,7 +39,7 @@ jobs:
       # .release-please-manifest.json. The release type still says `node` —
       # it just lives in the config file now, where the rest of the settings
       # can be seen and honoured alongside it.
-      - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5
+      - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5
         id: release
 
   publish:
