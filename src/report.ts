@@ -15,6 +15,7 @@ import {
   withdrawnByDisagreement,
 } from "./confidence.js";
 import { assessPeakPressure, describePeakPressure, retainedAfterLoad } from "./peak-pressure.js";
+import { pendingTimersText } from "./pending-timers.js";
 import { hasPlaceholders, renderConfigSkeleton } from "./route-guidance.js";
 import {
   assessUnreclaimedRetention,
@@ -395,6 +396,10 @@ export function findingLines(route: FindingView): string[] {
     lines.push(`      culprit: ${culprit}`);
   }
   lines.push(...diffFindingLines(route));
+  const timers = pendingTimersText(route.diff);
+  if (timers !== null) {
+    lines.push(`      note: ${timers}`);
+  }
   for (const signature of route.signatures) {
     const flag = signature.historical ? " (historical)" : "";
     lines.push(`      ⚠ known cause${flag}: ${signature.title} — ${signature.issue}`);

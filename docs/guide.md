@@ -726,9 +726,17 @@ So is the request a never-settling promise given to `after()` keeps
 ([#98561](https://github.com/vercel/next.js/issues/98561); +1000 MB of external
 memory per 1000 requests on the reproduction, which puts 1 MiB in each
 request's context, on 16.4.0-canary.26, 16.5.1 and 16.6.0-canary.6).
-The report prints them as `⚠ known cause` with the issue. When two match and
-one holds ten times less than the other, only the larger is printed: the
-smaller is what the first keeps alive.
+The report prints them as `⚠ known cause` with the issue. One that holds ten
+times less than the largest finding is not printed: it is what something else
+keeps alive, not why the heap grew.
+
+When most of the growth hangs from Node's `TimersList`, the report adds a note
+with how much timers that had not fired yet hold. A 60 s `setTimeout` outlives
+the cycles of a run, so a route that never clears one climbs like a leak and
+gives the memory back a minute after the traffic stops. It still holds that
+minute of requests for as long as traffic lasts: clear the timer. A
+`setInterval` hangs from the same list and is only released when cleared, so
+the verdict stays `leak` either way.
 
 ### Taking the pair
 
