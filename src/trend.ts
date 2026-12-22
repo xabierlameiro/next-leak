@@ -109,7 +109,7 @@ const STEPWISE_MAX_DRAWDOWN_RATIO = 0.1;
  * below are 1.2x and 1.8x, and the worst of the July validation set was 1.96x.
  * 8x leaves four times that headroom and still catches #97424 tenfold over.
  */
-const ACQUITTAL_MAX_GROWTH_MULTIPLE = 8;
+export const ACQUITTAL_MAX_GROWTH_MULTIPLE = 8;
 
 /**
  * Cycles a series needs before its shape can be called decelerating.
@@ -680,11 +680,44 @@ function endsOnPlateau(
     return false;
   }
   const series = samples.slice(1);
+  const endSlope = lastThirdSlope(series);
+  return endSlope < minGrowth && endSlope < theilSenSlope(series) * PLATEAU_MAX_SLOPE_SHARE;
+}
+
+/** Slope of the last third of a series, with its own noise counted against it. */
+function lastThirdSlope(series: readonly number[]): number {
   const lastThird = series.slice(-(Math.floor(series.length / 3) + 1));
   const points = lastThird.length;
   const slopeError = sampleNoise(lastThird) * Math.sqrt(12 / (points ** 3 - points));
-  const endSlope = theilSenSlope(lastThird) + PLATEAU_SLOPE_ERRORS * slopeError;
-  return endSlope < minGrowth && endSlope < theilSenSlope(series) * PLATEAU_MAX_SLOPE_SHARE;
+  return theilSenSlope(lastThird) + PLATEAU_SLOPE_ERRORS * slopeError;
+}
+
+/** Share of the gate the last third's slope has to stay under to count as level. */
+const FINISHED_MAX_GATE_SHARE = 0.25;
+
+/**
+ * A long bending series that grew little and has stopped.
+ *
+ * `saturating` says the window closed on a curve still bending. Over 20 cycles
+ * of 2000 requests a static page went 58.3 → 59.6 MB in five cycles and held
+ * 59.6–59.7 MB for the other fifteen, 0.07 MB a cycle against a 0.25 MB gate:
+ * that store has finished filling. A mean over the gate stays `saturating`
+ * however flat it ends, because what it retained is worth reporting (#100492
+ * filled 50 MB). The end is held to a quarter of the gate rather than to a
+ * share of the series' slope, which is itself close to zero here; a slow creep
+ * under the gate stays above it.
+ */
+function hasFinishedFilling(
+  samples: readonly number[],
+  deltas: readonly number[],
+  mean: number,
+  minGrowth: number
+): boolean {
+  return (
+    deltas.length >= LONG_SERIES_MIN_DELTAS &&
+    mean < minGrowth &&
+    lastThirdSlope(samples.slice(1)) < minGrowth * FINISHED_MAX_GATE_SHARE
+  );
 }
 
 /** The verdict itself, decided from the shape of the series and nothing else. */
@@ -734,7 +767,8 @@ function classifyShape(samples: readonly number[], options: TrendOptions): Trend
     return { verdict: "leak", growthPerCycle: mean, deltas, source: "heap" };
   }
   if (isSaturating(deltas, minGrowth)) {
-    return { verdict: "saturating", growthPerCycle: mean, deltas, source: "heap" };
+    const verdict = hasFinishedFilling(samples, deltas, mean, minGrowth) ? "stable" : "saturating";
+    return { verdict, growthPerCycle: mean, deltas, source: "heap" };
   }
   const leakShape =
     allGrow ||

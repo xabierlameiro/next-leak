@@ -1060,6 +1060,19 @@ function parseStandaloneCommand(argv: string[]): ParsedCli | null {
   return null;
 }
 
+/**
+ * A command line with no app directory. With options a run was meant: help and
+ * exit 0 would pass a CI step that measured nothing. The options are not
+ * echoed: --header can carry a token.
+ */
+function withoutAppDir(argv: string[], rest: string[]): ParsedCli {
+  if (rest.length === 0) {
+    return { kind: "help" };
+  }
+  const command = argv.length > rest.length ? `${argv[0]} ` : "";
+  return { kind: "error", message: `missing app directory, try: npx next-leak ${command}. [options]` };
+}
+
 export function parseCliArgs(argv: string[]): ParsedCli {
   // `next-leak build <dir>` measures a build; anything else keeps the original
   // meaning. Only an exact first token counts, so a directory named "build" is
@@ -1130,7 +1143,7 @@ export function parseCliArgs(argv: string[]): ParsedCli {
   }
 
   if (options.appDir === "") {
-    return { kind: "help" };
+    return withoutAppDir(argv, rest);
   }
   if (isBisect) {
     return bisectCommand(options);

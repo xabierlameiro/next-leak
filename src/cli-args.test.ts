@@ -162,6 +162,23 @@ describe("parseCliArgs", () => {
     }
   });
 
+  it.each([[["--ci", "--fail-on", "leak"]], [["--quick"]], [["--routes", "/a"]]])(
+    "rejects options without an app directory: %j",
+    (argv) => {
+      expect(parseCliArgs(argv)).toEqual({
+        kind: "error",
+        message: "missing app directory, try: npx next-leak . [options]",
+      });
+    }
+  );
+
+  it("names the command whose app directory is missing", () => {
+    expect(parseCliArgs(["build", "--attribute"])).toEqual({
+      kind: "error",
+      message: "missing app directory, try: npx next-leak build . [options]",
+    });
+  });
+
   it("routes -h/-v and bare invocation", () => {
     expect(parseCliArgs(["-h"]).kind).toBe("help");
     expect(parseCliArgs(["app", "--version"]).kind).toBe("version");

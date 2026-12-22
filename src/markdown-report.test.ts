@@ -111,11 +111,16 @@ describe("headline", () => {
     expect(headline({ routes: [died] })).toBe("✖ 1 of 1 route leaks");
   });
 
-  it("says when nothing leaks, and when something still is not stable", () => {
+  it("says when nothing leaks, and counts each verdict when some are not stable", () => {
     expect(headline({ routes: [withVerdict("/a", "stable")] })).toBe("✔ no leak in 1 route");
     expect(headline({ routes: [withVerdict("/a", "stable"), withVerdict("/b", "saturating")] })).toBe(
-      "no leak, 1 of 2 routes not stable"
+      "no leak · 1 stable, 1 saturating"
     );
+    expect(
+      headline({
+        routes: [withVerdict("/a", "inconclusive"), withVerdict("/b", "pressure"), withVerdict("/c", "saturating"), withVerdict("/d", "saturating")],
+      })
+    ).toBe("no leak · 2 saturating, 1 pressure, 1 inconclusive");
   });
 
   it("has nothing to say without a verdict", () => {

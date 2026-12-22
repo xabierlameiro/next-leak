@@ -68,6 +68,38 @@ describe("confirmationFor", () => {
     });
   });
 
+  describe("a leak only the re-measurement called", () => {
+    // 2000 requests per cycle: the gate is 256 KiB.
+    const remeasured = (gates: number): MeasuredRoute => {
+      const report = measured("leak", []);
+      return {
+        ...report,
+        requestsPerCycle: 2000,
+        resolvedWithCycles: 8,
+        trend: { ...report.trend, growthPerCycle: gates * 256 * 1024 },
+      };
+    };
+
+    it("is confirmed outside the budget though it carries no warning", () => {
+      expect(confirmationFor(remeasured(2.2))).toEqual({
+        reason: "only the re-measurement called it a leak",
+        budgeted: false,
+      });
+    });
+
+    it("stands alone from eight times the gate", () => {
+      expect(confirmationFor(remeasured(7.9))).not.toBeNull();
+      expect(confirmationFor(remeasured(8))).toBeNull();
+    });
+
+    it("is not confirmed when a first pass called it, or when it is no leak", () => {
+      const { resolvedWithCycles: _cycles, ...first } = remeasured(2.2);
+      expect(confirmationFor(first)).toBeNull();
+      const stable = remeasured(2.2);
+      expect(confirmationFor({ ...stable, trend: { ...stable.trend, verdict: "stable" } })).toBeNull();
+    });
+  });
+
   it("does not confirm a clean verdict", () => {
     expect(confirmationFor(measured("leak", []))).toBeNull();
     expect(confirmationFor(measured("stable", []))).toBeNull();

@@ -119,6 +119,8 @@ const LOGO = "https://raw.githubusercontent.com/xabierlameiro/next-leak/main/doc
 
 const plural = (count: number): string => (count === 1 ? "route" : "routes");
 
+const HEADLINE_ORDER = ["stable", "saturating", "pressure", "inconclusive"] as const;
+
 /** The run in one line: what a reader takes away without opening the table. */
 export function headline(report: Pick<RunReport, "routes">): string {
   const verdicts = report.routes.flatMap((route) => {
@@ -134,10 +136,14 @@ export function headline(report: Pick<RunReport, "routes">): string {
   if (verdicts.length === 0) {
     return "no verdict";
   }
-  const open = verdicts.filter((verdict) => verdict !== "stable").length;
-  return open > 0
-    ? `no leak, ${open} of ${verdicts.length} ${plural(verdicts.length)} not stable`
-    : `${VERDICT_ICON.stable} no leak in ${verdicts.length} ${plural(verdicts.length)}`;
+  if (verdicts.every((verdict) => verdict === "stable")) {
+    return `${VERDICT_ICON.stable} no leak in ${verdicts.length} ${plural(verdicts.length)}`;
+  }
+  const counts = HEADLINE_ORDER.flatMap((name) => {
+    const count = verdicts.filter((verdict) => verdict === name).length;
+    return count > 0 ? [`${count} ${name}`] : [];
+  });
+  return `no leak · ${counts.join(", ")}`;
 }
 
 /**

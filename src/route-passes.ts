@@ -9,7 +9,7 @@ import { resolveRoutePath } from "./route-config.js";
 import { prerenderedPathsFor } from "./route-guidance.js";
 import type { NodeBinary } from "./node-binaries.js";
 import { HeapExhaustedError, PassDeferred, RITUAL_DEFAULTS, SLOW_ROUTE_CONNECTIONS, type WarmupRate } from "./ritual.js";
-import type { TrendVerdict } from "./trend.js";
+import { ACQUITTAL_MAX_GROWTH_MULTIPLE, minGrowthFor, type TrendVerdict } from "./trend.js";
 import { isRevalidationDriven, measureRoute } from "./route-measure.js";
 import type {
   MeasuredRoute,
@@ -474,6 +474,12 @@ const CONFIRMABLE_VERDICTS: ReadonlySet<TrendVerdict> = new Set<TrendVerdict>([
   "saturating",
 ]);
 
+/**
+ * Growth, in gates, past which a re-measured leak needs no confirmation: the
+ * same 8x over which `trend.ts` stops acquitting a series for a flat cycle.
+ */
+const PLAIN_LEAK_GATE_MULTIPLE = ACQUITTAL_MAX_GROWTH_MULTIPLE;
+
 type Confirmation = { reason: string; budgeted: boolean };
 
 /**
@@ -489,6 +495,12 @@ type Confirmation = { reason: string; budgeted: boolean };
  * sample is confirmed within the run's budget. The same arm gave `stable`,
  * `leak`, `saturating`, `leak` across four runs; checking only the leak side
  * left half of that flip unseen.
+ *
+ * A leak called by a re-measurement is confirmed too: the first pass could not call it, so no two passes agree on
+ * it. A blog route moving 3 MB a cycle either way came out `leak` at 2.2x the
+ * gate over 8 cycles, just past `near-threshold`, `pressure` on the next run
+ * of the same commit and `stable` over 20. A leak far over the gate is plain
+ * without it.
  */
 export function confirmationFor(report: RouteReport): Confirmation | null {
   if (report.status !== "measured") {
@@ -498,6 +510,13 @@ export function confirmationFor(report: RouteReport): Confirmation | null {
   const codes = report.confidence.warnings.map((warning) => warning.code);
   if (verdict === "leak" && codes.includes("near-threshold")) {
     return { reason: "its growth barely clears the threshold", budgeted: false };
+  }
+  if (
+    verdict === "leak" &&
+    report.resolvedWithCycles !== undefined &&
+    report.trend.growthPerCycle < minGrowthFor(report.requestsPerCycle) * PLAIN_LEAK_GATE_MULTIPLE
+  ) {
+    return { reason: "only the re-measurement called it a leak", budgeted: false };
   }
   const variance = codes.filter((code) => PROCESS_VARIANCE_WARNINGS.has(code));
   if (!CONFIRMABLE_VERDICTS.has(verdict) || variance.length === 0) {
