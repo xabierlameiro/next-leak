@@ -1050,3 +1050,43 @@ describe("a noise dip under the gate in a slowing series", () => {
     expect(classifyTrend(series, gate).verdict).toBe("leak");
   });
 });
+
+// A static page of a blog on Next 16.5.3, `--quick --cycles 20`: 2000 requests
+// per cycle, gate 256 KiB.
+describe("a long series that finished filling", () => {
+  const gate = { minGrowthPerCycle: 256 * KIB };
+  const mb = (values: number[]) => values.map((value) => value * MB);
+  const FILLED = [
+    59.7, 58.3, 59.1, 59.4, 59.6, 59.5, 59.6, 59.6, 59.7, 59.6, 59.7, 59.6, 59.7, 59.6, 59.7, 59.7, 59.7, 59.7, 59.7,
+    59.7, 59.7,
+  ];
+  /** Opens at 0.8 MB, slows to `creep` and holds it for the rest of the series. */
+  const creeping = (creep: number, cycles: number, opening = 0.8) => {
+    const series = [50, 50, 50 + opening, 50 + opening + 0.2];
+    while (series.length < cycles + 1) series.push((series.at(-1) ?? 0) + creep);
+    return mb(series);
+  };
+
+  it("is stable once the store is full", () => {
+    const result = classifyTrend(mb(FILLED), gate);
+    expect(result.verdict).toBe("stable");
+    expect(result.growthPerCycle / MB).toBeCloseTo(0.074, 3);
+  });
+
+  it("stays saturating while the window is too short to show it", () => {
+    expect(classifyTrend(mb(FILLED.slice(0, 9)), gate).verdict).toBe("saturating");
+    // 11 deltas, then the 12 the rule asks for.
+    expect(classifyTrend(creeping(0, 12), gate).verdict).toBe("saturating");
+    expect(classifyTrend(creeping(0, 13), gate).verdict).toBe("stable");
+  });
+
+  it("stays saturating while a slow creep goes on under the gate", () => {
+    expect(classifyTrend(creeping(0.1, 20), gate).verdict).toBe("saturating");
+    expect(classifyTrend(creeping(0.05, 20), gate).verdict).toBe("stable");
+  });
+
+  it("stays saturating when what it retained is over the gate on average", () => {
+    const filled = [50, 50, 56, 60, 62, 62.1, ...Array.from({ length: 15 }, () => 62.1)];
+    expect(classifyTrend(mb(filled), gate).verdict).toBe("saturating");
+  });
+});

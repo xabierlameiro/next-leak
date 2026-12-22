@@ -2197,7 +2197,7 @@ describe("repeat runs the whole measurement again", () => {
 // `stable` with high confidence and the next `leak` at +0.50 MB per cycle.
 describe("confirming a borderline leak from a fresh server", () => {
   type Pass = {
-    verdict: "leak" | "stable" | "saturating" | "pressure";
+    verdict: "leak" | "stable" | "saturating" | "pressure" | "inconclusive";
     growth: number;
     deltas?: number[];
     /** The heap was still moving when sampled: a warning about this process. */
@@ -2271,6 +2271,20 @@ describe("confirming a borderline leak from a fresh server", () => {
       const { calls, route } = await run([BORDERLINE, BORDERLINE_CONFIRMED], CI);
       expect(calls).toBe(2);
       expect(route.trend.verdict).toBe("leak");
+    });
+
+    it("does not fail a job on a leak only the re-measurement called", async () => {
+      // 5000 requests per cycle, gate 0.25 MB: 2.2x, past the borderline warning.
+      const undecided: Pass = { verdict: "inconclusive", growth: 0.5 * MB };
+      const noisy: Pass = { verdict: "leak", growth: 0.55 * MB };
+      const settled = await run([undecided, noisy, FLAT, FLAT], CI);
+      expect(settled.cycleCounts).toEqual([undefined, 8, undefined, 16]);
+      expect(settled.route.trend.verdict).toBe("stable");
+      expect(settled.progress.some((line) => line.includes("only the re-measurement called it a leak"))).toBe(true);
+
+      const confirmed = await run([undecided, noisy, BORDERLINE_CONFIRMED], CI);
+      expect(confirmed.calls).toBe(3);
+      expect(confirmed.route.trend.verdict).toBe("leak");
     });
 
     it("keeps a low-confidence stable as its first pass read it", async () => {
