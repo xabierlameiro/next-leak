@@ -1130,6 +1130,13 @@ export function parseCliArgs(argv: string[]): ParsedCli {
   }
 
   if (options.appDir === "") {
+    // Options were given, so a run was meant: help and exit 0 would pass a CI
+    // step that measured nothing. The options are not echoed: --header can
+    // carry a token.
+    if (rest.length > 0) {
+      const command = argv.length > rest.length ? `${argv[0]} ` : "";
+      return { kind: "error", message: `missing app directory, try: npx next-leak ${command}. [options]` };
+    }
     return { kind: "help" };
   }
   if (isBisect) {
