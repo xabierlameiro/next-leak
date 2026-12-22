@@ -73,7 +73,7 @@ steps:
     with:
       node-version: 24
   - run: npm ci && npm run build # next.config: output: "standalone"
-  - uses: xabierlameiro/next-leak@v0.38.4 # x-release-please-version
+  - uses: xabierlameiro/next-leak@v0.38.5 # x-release-please-version
     with:
       args: --routes /api,/blog --ci
 ```

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.38.5](https://github.com/xabierlameiro/next-leak/compare/v0.38.4...v0.38.5) (2026-12-22)
+
+
+### Bug Fixes
+
+* confirm re-measured leaks and call a filled store stable ([#289](https://github.com/xabierlameiro/next-leak/issues/289)) ([b1e9292](https://github.com/xabierlameiro/next-leak/commit/b1e92923c29d3277f614997f9833b63dce2e0586))
+* explain growth held by pending timers and drop side-effect causes ([#293](https://github.com/xabierlameiro/next-leak/issues/293)) ([6c59e5a](https://github.com/xabierlameiro/next-leak/commit/6c59e5a8c215556cacc1f5caee9ba2f1a5c645b2))
+
 ## [0.38.4](https://github.com/xabierlameiro/next-leak/compare/v0.38.3...v0.38.4) (2026-12-18)
 
 
