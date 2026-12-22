@@ -1,5 +1,6 @@
 import { type Comparison, describeChange } from "./compare.js";
 import { effectiveVerdict } from "./confidence.js";
+import { pendingTimersText } from "./pending-timers.js";
 import {
   causeNumber,
   causeState,
@@ -51,6 +52,13 @@ function row(route: RouteReport): string[] | null {
     ];
   }
   return null;
+}
+
+function pendingTimers(report: RunReport): string[] {
+  return report.routes.flatMap((route) => {
+    const text = route.status === "measured" ? pendingTimersText(route.diff) : null;
+    return text === null ? [] : [`- ${code(route.route)}: ${text}`];
+  });
 }
 
 function knownCauses(report: RunReport): string[] {
@@ -171,6 +179,7 @@ export function formatMarkdown(report: RunReport, comparison?: Comparison): stri
   const notes = [
     ...(comparison?.comparable === false ? [`- Not compared with the base run: ${comparison.reason}`] : []),
     ...sharedCulpritNotes(report).map((note) => `- ${note}`),
+    ...pendingTimers(report),
     ...knownCauses(report),
   ];
   const { cycles, loadRequests } = report.parameters;

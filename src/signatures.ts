@@ -347,7 +347,7 @@ export function matchSignatures(
       });
     }
   }
-  const largest = Math.max(0, ...matched.map((match) => match.chainBytes ?? 0));
+  const largest = Math.max(0, ...findings.map((finding) => finding.retainedBytes));
   return matched
     .filter((match) => match.chainBytes === null || match.chainBytes * SIDE_EFFECT_RATIO >= largest)
     .map(({ signature }) => ({
@@ -360,8 +360,10 @@ export function matchSignatures(
 }
 
 /**
- * A cause whose chain holds this many times less than another matched cause is
- * that cause's side effect, not a second one. On the vercel/next.js#98561
+ * A cause whose chain holds this many times less than the largest finding does
+ * not explain the growth: it is a side effect of what does, matched or not.
+ * Uncleared 60 s timers held 156.3 MB in an app with no proxy, and the abort
+ * listeners of the requests they kept, 6.5 MB, read as #84884 too. On the vercel/next.js#98561
  * reproduction the awaiter's promises held 1224.7 MB, and the requests kept
  * alive by them each carried undici's abort listener, 1.0 MB in all, which
  * read as #84884.

@@ -333,6 +333,23 @@ describe("signatures matched by chain alone", () => {
     ]);
   });
 
+  it("does not name a cause that holds a fraction of what grew", () => {
+    // A route handler with uncleared 60 s timers and no proxy (16.4.1, Node 22.24).
+    const HELD =
+      "system / Context#object[.previous] <- abort#closure[.context] <- Object#object[.abort] <- system / WeakCell#hidden[.1]";
+    const matched = (listenerBytes: number, kind: "grown" | "new") => {
+      const timers = { kind, nodeType: "object", name: "TimersList", retainedBytes: 1000, retainerChain: "", moduleIds: [] };
+      const listener = { ...timers, kind: "grown" as const, name: "system / Context", retainedBytes: listenerBytes, retainerChain: HELD };
+      return matchSignatures(
+        { typeDeltas: [], grownNodes: kind === "grown" ? [timers, listener] : [listener], newNodes: kind === "new" ? [timers] : [] },
+        "16.4.1"
+      ).map((signature) => signature.id);
+    };
+    expect(matched(42, "grown")).toEqual([]);
+    expect(matched(99, "new")).toEqual([]);
+    expect(matched(100, "grown")).toEqual(["proxy-fetch-abort-listener-cycle"]);
+  });
+
   it("names the shared cache controls of ISR paths", () => {
     // The chain of the vercel/next.js#99335 reproduction on 16.4.0-canary.50.
     const CONTROLS =
