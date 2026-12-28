@@ -70,10 +70,6 @@ export async function runAbandonPhase(
   const headerLines = Object.entries(options.headers ?? {})
     .map(([name, value]) => `${name}: ${value}\r\n`)
     .join("");
-  const head =
-    `${options.request?.method ?? "GET"} ${target.pathname}${target.search} HTTP/1.1\r\n` +
-    `Host: ${target.host}\r\n` +
-    headerLines;
   // The body goes out in the same write as the head, with its length declared:
   // a server handed a POST with neither Content-Length nor chunked encoding
   // reads an empty body, and the handler would be measured parsing nothing.
@@ -82,13 +78,24 @@ export async function runAbandonPhase(
   const bodyTemplate = options.request?.body;
   let written = 0;
   const nextRequest = (): string => {
+    // The markers mean here what they mean under autocannon: `{n}` a value no
+    // other request carries, the same one in the path and the body, and
+    // `{n%N}` the next of N. The path is resolved before it is parsed, because
+    // `URL` escapes the braces and the marker would go out as a literal.
+    const id = randomUUID();
+    const counter = written;
+    written += 1;
+    const resolved = (template: string): string =>
+      boundedBody(template, counter).split(UNIQUE_MARKER).join(id);
+    const { pathname, search } = new URL(resolved(options.url));
+    const head =
+      `${options.request?.method ?? "GET"} ${pathname}${search} HTTP/1.1\r\n` +
+      `Host: ${target.host}\r\n` +
+      headerLines;
     if (bodyTemplate === undefined) {
       return `${head}Connection: close\r\n\r\n`;
     }
-    // The markers mean here what they mean under autocannon: `{n}` a value no
-    // other request carries, `{n%N}` the next of N.
-    const body = boundedBody(bodyTemplate, written).split(UNIQUE_MARKER).join(randomUUID());
-    written += 1;
+    const body = resolved(bodyTemplate);
     return `${head}Content-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`;
   };
 
