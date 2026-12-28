@@ -128,6 +128,19 @@ export function columnOf(node: Node): number {
   return (node.loc?.start.column ?? 0) + 1;
 }
 
+/** Whether an object literal anywhere in the file sets `name` to exactly `value`. Comments and strings do not count. */
+export function setsBoolean(program: Node, name: string, value: boolean): boolean {
+  let found = false;
+  walk(program, (node) => {
+    if (node.type !== "ObjectProperty" || (identifierName(node.key) ?? stringValue(node.key)) !== name) return;
+    let set = node.value as Node;
+    // `true as const`, `true satisfies boolean`
+    while (/^TS\w+Expression$/.test(set.type) && isNode(set.expression)) set = set.expression;
+    if (set.type === "BooleanLiteral" && set.value === value) found = true;
+  });
+  return found;
+}
+
 const IMPORT_DECLARATIONS = new Set(["ImportDeclaration", "ExportAllDeclaration", "ExportNamedDeclaration", "ImportExpression"]);
 
 function isRequireOrImportCall(node: Node): boolean {
@@ -138,8 +151,17 @@ function isRequireOrImportCall(node: Node): boolean {
   return (isRequire || callee.type === "Import") && args.length >= 1;
 }
 
+/** `import type`, or an import whose every name is a type: erased by the compiler, never loaded. */
+function isTypeOnly(node: Node): boolean {
+  const isType = (value: unknown): boolean => value === "type" || value === "typeof";
+  if (isType(node.importKind) || isType(node.exportKind)) return true;
+  const specifiers = (node.specifiers as Node[] | undefined) ?? [];
+  return specifiers.length > 0 && specifiers.every((entry) => isType(entry.importKind) || isType(entry.exportKind));
+}
+
 /** The module specifier a node names, or null. */
 function specifierOf(node: Node): string | null {
+  if (isTypeOnly(node)) return null;
   if (IMPORT_DECLARATIONS.has(node.type) && node.source) return stringValue(node.source);
   if (isRequireOrImportCall(node)) return stringValue((node.arguments as unknown[])[0]);
   return null;
