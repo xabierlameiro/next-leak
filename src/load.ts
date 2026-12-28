@@ -161,7 +161,10 @@ export function lastLogged(serverLog: (() => string) | undefined): string {
  */
 export function loggedForDigest(serverLog: (() => string) | undefined, digest: string): string {
   const lines = (serverLog?.() ?? "").replace(ANSI, "").split("\n");
-  const at = lines.findIndex((line) => new RegExp(`\\bdigest\\W{1,3}${digest}\\b`).test(line));
+  // An app can set a digest of its own, with any character in it.
+  const literal = digest.replace(/[\\^$.*+?()[\]{}|/-]/g, String.raw`\$&`);
+  const logged = new RegExp(String.raw`\bdigest\W{1,3}${literal}(?!\w)`);
+  const at = lines.findIndex((line) => logged.test(line));
   if (at < 0) {
     return "";
   }

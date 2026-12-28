@@ -250,4 +250,29 @@ describe("discoverRewriteRoutes", () => {
     expect(discoverRewriteRoutes(manifest([{ source: "/x", destination: "https://" }]))).toEqual([]);
     expect(discoverRewriteRoutes(undefined)).toEqual([]);
   });
+
+  // The manifests Next 16.5.3 wrote for basePath "/docs", without and with
+  // i18n: `/docs/ext` and `/raw` reach the other origin, `/docs/docs/ext` is a 404.
+  it("names a source as next.config does, without the base path or the locale matcher", () => {
+    const destination = "http://127.0.0.1:4555/hit";
+    const under = (sources: Array<{ source: string; basePath?: false }>, named: string[]) =>
+      discoverRewriteRoutes(
+        { ...manifest(sources.map((entry) => ({ ...entry, destination }))), basePath: "/docs" },
+        named
+      );
+    const expected = [
+      { path: "/ext", kind: "rewrite", dynamic: false },
+      { path: "/raw", kind: "rewrite", dynamic: false, outsideBasePath: true },
+    ];
+    expect(under([{ source: "/docs/ext" }, { source: "/raw", basePath: false }], ["/ext", "/raw"])).toEqual(expected);
+    expect(
+      under(
+        [{ source: "/docs/:nextInternalLocale(en|fr)/ext" }, { source: "/:nextInternalLocale(en|fr)/raw", basePath: false }],
+        ["/ext", "/raw"]
+      )
+    ).toEqual(expected);
+    expect(under([{ source: "/docs" }], ["/"])[0]?.path).toBe("/");
+    expect(under([{ source: "/docsearch" }], [])[0]?.path).toBe("/docsearch");
+    expect(under([{ source: "/docs/ext" }], [])[0]?.unaddressableReason).toContain("pass --routes /ext");
+  });
 });

@@ -25,7 +25,7 @@ import {
   stoppedByPreflight,
   summarize,
 } from "./preflight.js";
-import { prerenderedErrorStatus, prerenderedPathsFor, servedPath } from "./route-guidance.js";
+import { prerenderedErrorStatus, prerenderedPathsFor, servedPath, withTrailingSlash } from "./route-guidance.js";
 import type { FoundPath } from "./sample-paths.js";
 import { PassDeferred, RITUAL_DEFAULTS, runRitual } from "./ritual.js";
 import { knownCausesInRange, readNextVersion } from "./signatures.js";
@@ -263,7 +263,7 @@ export function servedRequestPath(
 ): string | null {
   const named = requestPathFor(route, routeConfig, target.prerender);
   if (named !== null) {
-    return servedPath(named, target);
+    return route.outsideBasePath === true ? withTrailingSlash(named, target.trailingSlash) : servedPath(named, target);
   }
   return found?.get(route.path)?.paths[0] ?? null;
 }
@@ -527,7 +527,7 @@ async function preflightRoutes(
   if (discover.length > 0) {
     progress(`found a path for ${found.size} of ${discover.length} dynamic route(s) with no sample params`);
   }
-  const verdicts = judgeAnswers(answers);
+  const verdicts = judgeAnswers(answers, target.routes?.basePath);
   const stopped = noRouteServes(answers, verdicts) && found.size === 0;
   for (const verdict of verdicts) {
     settled.set(verdict.route, { route: verdict.route, status: verdict.status, reason: verdict.reason });
