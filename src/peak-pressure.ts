@@ -16,7 +16,7 @@ export type PeakPressure = {
   class: PeakPressureClass;
   /** Highest value observed for that class, across cycles (bytes). */
   peakBytes: number;
-  /** Retained heap the verdict was computed on (bytes). */
+  /** What the route retains, measured the way the class is: heap, or heap plus external for rss (bytes). */
   retainedBytes: number;
   /** Heap limit in force, in bytes. */
   heapLimitBytes: number;
@@ -26,6 +26,8 @@ export type PeakPressureInput = {
   peaks: readonly PeakSample[];
   /** Post-GC heapUsed of the final sample: what the route actually retains. */
   retainedHeapBytes: number;
+  /** The same plus external memory, which rss counts too. */
+  retainedTotalBytes: number;
   maxOldSpaceMb: number;
 };
 
@@ -43,6 +45,8 @@ const RSS_FLOOR_BYTES = 512 * MB;
 
 const maxOf = (peaks: readonly PeakSample[], read: (peak: PeakSample) => number): number =>
   peaks.reduce((highest, peak) => Math.max(highest, read(peak)), 0);
+
+export type RetainedAfterLoad = Pick<PeakPressureInput, "retainedHeapBytes" | "retainedTotalBytes">;
 
 /**
  * What a route retains once it has served traffic: the floor of the post-GC
@@ -63,11 +67,14 @@ const maxOf = (peaks: readonly PeakSample[], read: (peak: PeakSample) => number)
  * has served anything, and dividing by that would make every route look
  * disproportionate.
  */
-export function retainedAfterLoad(memorySamples: readonly HeapSample[]): number | undefined {
+export function retainedAfterLoad(memorySamples: readonly HeapSample[]): RetainedAfterLoad | undefined {
   const cycles = memorySamples.slice(1);
   return cycles.length === 0
     ? undefined
-    : cycles.reduce((lowest, sample) => Math.min(lowest, sample.heapUsed), Infinity);
+    : {
+        retainedHeapBytes: Math.min(...cycles.map((sample) => sample.heapUsed)),
+        retainedTotalBytes: Math.min(...cycles.map((sample) => sample.heapUsed + sample.external)),
+      };
 }
 
 /**
@@ -81,8 +88,13 @@ export function retainedAfterLoad(memorySamples: readonly HeapSample[]): number 
 const reachesHeapCeiling = (heapUsed: number, heapLimitBytes: number): boolean =>
   heapUsed >= heapLimitBytes * HEAP_LIMIT_SHARE;
 
-const reachesRssCeiling = (rss: number, retainedHeapBytes: number): boolean =>
-  rss >= RSS_FLOOR_BYTES && rss >= retainedHeapBytes * RSS_OVER_RETAINED;
+/**
+ * Asked of heap and external together. Buffers a route holds across forced
+ * collections are in rss but not in the heap: against the heap alone, a flat
+ * 600 MB of them next to 20 MB of heap read as memory the process gave back.
+ */
+const reachesRssCeiling = (rss: number, retainedTotalBytes: number): boolean =>
+  rss >= RSS_FLOOR_BYTES && rss >= retainedTotalBytes * RSS_OVER_RETAINED;
 
 /**
  * Whether a route's peak is far enough from the memory its verdict was
@@ -116,7 +128,7 @@ export function assessPeakPressure(input: PeakPressureInput): PeakPressure | nul
     sustainedClass(input) ??
     (reachesHeapCeiling(peakHeap, heapLimitBytes)
       ? "heap"
-      : reachesRssCeiling(peakRss, input.retainedHeapBytes)
+      : reachesRssCeiling(peakRss, input.retainedTotalBytes)
         ? "rss"
         : null);
   if (pressureClass === null) {
@@ -125,7 +137,7 @@ export function assessPeakPressure(input: PeakPressureInput): PeakPressure | nul
   return {
     class: pressureClass,
     peakBytes: pressureClass === "heap" ? peakHeap : peakRss,
-    retainedBytes: input.retainedHeapBytes,
+    retainedBytes: pressureClass === "heap" ? input.retainedHeapBytes : input.retainedTotalBytes,
     heapLimitBytes,
   };
 }
@@ -135,6 +147,7 @@ export type PressureVerdictInput = {
   trend: TrendResult;
   peaks: readonly PeakSample[];
   retainedHeapBytes: number;
+  retainedTotalBytes: number;
   maxOldSpaceMb: number;
 };
 
@@ -156,7 +169,7 @@ const reachesCeiling = (
 ): boolean =>
   pressureClass === "heap"
     ? reachesHeapCeiling(peak.heapUsed, input.maxOldSpaceMb * MB)
-    : reachesRssCeiling(peak.rss, input.retainedHeapBytes);
+    : reachesRssCeiling(peak.rss, input.retainedTotalBytes);
 
 /**
  * Whether the run reached the ceiling on every settled cycle.
@@ -175,7 +188,7 @@ const reachesCeiling = (
  *
  * What separates this from an app that legitimately reserves 1.3 GB is not a
  * direction, it is that a working set is *retained*: it survives the forced
- * collection and lands in `retainedHeapBytes`, so `RSS_OVER_RETAINED` acquits
+ * collection and lands in `retainedTotalBytes`, so `RSS_OVER_RETAINED` acquits
  * it without any help from a slope. What is left to rule out is the one-off —
  * a single cycle that reached the ceiling for a reason that will not repeat —
  * and repetition, not growth, is what rules that out.
