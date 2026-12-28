@@ -776,6 +776,26 @@ describe("mutation-hardening: runner, second pass", () => {
     expect(await statuses(["/proxy"])).toEqual([["/proxy", "measured"]]);
   });
 
+  it("requests a rewrite under the base path, or as named when it opts out of it", async () => {
+    const appDir = await makeAppDir({ "/page": "app/page.js" });
+    await writeFile(
+      path.join(appDir, ".next", "routes-manifest.json"),
+      JSON.stringify({
+        version: 3,
+        basePath: "/docs",
+        staticRoutes: [],
+        dynamicRoutes: [],
+        rewrites: [
+          { source: "/docs/ext", destination: "https://httpbin.org/get" },
+          { source: "/raw", destination: "https://httpbin.org/get", basePath: false },
+        ],
+      })
+    );
+    const events: string[] = [];
+    await runMeasurement({ appDir, bootstrapPath: "/fake/bootstrap.js", routeFilter: ["/ext", "/raw"] }, makeDeps(events));
+    expect(events.filter((event) => event.startsWith("ritual:"))).toEqual(["ritual:/docs/ext", "ritual:/raw"]);
+  });
+
   it("measures a static route with a bare label — no phantom 'as' suffix", async () => {
     const appDir = await makeAppDir({ "/page": "app/page.js" });
     const progressLines: string[] = [];

@@ -104,6 +104,56 @@ describe("discoverPaths", () => {
     expect(asked).toEqual(["/en/about"]);
   });
 
+  // Next writes the regexes of an app under `/docs` without the prefix, and
+  // everything the app shows carries it.
+  it("matches links, redirects and the sitemap of an app with a base path", async () => {
+    const underDocs = { ...node, routesManifest: { ...(node.routesManifest as RoutesManifest), basePath: "/docs" } };
+    const run = async (page: PreflightAnswer[], sitemap = "") => {
+      const { input, asked, ask } = setup(underDocs, ["/[locale]/[...path]"], {
+        "/docs/en/about": { status: 200 },
+        "/docs/sitemap.xml": { status: 200, body: sitemap },
+      });
+      const found = await discoverPaths({ ...input, serve: (path) => `/docs${path}` }, page, 3000, ask);
+      return { found: found.get("/[locale]/[...path]"), asked };
+    };
+    // Outside the base path is another app: `/en/other`, and `/docsearch/x`, are not asked.
+    const linked = await run([answer("/docs/en", 200, { body: html("/docs/en/about", "/en/other", "/docsearch/x") })]);
+    expect(linked).toEqual({ found: { paths: ["/docs/en/about"], note: "linked from /docs/en" }, asked: ["/docs/en/about"] });
+    expect((await run([answer("/docs", 307, { location: "/docs/en/about" })])).found?.note).toBe("redirect from /docs");
+    const mapped = await run([], "<urlset><url><loc>https://x.dev/docs/en/about</loc></url></urlset>");
+    expect(mapped).toEqual({ found: { paths: ["/docs/en/about"], note: "from sitemap.xml" }, asked: ["/docs/sitemap.xml", "/docs/en/about"] });
+  });
+
+  it("leaves out what another app serves beside the base path, and keeps the base path itself", async () => {
+    const found = async (href: string) => {
+      const { input, asked, ask } = setup(
+        { routesManifest: { ...routes([["/[[...slug]]", "^(?:/(.+?))?(?:/)?$"]]), basePath: "/docs" }, prerenderManifest: undefined },
+        ["/[[...slug]]"],
+        { "/docs": { status: 200 } }
+      );
+      await discoverPaths({ ...input, serve: (path) => `/docs${path}` }, [answer("/docs/x", 200, { body: html(href) })], 3000, ask);
+      return asked.filter((path) => path !== "/docs/sitemap.xml");
+    };
+    expect(await found("/docs")).toEqual(["/docs"]);
+    // As long as the base path, so cutting its length off would leave a path.
+    expect(await found("/blog/en/about")).toEqual([]);
+    expect(await found("https://example.org/docs/en")).toEqual([]);
+  });
+
+  it("asks a prerendered path of an app with a base path once under it", async () => {
+    const { input, asked, ask } = setup(
+      {
+        routesManifest: { ...routes([["/[locale]/[...path]", "^/([^/]+?)/(.+?)(?:/)?$"]]), basePath: "/docs" },
+        prerenderManifest: prerender([["/en/about", "/[a]/[b]"]]),
+      },
+      ["/[locale]/[...path]"],
+      { "/docs/en/about": { status: 200 } }
+    );
+    const found = await discoverPaths({ ...input, serve: (path) => `/docs${path}` }, [], 3000, ask);
+    expect(found.get("/[locale]/[...path]")).toEqual({ paths: ["/docs/en/about"], note: "prerendered for /[a]/[b]" });
+    expect(asked).toEqual(["/docs/en/about"]);
+  });
+
   it("reads sitemap.xml once, compares by path and ignores the host", async () => {
     const xml = "<urlset><url><loc>https://nodejs.org/en/about</loc></url><url><loc>https://nodejs.org/en/blog</loc></url></urlset>";
     const { input, asked, ask } = setup(node, ["/[locale]/[...path]", "/[locale]"], {
