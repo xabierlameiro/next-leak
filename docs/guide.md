@@ -270,8 +270,8 @@ That is a real measurement of the reproduction in
 16.2.2: no retention, and 3 GB reached under its own sustained load. The same
 app on 16.3.1 under a shorter profile still reaches 544 MB against 33.8 MB
 retained, so the shape has not gone anywhere. The note fires when the peak heap comes within
-75% of `--max-old-space`, or when peak RSS is at least 8× the retained heap
-and above 512 MB. A peak is the highest value *sampled* (every 250 ms), so it
+75% of `--max-old-space`, or when peak RSS is at least 8× what the route retains
+(heap plus external memory, which RSS counts too) and above 512 MB. A peak is the highest value *sampled* (every 250 ms), so it
 is a lower bound.
 
 A single high peak stays a note and leaves the verdict alone: one cycle that
