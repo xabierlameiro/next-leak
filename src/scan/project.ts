@@ -1,15 +1,27 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
-const IGNORED_DIRS = new Set(["node_modules", ".git", ".next", "dist", "build", "out"]);
+const NEVER_SOURCE = new Set(["node_modules", ".git", ".next"]);
+const OUTPUT_DIRS = new Set(["dist", "build", "out"]);
 const APP_DIRS = ["app", "pages", "src/app", "src/pages"];
 const MAX_SEARCH_DEPTH = 4;
 
 /** Byte-wise (UTF-16 code unit) order, the same as `sort()` without a compare function. */
 export const compareOrdinal = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-export function isIgnoredDir(name: string): boolean {
-  return IGNORED_DIRS.has(name);
+function isIgnoredDir(name: string): boolean {
+  return NEVER_SOURCE.has(name) || OUTPUT_DIRS.has(name);
+}
+
+/**
+ * Whether `parent/name` holds something an install or a build wrote.
+ *
+ * `dist`, `build` and `out` are outputs next to a package.json. Anywhere else
+ * the name is the app's own: `app/api/build/route.ts` serves `/api/build`.
+ */
+export function isIgnoredIn(parent: string, name: string): boolean {
+  if (NEVER_SOURCE.has(name)) return true;
+  return OUTPUT_DIRS.has(name) && existsSync(path.join(parent, "package.json"));
 }
 
 function isDirectory(target: string): boolean {
