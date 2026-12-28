@@ -40,9 +40,10 @@ Scanned: the files under those directories, the `middleware` or `proxy` file
 they import through relative paths or `compilerOptions.paths` and `baseUrl` of
 `tsconfig.json` or `jsconfig.json`, including workspace packages reached through
 those aliases. Those files are read as JSON with comments and never executed.
-`node_modules`, `.next`, `dist`, `build` and `out` are ignored, and so are files
-whose first comment says `@generated`, `auto-generated` or `This file is
-generated`.
+`node_modules` and `.next` are ignored, and so are `dist`, `build` and `out` next
+to a `package.json` (anywhere else they are read: `app/api/build/route.ts` is a
+route), and files whose first comment says `@generated`, `auto-generated` or
+`This file is generated`.
 
 A file that does not parse is listed with the parser's line and message and
 the scan goes on; it does not change the exit code.

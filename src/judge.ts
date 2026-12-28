@@ -49,7 +49,7 @@ export function judgeTrend(input: TrendInput): TrendResult {
       }
     ),
     peaks: input.peaks,
-    retainedHeapBytes: retainedAfterLoad(input.memorySamples) ?? 0,
+    ...(retainedAfterLoad(input.memorySamples) ?? { retainedHeapBytes: 0, retainedTotalBytes: 0 }),
     maxOldSpaceMb: input.maxOldSpaceMb,
   });
 }

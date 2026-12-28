@@ -5,7 +5,7 @@ import { setImmediate as yieldToLoop } from "node:timers/promises";
 import { aliasCandidates, readAliases, type AliasMap } from "./aliases.js";
 import { moduleSpecifiers, parseSource, SOURCE_EXTENSIONS, type Node } from "./ast.js";
 import { MATCHERS } from "./matchers.js";
-import { compareOrdinal, isIgnoredDir } from "./project.js";
+import { compareOrdinal, isIgnoredIn } from "./project.js";
 import {
   appRoute,
   confirmation,
@@ -88,7 +88,7 @@ function listSources(dir: string, into: Set<string>): void {
   for (const entry of entries) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (!isIgnoredDir(entry.name)) listSources(full, into);
+      if (!isIgnoredIn(dir, entry.name)) listSources(full, into);
     } else if (SOURCE.test(entry.name) && !entry.name.endsWith(".d.ts")) {
       into.add(full);
     }
@@ -127,10 +127,12 @@ function resolveSpecifier(specifier: string, from: string, aliases: AliasMap): s
 }
 
 function ignoredPath(appDir: string, file: string): boolean {
-  return path
-    .relative(appDir, file)
-    .split(path.sep)
-    .some((segment) => segment !== ".." && isIgnoredDir(segment));
+  let parent = appDir;
+  for (const segment of path.relative(appDir, path.dirname(file)).split(path.sep)) {
+    if (segment !== ".." && isIgnoredIn(parent, segment)) return true;
+    parent = path.join(parent, segment);
+  }
+  return false;
 }
 
 type Module = { program: Node; imports: string[] };

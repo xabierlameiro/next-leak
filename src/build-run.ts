@@ -69,8 +69,9 @@ export type BuildCapture = {
 export type BuildRunResult = {
   appDir: string;
   /**
-   * `measured` carries a verdict. `build-failed` means the build broke for a
-   * reason that is not memory, and makes no memory claim. `nothing-to-measure`
+   * `measured` carries a verdict. `build-failed` means the build broke with no
+   * worker curve to judge: for a reason that is not memory, or, with
+   * `heapExhausted` set, out of heap before any worker ran. `nothing-to-measure`
    * means no static-generation worker ever ran. `cannot-sample` means the
    * process table could not be read, which is not the same as finding nothing
    * in it.
@@ -96,7 +97,7 @@ export type BuildRunResult = {
   netGrowthBytes: number;
   pagesGenerated: number | null;
   retentionPerPageBytes: number | null;
-  /** True when a worker hit the V8 heap limit — the finding, not a failure. */
+  /** True when the build hit the V8 heap limit: the finding when a worker ran, not a failure. */
   heapExhausted: boolean;
   /**
    * The snapshot pair captured from a worker, when one was. Attribution is an

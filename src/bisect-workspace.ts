@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { cp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { cp, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { stoppedForSecurityUpgrade } from "./security-stop.js";
 
@@ -100,10 +101,7 @@ export async function prepareWorkspace(options: WorkspaceOptions): Promise<Works
 
   await rm(dir, { recursive: true, force: true });
   await mkdir(dir, { recursive: true });
-  await cp(options.appDir, dir, {
-    recursive: true,
-    filter: (source) => !NOT_COPIED.has(path.basename(source)) || source === options.appDir,
-  });
+  await copyApp(await realpath(options.appDir), await realpath(dir), await realpath(options.root));
   const packagePath = path.join(dir, "package.json");
   const packageJson = JSON.parse(await readFile(packagePath, "utf8")) as Record<string, unknown>;
   await writeFile(packagePath, `${JSON.stringify(pinNext(packageJson, options.version), null, 2)}\n`);
@@ -137,6 +135,39 @@ export async function prepareWorkspace(options: WorkspaceOptions): Promise<Works
     `${JSON.stringify({ version: options.version, built: true })}\n`
   );
   return { ok: true, dir, reused: false };
+}
+
+/**
+ * Copies the app into a workspace that may sit inside it, as the default
+ * output directory does.
+ *
+ * `fs.cp` refuses to copy a directory into its own subdirectory before it asks
+ * the filter anything, so a directory on the way to the workspace is walked
+ * here and only its other entries are handed over. What a bisect wrote is left
+ * out, this one's or another's: a version must not carry the ones built before
+ * it, nor their heap snapshots.
+ */
+async function copyApp(source: string, target: string, root: string): Promise<void> {
+  const written = new Set([root, path.join(path.dirname(root), "runs")]);
+  const wanted = (file: string): boolean =>
+    !NOT_COPIED.has(path.basename(file)) && !written.has(file) && !holdsBisect(file);
+  for (const entry of await readdir(source)) {
+    const from = path.join(source, entry);
+    const to = path.join(target, entry);
+    if (root.startsWith(from + path.sep) && !NOT_COPIED.has(entry)) {
+      await mkdir(to, { recursive: true });
+      await copyApp(from, to, root);
+      continue;
+    }
+    if (wanted(from)) {
+      await cp(from, to, { recursive: true, filter: wanted });
+    }
+  }
+}
+
+/** Whether a directory is a prepared workspace, or the output of a finished bisect. */
+function holdsBisect(dir: string): boolean {
+  return [BUILT_MARKER, "bisect.json"].some((file) => existsSync(path.join(dir, file)));
 }
 
 /** Whether `dir` holds `version`, installed, and built when a build is wanted. */
