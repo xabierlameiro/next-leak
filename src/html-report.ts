@@ -4,6 +4,7 @@ import { gapCause } from "./attribution-gap.js";
 import { alikeNote, enclosingNote, shownFindings } from "./finding-selection.js";
 import { nodeComparisonText } from "./node-comparison.js";
 import { assessPeakPressure, describePeakPressure, retainedAfterLoad } from "./peak-pressure.js";
+import { abandonText } from "./report.js";
 import type { RouteReport, RunParameters, RunReport } from "./runner.js";
 import type { TrendVerdict } from "./trend.js";
 
@@ -176,6 +177,7 @@ function measuredSection(route: RouteReport, parameters: RunParameters): string 
       ? ""
       : `<p class="warn">Unconfirmed: ${escapeHtml(route.unconfirmed)}</p>`) +
     `<p class="curve">heap ${curve} MB · ${(route.growthPer1000Requests / MB).toFixed(2)} MB/1000 req</p>` +
+    (route.abandon === undefined ? "" : `<p class="curve">load requests ${escapeHtml(abandonText(route.abandon))}</p>`) +
     nodeComparisonBlock(route) +
     withdrawn +
     warnings +
@@ -209,6 +211,16 @@ function reasonList(title: string, routes: RouteReport[]): string {
   return `<h2>${title}</h2><ul>${items.join("")}</ul>`;
 }
 
+/** What was measured, when it was not the standalone build. */
+function servedBy(run: RunReport): string {
+  if (run.server === "dev") {
+    return `\n<p class="meta">measured on next dev: owners come from the sourcemaps of the dev server's chunks</p>`;
+  }
+  return run.customServer === undefined
+    ? ""
+    : `\n<p class="meta">measured on the app's own server: <code>${escapeHtml(run.customServer)}</code></p>`;
+}
+
 export function renderHtmlReport(run: RunReport): string {
   const measured = run.routes.filter((route) => route.status === "measured");
   const skipped = run.routes.filter((route) => route.status === "skipped");
@@ -235,11 +247,7 @@ td,th{border:1px solid #ddd;padding:2px 8px;text-align:left}
 .warn{color:#8a5a00;background:#fff8e6;border-left:3px solid #e67e22;padding:.4rem .7rem;font-size:.85rem}
 code{background:#f4f4f4;padding:0 4px;border-radius:3px}
 </style></head><body>
-<h1>next-leak report${run.server === "dev" ? " · next dev" : ""}</h1>${
-    run.server === "dev"
-      ? `\n<p class="meta">measured on next dev: owners come from the sourcemaps of the dev server's chunks</p>`
-      : ""
-  }
+<h1>next-leak report${run.server === "dev" ? " · next dev" : ""}</h1>${servedBy(run)}
 <p class="meta">${escapeHtml(run.appDir)} · ${escapeHtml(run.startedAt)} · node ${escapeHtml(
     environment.comparedNodeVersions?.join(" vs ") ?? environment.nodeVersion
   )} · ${escapeHtml(environment.platform)}/${escapeHtml(environment.arch)} · next ${escapeHtml(

@@ -447,6 +447,9 @@ export async function launchInstrumented(options: LaunchOptions): Promise<Launch
     exited = true;
     exitSignal = signal;
     activeChildren.delete(child);
+    // What it started can outlive it, whether it was stopped or died on its
+    // own; its process group cannot.
+    stop(child, "SIGKILL", true);
   });
   const failed = (): string | undefined =>
     exited ? `server exited before becoming ready. ${explainStartupFailure(stderrWindow())}` : undefined;
@@ -556,8 +559,6 @@ export async function launchInstrumented(options: LaunchOptions): Promise<Launch
         const killTimer = setTimeout(() => stop(child, "SIGKILL", true), 3000);
         await gone;
         clearTimeout(killTimer);
-        // The fork can outlive the process this tool started; the group cannot.
-        stop(child, "SIGKILL", true);
       },
     };
   } catch (cause) {

@@ -51,7 +51,8 @@ export function routeSlug(route: string): string {
   // Only routes made of slashes and slug-safe characters map back one-to-one
   // ("/a/b" → "a_b"). Anything else (a literal "_", "[params]", non-ASCII)
   // could alias another route, so it carries a digest of the full path.
-  if (/^\/[a-zA-Z0-9\-/]+$/.test(route)) {
+  // `/root` would alias too: "root" is the slug of "/".
+  if (/^\/[a-zA-Z0-9\-/]+$/.test(route) && sanitized !== "root") {
     return sanitized;
   }
   const digest = createHash("sha1").update(route).digest("hex").slice(0, 6);

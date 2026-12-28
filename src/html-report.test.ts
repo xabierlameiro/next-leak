@@ -476,3 +476,21 @@ describe("renderHtmlReport routes without a measurement", () => {
     expect(renderHtmlReport(report)).toContain("unconfirmed: repetition 2 did not run");
   });
 });
+
+describe("the regime of the run", () => {
+  it("names the early disconnects and the custom server", () => {
+    const run = makeRunReport();
+    const plain = renderHtmlReport(run);
+    expect(plain).not.toContain("load requests cut");
+    expect(plain).not.toContain("own server");
+    const html = renderHtmlReport({
+      ...run,
+      customServer: "<srv>.js",
+      routes: run.routes.map((route) =>
+        route.status === "measured" ? { ...route, abandon: { afterMs: 50, from: "first-byte" as const } } : route
+      ),
+    });
+    expect(html).toContain("load requests cut 50ms after the first byte, so the cut lands mid-stream");
+    expect(html).toContain("measured on the app's own server: <code>&lt;srv&gt;.js</code>");
+  });
+});

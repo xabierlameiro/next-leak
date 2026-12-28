@@ -6,7 +6,9 @@ import path from "node:path";
  * Removes the cache entries a measured server wrote, and nothing else.
  *
  * A standalone server persists every ISR render next to the build, under
- * `.next/server/app`, and fetch and image caches under `.next/cache`. With
+ * `.next/server/app` or `.next/server/pages`, and fetch and image caches under
+ * `.next/cache`. Next 16.5.3 writes the renders the build did not make to
+ * `.next/server/route-cache` instead, for both routers. With
  * `{n}` every request is a new key, so every request leaves a file: on the
  * vercel/next.js#97938 slug route each page was about 1.3 MB, and five runs
  * left some 24,000 of them, 33 GB inside the user's `.next/standalone`.
@@ -50,7 +52,12 @@ export function cacheRoots(serverPath: string): string[] {
 /** The same, for a server that runs from `dir` whatever file starts it. */
 export function cacheRootsIn(dir: string): string[] {
   const nextDir = path.join(dir, ".next");
-  return [path.join(nextDir, "server", "app"), path.join(nextDir, "cache")];
+  return [
+    path.join(nextDir, "server", "app"),
+    path.join(nextDir, "server", "pages"),
+    path.join(nextDir, "server", "route-cache"),
+    path.join(nextDir, "cache"),
+  ];
 }
 
 /**

@@ -479,3 +479,29 @@ describe("a run on next dev", () => {
     expect(markdown).toContain(".next/standalone/server.js");
   });
 });
+
+describe("what a reproduction needs to know about the run", () => {
+  it("says when the load hung up early, and how to ask for it", () => {
+    const route = leakyRoute();
+    expect(renderIssueMarkdown(route, makeRunReport())).not.toContain("abandonAfterMs");
+    const midStream = renderIssueMarkdown({ ...route, abandon: { afterMs: 50, from: "first-byte" } }, makeRunReport());
+    expect(midStream).toContain("each is cut 50ms after the first byte, so the cut lands mid-stream");
+    expect(midStream).toContain('`{ "abandonAfterMs": 50, "abandonFrom": "first-byte" }` in `next-leak.config.json`');
+    const before = renderIssueMarkdown({ ...route, abandon: { afterMs: 5, from: "request" } }, makeRunReport());
+    expect(before).toContain("the client is gone before the response starts");
+  });
+
+  it("describes a custom server as one, not as the standalone bundle", () => {
+    const standalone = renderIssueMarkdown(leakyRoute(), makeRunReport());
+    expect(standalone).toContain('Deployment: output "standalone", node --expose-gc');
+    expect(standalone).toContain("next-leak boots `.next/standalone/server.js`");
+    const custom = renderIssueMarkdown(leakyRoute(), { ...makeRunReport(), customServer: "server/index.js" });
+    expect(custom).toContain("Deployment: custom server (<app-dir>/server/index.js), node --expose-gc");
+    expect(custom).toContain("npx next-leak <app-dir> --server <app-dir>/server/index.js");
+    expect(custom).toContain("starts `<app-dir>/server/index.js` from the app directory");
+    expect(custom).not.toContain("standalone");
+    const outside = renderIssueMarkdown(leakyRoute(), { ...makeRunReport(), customServer: "../../home/bob/server.js" });
+    expect(outside).toContain("--server <path-to>/server.js");
+    expect(outside).not.toContain("bob");
+  });
+});

@@ -26,6 +26,8 @@ describe("cacheRoots", () => {
   it("is the app cache and the fetch/image cache beside server.js", () => {
     expect(cacheRoots("/x/.next/standalone/client/server.js")).toEqual([
       "/x/.next/standalone/client/.next/server/app",
+      "/x/.next/standalone/client/.next/server/pages",
+      "/x/.next/standalone/client/.next/server/route-cache",
       "/x/.next/standalone/client/.next/cache",
     ]);
   });
@@ -47,6 +49,22 @@ describe("removeNewEntries", () => {
     expect(await readdir(path.join(app, "blog"))).toEqual(["first.html"]);
     // The cache directory did not exist before: it goes too.
     await expect(readdir(cache)).rejects.toThrow();
+  });
+
+  // Where Next 16.5.3 put `/blog/new1`, rendered on demand, on a Pages Router app.
+  it("removes on-demand renders of the Pages Router and of the route cache", async () => {
+    const server = path.join(standalone, ".next", "server");
+    await mkdir(path.join(server, "pages", "blog"), { recursive: true });
+    await writeFile(path.join(server, "pages", "blog", "one.html"), "built");
+    const before = await listCache(cacheRoots(path.join(standalone, "server.js")));
+    await writeFile(path.join(server, "pages", "blog", "new.html"), "x");
+    const owner = path.join(server, "route-cache", "PAGES", "ceb8399b", "$", "blog");
+    await mkdir(owner, { recursive: true });
+    await writeFile(path.join(owner, "new1.html"), "x");
+
+    expect(await removeNewEntries(before)).toEqual({ files: 2, bytes: 2 });
+    expect(await readdir(path.join(server, "pages", "blog"))).toEqual(["one.html"]);
+    await expect(readdir(path.join(server, "route-cache"))).rejects.toThrow();
   });
 
   it("keeps an entry the server rewrote in place", async () => {
@@ -233,6 +251,11 @@ describe("removeNewEntries over a deep tree", () => {
 
 describe("cacheRootsIn", () => {
   it("is where a custom server started in the app directory writes", () => {
-    expect(cacheRootsIn("/apps/shop")).toEqual(["/apps/shop/.next/server/app", "/apps/shop/.next/cache"]);
+    expect(cacheRootsIn("/apps/shop")).toEqual([
+      "/apps/shop/.next/server/app",
+      "/apps/shop/.next/server/pages",
+      "/apps/shop/.next/server/route-cache",
+      "/apps/shop/.next/cache",
+    ]);
   });
 });
