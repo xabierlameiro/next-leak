@@ -44,35 +44,53 @@ function collectPaths(paths: Record<string, unknown>): AliasMap["paths"] {
   return out;
 }
 
+type Inherited = { baseUrl: string | null; paths: AliasMap["paths"] | null; pathsOwner: string | null };
+
+const MAX_EXTENDS_DEPTH = 8;
+
+/**
+ * What one config and the ones it extends say, read as TypeScript does: its own
+ * options win, then the last entry of an `extends` array over the ones before it.
+ */
+function inheritedOptions(file: string, above: readonly string[]): Inherited {
+  const result: Inherited = { baseUrl: null, paths: null, pathsOwner: null };
+  if (above.includes(file) || above.length >= MAX_EXTENDS_DEPTH) return result;
+  const config = readConfig(file);
+  if (config === null) return result;
+  const options = config.compilerOptions ?? {};
+  if (typeof options.baseUrl === "string") result.baseUrl = path.resolve(path.dirname(file), options.baseUrl);
+  if (typeof options.paths === "object" && options.paths !== null) {
+    result.paths = collectPaths(options.paths as Record<string, unknown>);
+    result.pathsOwner = path.dirname(file);
+  }
+  for (const specifier of [config.extends].flat().reverse()) {
+    if (result.baseUrl !== null && result.paths !== null) break;
+    const parentFile = typeof specifier === "string" ? resolveExtends(file, specifier) : null;
+    if (parentFile === null) continue;
+    const parent = inheritedOptions(parentFile, [...above, file]);
+    result.baseUrl ??= parent.baseUrl;
+    if (result.paths === null) {
+      result.paths = parent.paths;
+      result.pathsOwner = parent.pathsOwner;
+    }
+  }
+  return result;
+}
+
 /** Reads tsconfig.json or jsconfig.json (and relative `extends`) as text. Nothing is executed. */
 export function readAliases(appDir: string): AliasMap {
-  const result: AliasMap = { paths: [], baseUrl: null };
   const start = firstConfigFile(appDir);
-  if (start === undefined) return result;
-  const seen = new Set<string>();
-  let current: string | null = start;
-  let pathsOwner: string | null = null;
-  while (current !== null && !seen.has(current) && seen.size < 8) {
-    seen.add(current);
-    const config = readConfig(current);
-    if (config === null) break;
-    const options = config.compilerOptions ?? {};
-    if (result.baseUrl === null && typeof options.baseUrl === "string") {
-      result.baseUrl = path.resolve(path.dirname(current), options.baseUrl);
-    }
-    if (result.paths.length === 0 && typeof options.paths === "object" && options.paths !== null) {
-      pathsOwner = path.dirname(current);
-      result.paths = collectPaths(options.paths as Record<string, unknown>);
-    }
-    current = typeof config.extends === "string" ? resolveExtends(current, config.extends) : null;
-  }
+  if (start === undefined) return { paths: [], baseUrl: null };
+  const { baseUrl, paths, pathsOwner } = inheritedOptions(start, []);
   // Targets are relative to baseUrl when there is one, else to the config that declared them.
-  const root = result.baseUrl ?? pathsOwner ?? appDir;
-  result.paths = result.paths.map(({ pattern, targets }) => ({
-    pattern,
-    targets: targets.map((target) => path.resolve(root, target)),
-  }));
-  return result;
+  const root = baseUrl ?? pathsOwner ?? appDir;
+  return {
+    baseUrl,
+    paths: (paths ?? []).map(({ pattern, targets }) => ({
+      pattern,
+      targets: targets.map((target) => path.resolve(root, target)),
+    })),
+  };
 }
 
 function wildcardTargets(specifier: string, pattern: string, targets: string[], star: number): string[] {
