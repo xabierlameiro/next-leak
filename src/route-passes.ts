@@ -355,8 +355,9 @@ export async function measureRepeatedly(
       await context.checkpoint?.(aggregateRepetitions(passes));
     }
     context.progress(`repetition ${attempt}/${repeat} of ${label}`);
+    const heapMb = passes.map(passHeapMb).find((mb) => mb !== undefined);
     passes.push(
-      await measureWithResolution(context, route, requestPath, index, label, `-rep${attempt}`)
+      await measureWithResolution(context, route, requestPath, index, label, `-rep${attempt}`, undefined, undefined, heapMb)
     );
     // A Ctrl+C mid-way keeps what has been measured rather than discarding it;
     // the aggregate then judges the repetitions that actually ran.
@@ -604,7 +605,9 @@ async function confirmBorderline(
     index,
     label,
     `${pass.suffix}-confirm`,
-    pass.nodePath
+    pass.nodePath,
+    undefined,
+    passHeapMb(first)
   );
   if (confirmation.budgeted) {
     budget.remainingMs -= clock(context)() - started;
@@ -622,8 +625,10 @@ async function confirmBorderline(
     return judged;
   }
   const { queue: _queue, ...inline } = pass;
+  const heapMb = Math.max(...[first, second].map((report) => passHeapMb(report) ?? 0));
   return settleDisagreement(context, route, requestPath, index, label, judged, {
     ...inline,
+    ...(heapMb > 0 && { heapMb }),
     why: disagreed(judged)
       ? "the two passes disagreed"
       : "both passes were stable while growing over the threshold",
@@ -686,6 +691,15 @@ function disagreed(report: RouteReport): report is MeasuredRoute {
 }
 
 /**
+ * The heap a pass was given when it was not the run's own. A later pass over
+ * the same route needs it too: at the run's limit an app that did not fit dies
+ * again, and that death would be read as the route's.
+ */
+function passHeapMb(report: RouteReport): number | undefined {
+  return report.status === "measured" ? report.maxOldSpaceMb : undefined;
+}
+
+/**
  * Measures a route whose two passes disagreed once more, from a fresh server
  * and over four times the base cycles, and reports that pass.
  *
@@ -704,7 +718,7 @@ async function settleDisagreement(
   index: number,
   label: string,
   judged: MeasuredRoute,
-  pass: { suffix: string; nodePath?: string; firstPassMs: number; why: string }
+  pass: { suffix: string; nodePath?: string; firstPassMs: number; why: string; heapMb?: number }
 ): Promise<RouteReport> {
   // `judged` is the first pass with the disagreement attached: its timings are
   // the first pass's.
@@ -742,6 +756,7 @@ async function settleDisagreement(
     settled = await measureRoute(context, route, requestPath, index, {
       cycles,
       dirSuffix: `${pass.suffix}-settle`,
+      ...(pass.heapMb !== undefined && { maxOldSpaceMb: pass.heapMb }),
       ...(pass.nodePath !== undefined && { nodePath: pass.nodePath }),
     });
   } catch (cause) {
@@ -955,10 +970,12 @@ async function resolveFurther(
     `re-measuring ${route.path} with ${cycles} cycles: ${reason}` +
       paceNote(passSecondsAt(first.timings, cycles), "at the pace of the first pass")
   );
+  const heapMb = passHeapMb(first);
   try {
     return await measureRoute(context, route, requestPath, index, {
       cycles,
       dirSuffix: `${repetitionSuffix}-resolve`,
+      ...(heapMb !== undefined && { maxOldSpaceMb: heapMb }),
       ...(nodePath !== undefined && { nodePath }),
     });
   } catch (cause) {
@@ -980,7 +997,8 @@ async function measureWithResolution(
   label: string,
   repetitionSuffix = "",
   nodePath?: string,
-  queue?: DeferRepetition
+  queue?: DeferRepetition,
+  heapMb?: number
 ): Promise<RouteReport> {
   const { progress } = context;
   const startedMs = clock(context)();
@@ -996,8 +1014,9 @@ async function measureWithResolution(
     const deferrable = mayDeferPass(context, repetitionSuffix, nodePath);
     const startAt = repetitionSuffix === "" ? context.startConnections?.get(route.path) : undefined;
     // A route deferred from its larger-heap retry starts at that heap: at the
-    // run's it dies again before any sample.
-    const startHeap = repetitionSuffix === "" ? context.startHeapMb?.get(route.path) : undefined;
+    // run's it dies again before any sample. So does a later pass over a route
+    // whose first one needed it.
+    const startHeap = repetitionSuffix === "" ? context.startHeapMb?.get(route.path) : heapMb;
     const first = await measureRoute(
       context,
       route,
@@ -1017,8 +1036,8 @@ async function measureWithResolution(
     if (cause instanceof PassDeferred) {
       throw cause;
     }
-    // Already at the larger heap (a deferred run): there is none larger to try.
-    const startHeap = repetitionSuffix === "" ? context.startHeapMb?.get(route.path) : undefined;
+    // Already at the larger heap (a deferred run, or a later pass): there is none larger to try.
+    const startHeap = repetitionSuffix === "" ? context.startHeapMb?.get(route.path) : heapMb;
     const unmeasured = (why: unknown) =>
       unmeasuredReport(route, requestPath, label, why, progress, isAborted(context), startHeap ?? heapLimitMb(context));
     const deferrable = mayDeferPass(context, repetitionSuffix, nodePath);
