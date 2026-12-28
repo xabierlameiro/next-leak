@@ -982,6 +982,23 @@ describe("method and body reach every request the ritual sends", () => {
     }
   });
 
+  it("hands the abandon phase the listed paths that answer", async () => {
+    harness = await makeHarness([29 * MB, 30 * MB, 30 * MB, 30 * MB]);
+    const abandoned: Array<readonly string[] | undefined> = [];
+    const deps: RitualDeps = {
+      ...harness.deps,
+      answeringPaths: async (_origin, paths) => paths.filter((entry) => entry !== "/b"),
+      abandon: async (options) => {
+        abandoned.push(options.paths);
+        return harness!.deps.abandon(options);
+      },
+    };
+
+    await runRitual({ ...(await baseOptions()), abandonAfterMs: 4, paths: ["/a", "/b", "/c"] }, deps);
+
+    expect(abandoned).toEqual(Array(4).fill(["/a", "/c"]));
+  });
+
   it("adds nothing to any of them when the route is a plain GET", async () => {
     harness = await makeHarness([29 * MB, 30 * MB, 30 * MB, 30 * MB]);
     const launched: Array<Record<string, unknown>> = [];

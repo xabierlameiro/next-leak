@@ -5,6 +5,7 @@ import {
   describePeakPressure,
   retainedAfterLoad,
 } from "./peak-pressure.js";
+import { judgeTrend } from "./judge.js";
 import type { HeapSample } from "./control-server.js";
 import type { PeakSample } from "./ritual.js";
 import type { TrendResult, TrendVerdict } from "./trend.js";
@@ -35,13 +36,16 @@ describe("retainedAfterLoad", () => {
     // of these follows a forced GC and they still swing by 5x, so the last one
     // is a coin toss: 194.9 MB here, 41.0 MB on the next run of the same app.
     const samples = [55.6, 217.1, 125.0, 45.2, 194.9].map(sample);
-    expect(retainedAfterLoad(samples)).toBe(45.2 * MB);
+    expect(retainedAfterLoad(samples)).toEqual({ retainedHeapBytes: 45.2 * MB, retainedTotalBytes: 46.2 * MB });
   });
 
   it("ignores the baseline, which precedes any traffic", () => {
     // A route retains nothing before it has served anything. Dividing by that
     // would make every route on earth look disproportionate to its peak.
-    expect(retainedAfterLoad([sample(10), sample(200), sample(300)])).toBe(200 * MB);
+    expect(retainedAfterLoad([sample(10), sample(200), sample(300)])).toEqual({
+      retainedHeapBytes: 200 * MB,
+      retainedTotalBytes: 201 * MB,
+    });
   });
 
   it("says nothing when no cycle was sampled", () => {
@@ -51,10 +55,27 @@ describe("retainedAfterLoad", () => {
 });
 
 describe("assessPeakPressure", () => {
+  it("counts external memory held across collections as retained, for rss only", () => {
+    const input = {
+      peaks: [peak({ rss: 820 * MB })],
+      retainedHeapBytes: 20 * MB,
+      maxOldSpaceMb: 512,
+    };
+    expect(assessPeakPressure({ ...input, retainedTotalBytes: 620 * MB })).toBeNull();
+    expect(assessPeakPressure({ ...input, retainedTotalBytes: 25 * MB })).toMatchObject({
+      class: "rss",
+      retainedBytes: 25 * MB,
+    });
+    expect(
+      assessPeakPressure({ ...input, peaks: [peak({ heapUsed: 500 * MB })], retainedTotalBytes: 620 * MB })
+    ).toMatchObject({ class: "heap", retainedBytes: 20 * MB });
+  });
+
   it("fires when the peak heap approaches the configured limit", () => {
     const pressure = assessPeakPressure({
       peaks: [peak({ heapUsed: 410 * MB })],
       retainedHeapBytes: 30 * MB,
+      retainedTotalBytes: 30 * MB,
       maxOldSpaceMb: 512,
     });
     expect(pressure?.class).toBe("heap");
@@ -67,6 +88,7 @@ describe("assessPeakPressure", () => {
     const pressure = assessPeakPressure({
       peaks: [peak({ heapUsed: 100 * MB, rss: 3800 * MB })],
       retainedHeapBytes: 30 * MB,
+      retainedTotalBytes: 30 * MB,
       maxOldSpaceMb: 6144,
     });
     expect(pressure?.class).toBe("rss");
@@ -79,6 +101,7 @@ describe("assessPeakPressure", () => {
       assessPeakPressure({
         peaks: [peak({ heapUsed: 20 * MB, rss: 40 * MB })],
         retainedHeapBytes: 4 * MB,
+        retainedTotalBytes: 4 * MB,
         maxOldSpaceMb: 512,
       })
     ).toBeNull();
@@ -89,6 +112,7 @@ describe("assessPeakPressure", () => {
       assessPeakPressure({
         peaks: [peak({ heapUsed: 200 * MB, rss: 900 * MB })],
         retainedHeapBytes: 700 * MB,
+        retainedTotalBytes: 700 * MB,
         maxOldSpaceMb: 4096,
       })
     ).toBeNull();
@@ -102,6 +126,7 @@ describe("assessPeakPressure", () => {
         peak({ phase: "cycle 3", rss: 900 * MB }),
       ],
       retainedHeapBytes: 30 * MB,
+      retainedTotalBytes: 30 * MB,
       maxOldSpaceMb: 4096,
     });
     expect(pressure?.peakBytes).toBe(2000 * MB);
@@ -113,6 +138,7 @@ describe("assessPeakPressure", () => {
     const atThreshold = assessPeakPressure({
       peaks: [peak({ heapUsed: 384 * MB })],
       retainedHeapBytes: 30 * MB,
+      retainedTotalBytes: 30 * MB,
       maxOldSpaceMb: 512,
     });
     expect(atThreshold?.class).toBe("heap");
@@ -120,6 +146,7 @@ describe("assessPeakPressure", () => {
     const justBelow = assessPeakPressure({
       peaks: [peak({ heapUsed: 383 * MB, rss: 100 * MB })],
       retainedHeapBytes: 30 * MB,
+      retainedTotalBytes: 30 * MB,
       maxOldSpaceMb: 512,
     });
     expect(justBelow).toBeNull();
@@ -129,6 +156,7 @@ describe("assessPeakPressure", () => {
     const atFloor = assessPeakPressure({
       peaks: [peak({ heapUsed: 100 * MB, rss: 512 * MB })],
       retainedHeapBytes: 64 * MB,
+      retainedTotalBytes: 64 * MB,
       maxOldSpaceMb: 4096,
     });
     expect(atFloor?.class).toBe("rss");
@@ -136,6 +164,7 @@ describe("assessPeakPressure", () => {
     const justUnderFloor = assessPeakPressure({
       peaks: [peak({ heapUsed: 100 * MB, rss: 511 * MB })],
       retainedHeapBytes: 64 * MB,
+      retainedTotalBytes: 64 * MB,
       maxOldSpaceMb: 4096,
     });
     expect(justUnderFloor).toBeNull();
@@ -143,6 +172,7 @@ describe("assessPeakPressure", () => {
     const justUnderRatio = assessPeakPressure({
       peaks: [peak({ heapUsed: 100 * MB, rss: 600 * MB })],
       retainedHeapBytes: 100 * MB,
+      retainedTotalBytes: 100 * MB,
       maxOldSpaceMb: 4096,
     });
     expect(justUnderRatio).toBeNull();
@@ -157,6 +187,7 @@ describe("assessPeakPressure", () => {
         peak({ phase: "cycle 2", heapUsed: 9000 * MB, rss: 9000 * MB, polls: 0 }),
       ],
       retainedHeapBytes: 30 * MB,
+      retainedTotalBytes: 30 * MB,
       maxOldSpaceMb: 4096,
     });
     expect(pressure?.peakBytes).toBe(600 * MB);
@@ -167,9 +198,34 @@ describe("assessPeakPressure", () => {
       assessPeakPressure({
         peaks: [peak({ polls: 0, rss: 0, heapUsed: 0 })],
         retainedHeapBytes: 30 * MB,
+        retainedTotalBytes: 30 * MB,
         maxOldSpaceMb: 512,
       })
     ).toBeNull();
+  });
+});
+
+describe("judgeTrend on a route that keeps buffers", () => {
+  const judge = (externalMb: readonly number[]) =>
+    judgeTrend({
+      memorySamples: externalMb.map((external) => ({
+        gcExposed: true,
+        heapUsed: 20 * MB,
+        rss: (200 + external) * MB,
+        external: external * MB,
+        arrayBuffers: external * MB,
+      })),
+      peaks: externalMb.slice(1).map((_, index) => peak({ phase: `cycle ${index + 1}`, rss: 820 * MB })),
+      requestsPerCycle: 2000,
+      maxOldSpaceMb: 512,
+    }).verdict;
+
+  it("is stable when the memory reached is the memory held", () => {
+    expect(judge([600, 600, 600, 600, 600])).toBe("stable");
+  });
+
+  it("is still pressure when a collection hands the buffers back (vercel/next.js#92287)", () => {
+    expect(judge([5, 5, 5, 5, 5])).toBe("pressure");
   });
 });
 
@@ -193,6 +249,7 @@ describe("assessPressureVerdict", () => {
       trend,
       peaks,
       retainedHeapBytes: 30 * MB,
+      retainedTotalBytes: 30 * MB,
       maxOldSpaceMb: 6144,
     });
 
@@ -244,6 +301,7 @@ describe("assessPressureVerdict", () => {
       trend: flatTrend(),
       peaks: climbingPeaks([3000, 3400, 3800, 4200]),
       retainedHeapBytes: 700 * MB,
+      retainedTotalBytes: 700 * MB,
       maxOldSpaceMb: 6144,
     });
     expect(result.verdict).toBe("stable");
@@ -282,6 +340,7 @@ describe("assessPressureVerdict", () => {
       trend: flatTrend(),
       peaks: heapPeaks,
       retainedHeapBytes: 30 * MB,
+      retainedTotalBytes: 30 * MB,
       maxOldSpaceMb: 4096,
     });
     expect(sustained.verdict).toBe("pressure");
@@ -293,6 +352,7 @@ describe("assessPressureVerdict", () => {
       trend: flatTrend(),
       peaks: dips,
       retainedHeapBytes: 30 * MB,
+      retainedTotalBytes: 30 * MB,
       maxOldSpaceMb: 4096,
     });
     expect(broken.verdict).toBe("stable");
@@ -314,6 +374,7 @@ describe("assessPressureVerdict", () => {
         trend: flatTrend(),
         peaks,
         retainedHeapBytes: 5 * MB,
+        retainedTotalBytes: 5 * MB,
         maxOldSpaceMb: 512,
       });
 
@@ -346,6 +407,7 @@ describe("assessPressureVerdict", () => {
       const pressure = assessPeakPressure({
         peaks: rssRegime({ heapUsed: 400 * MB, rss: 420 * MB }),
         retainedHeapBytes: 5 * MB,
+        retainedTotalBytes: 5 * MB,
         maxOldSpaceMb: 512,
       });
       expect(pressure?.class).toBe("rss");
@@ -360,6 +422,7 @@ describe("assessPressureVerdict", () => {
           peak({ phase: "cycle 3", heapUsed: 50 * MB, rss: 100 * MB }),
         ],
         retainedHeapBytes: 5 * MB,
+        retainedTotalBytes: 5 * MB,
         maxOldSpaceMb: 512,
       });
       expect(pressure?.class).toBe("heap");
