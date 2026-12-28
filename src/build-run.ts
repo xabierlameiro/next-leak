@@ -504,7 +504,10 @@ export async function runBuildMeasurement(
   // what it set out to, and the build failing is the symptom. A build that
   // broke for any other reason stopped the measurement partway, so its curve
   // supports no claim — the samples are still reported as evidence.
-  const measured = exitCode === 0 || heapExhausted;
+  // Neither does one whose sampling stopped while the workers were still
+  // growing: what was seen before that reads as a curve that settled.
+  const measured = heapExhausted || (exitCode === 0 && samplingFailure === null);
+  const unmeasured = samplingFailure === null ? "build-failed" : "cannot-sample";
   // Running out of heap is not a shape to be inferred from, it is the outcome
   // observed. Measured for real on the #97464 repro: the worker died at
   // 1758 MB after 1252 pages and the segmented curve still read `stable`,
@@ -521,7 +524,7 @@ export async function runBuildMeasurement(
 
   return {
     appDir: target.appDir,
-    status: measured ? "measured" : "build-failed",
+    status: measured ? "measured" : unmeasured,
     samplingFailure,
     verdict: measured ? verdict : null,
     trend: measured ? trend : null,

@@ -235,11 +235,18 @@ export async function runDevCompile(
   const app = await launchDev(target, options, deps, workDir);
   const control = { port: app.controlPort, token: app.controlToken };
   const urlOf = (requestPath: string): string => `http://127.0.0.1:${app.appPort}${requestPath}`;
+  // Without this first reading there is nothing to report, but there is a
+  // `next dev` running, and nobody else to stop it.
+  const baseline = await deps.gc(control).catch(async (cause: unknown) => {
+    const death = await app.explainExit().catch(() => null);
+    await app.close();
+    throw death === null ? cause : new Error(death.reason, { cause });
+  });
   const result: DevCompileResult = {
     appDir: target.appDir,
     nextVersion,
     workDir,
-    baseline: await deps.gc(control),
+    baseline,
     steps: [],
     skipped,
     rerequest: null,

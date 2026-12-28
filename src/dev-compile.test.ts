@@ -215,6 +215,24 @@ describe("runDevCompile", () => {
     expect(result.steps).toHaveLength(1);
     expect(result.stopped).toBe("interrupted");
   });
+
+  it("stops next dev when the first reading fails, and says why it died when it did", async () => {
+    const run = async (reason: string | null) => {
+      const f = await fake({ "/a/page": "x" }, []);
+      const deps: DevCompileDeps = {
+        ...f.deps,
+        gc: async () => Promise.reject(new Error("fetch failed")),
+        launch: async (options) => ({
+          ...(await f.deps.launch(options)),
+          explainExit: async () => (reason === null ? null : { reason, heapExhausted: true, memoryExhausted: false }),
+        }),
+      };
+      const failure = await runDevCompile({ appDir: f.appDir, bootstrapPath: "/b.js" }, deps).catch((cause: Error) => cause.message);
+      return { failure, closed: f.closed() };
+    };
+    expect(await run(null)).toEqual({ failure: "fetch failed", closed: true });
+    expect(await run("ran out of heap")).toEqual({ failure: "ran out of heap", closed: true });
+  });
 });
 
 describe("summarizeCompile and formatDevCompile", () => {
