@@ -106,7 +106,7 @@ const perfEntriesUncleared: Matcher = ({ program }) => {
     if (node.type !== "CallExpression" && node.type !== "OptionalCallExpression") return;
     const method = performanceMethod(node, bindings);
     if (method === "clearMarks" || method === "clearMeasures") cleared = true;
-    else if (method === "mark" || method === "measure") {
+    else if ((method === "mark" || method === "measure") && !insideClientEffect(ancestors)) {
       const owner = [...ancestors].reverse().find(isFunctionNode);
       if (owner !== undefined && !marks.has(owner)) marks.set(owner, node);
     }
@@ -203,14 +203,59 @@ function declaredCollections(program: Node): Map<string, Node> {
   return declared;
 }
 
+/** Every name a declaration target binds: `a`, `{ a, b: c }`, `[a, ...b]`, `a = 1`. */
+function boundNames(target: unknown): string[] {
+  if (!isNode(target)) return [];
+  switch (target.type) {
+    case "Identifier":
+      return [target.name as string];
+    case "ObjectPattern":
+      return ((target.properties as Node[]) ?? []).flatMap((entry) => boundNames(entry.type === "RestElement" ? entry : entry.value));
+    case "ArrayPattern":
+      return ((target.elements as unknown[]) ?? []).flatMap(boundNames);
+    case "RestElement":
+      return boundNames(target.argument);
+    case "AssignmentPattern":
+      return boundNames(target.left);
+    default:
+      return [];
+  }
+}
+
+function declaredBy(statement: unknown): string[] {
+  if (!isNode(statement)) return [];
+  if (statement.type === "FunctionDeclaration" || statement.type === "ClassDeclaration") return boundNames(statement.id);
+  if (statement.type !== "VariableDeclaration") return [];
+  return ((statement.declarations as Node[]) ?? []).flatMap((item) => boundNames(item.id));
+}
+
+/** Whether a scope between the module and the node declares `name` again, so the node means that one. */
+function isShadowed(name: string, ancestors: Node[]): boolean {
+  return ancestors.some((scope) => {
+    if (isFunctionNode(scope)) return ((scope.params as unknown[]) ?? []).flatMap(boundNames).includes(name);
+    if (scope.type === "BlockStatement") return ((scope.body as unknown[]) ?? []).flatMap(declaredBy).includes(name);
+    if (scope.type === "SwitchStatement") {
+      return (scope.cases as Node[]).flatMap((entry) => entry.consequent as unknown[]).flatMap(declaredBy).includes(name);
+    }
+    if (scope.type === "CatchClause") return boundNames(scope.param).includes(name);
+    return [scope.init, scope.left].flatMap(declaredBy).includes(name);
+  });
+}
+
 type Usage = { declared: Map<string, Node>; added: Set<string>; removed: Set<string> };
+
+/** The module's collection a node names, or null when it is something else or a local of the same name. */
+function collectionName(node: unknown, ancestors: Node[], usage: Usage): string | null {
+  const name = identifierName(node);
+  return name !== null && usage.declared.has(name) && !isShadowed(name, ancestors) ? name : null;
+}
 
 function noteCollectionCall(node: Node, ancestors: Node[], usage: Usage): void {
   const callee = node.callee as Node;
-  if (callee.type !== "MemberExpression") return;
-  const object = identifierName(callee.object);
+  if (callee.type !== "MemberExpression" && callee.type !== "OptionalMemberExpression") return;
+  const object = collectionName(callee.object, ancestors, usage);
   const method = propertyName(callee);
-  if (object === null || method === null || !usage.declared.has(object)) return;
+  if (object === null || method === null) return;
   if (ADDERS.has(method) && insideFunction(ancestors)) usage.added.add(object);
   if (REMOVERS.has(method)) usage.removed.add(object);
 }
@@ -218,22 +263,25 @@ function noteCollectionCall(node: Node, ancestors: Node[], usage: Usage): void {
 function noteCollectionAssignment(node: Node, ancestors: Node[], usage: Usage): void {
   const left = node.left as Node;
   if (left.type === "Identifier") {
-    if (usage.declared.has(left.name as string)) usage.removed.add(left.name as string);
+    const reassigned = collectionName(left, ancestors, usage);
+    if (reassigned !== null) usage.removed.add(reassigned);
     return;
   }
   if (left.type !== "MemberExpression") return;
-  const object = identifierName(left.object);
-  if (object === null || !usage.declared.has(object)) return;
+  const object = collectionName(left.object, ancestors, usage);
+  if (object === null) return;
+  // A literal index is one slot, written again and again: `hits[0] += 1` adds nothing.
+  const literalIndex = isNode(left.property) && /^(Numeric|String)Literal$/.test(left.property.type);
   if (propertyName(left) === "length") usage.removed.add(object);
-  else if (left.computed === true && insideFunction(ancestors)) usage.added.add(object);
+  else if (left.computed === true && !literalIndex && insideFunction(ancestors)) usage.added.add(object);
 }
 
 /** `delete cache[key]` */
-function noteCollectionDelete(node: Node, usage: Usage): void {
+function noteCollectionDelete(node: Node, ancestors: Node[], usage: Usage): void {
   const argument = node.argument as Node;
   if (node.operator !== "delete" || argument.type !== "MemberExpression") return;
-  const object = identifierName(argument.object);
-  if (object !== null && usage.declared.has(object)) usage.removed.add(object);
+  const object = collectionName(argument.object, ancestors, usage);
+  if (object !== null) usage.removed.add(object);
 }
 
 const moduleCollectionOnlyAdded: Matcher = ({ program }) => {
@@ -241,9 +289,9 @@ const moduleCollectionOnlyAdded: Matcher = ({ program }) => {
   if (declared.size === 0) return [];
   const usage: Usage = { declared, added: new Set<string>(), removed: new Set<string>() };
   walk(program, (node, ancestors) => {
-    if (node.type === "CallExpression") noteCollectionCall(node, ancestors, usage);
+    if (node.type === "CallExpression" || node.type === "OptionalCallExpression") noteCollectionCall(node, ancestors, usage);
     else if (node.type === "AssignmentExpression") noteCollectionAssignment(node, ancestors, usage);
-    else if (node.type === "UpdateExpression" || node.type === "UnaryExpression") noteCollectionDelete(node, usage);
+    else if (node.type === "UpdateExpression" || node.type === "UnaryExpression") noteCollectionDelete(node, ancestors, usage);
   });
   return [...declared].filter(([name]) => usage.added.has(name) && !usage.removed.has(name)).map(([, node]) => at(node));
 };
@@ -257,11 +305,11 @@ function calleeName(callee: Node): string | null {
 const intervalNeverCleared: Matcher = ({ program }) => {
   const intervals: Node[] = [];
   let cleared = false;
-  walk(program, (node) => {
+  walk(program, (node, ancestors) => {
     if (node.type !== "CallExpression") return;
     const bare = calleeName(node.callee as Node);
     if (bare === "clearInterval") cleared = true;
-    else if (bare === "setInterval") intervals.push(node);
+    else if (bare === "setInterval" && !insideClientEffect(ancestors)) intervals.push(node);
   });
   return cleared ? [] : intervals.map(at);
 };
@@ -317,15 +365,33 @@ const listenerPerRequest: Matcher = ({ program }) => {
   return removed ? [] : found.map(at);
 };
 
+/** The variable an axios call takes its signal from: `c` in `signal: c.signal`, `signal` in `{ signal }`. */
+function signalSource(call: Node): string | null {
+  for (const argument of (call.arguments as Node[]) ?? []) {
+    if (argument.type !== "ObjectExpression") continue;
+    for (const property of (argument.properties as Node[]) ?? []) {
+      if (property.type !== "ObjectProperty") continue;
+      if ((identifierName(property.key) ?? stringValue(property.key)) === "signal") return rootIdentifier(property.value);
+    }
+  }
+  return null;
+}
+
 const abortSignalPerRequestProxy: Matcher = ({ program, isProxy }) => {
   if (!isProxy) return [];
   const names = axiosBindings(program);
   const found: Node[] = [];
   const insideAxios: Array<[number, number]> = [];
-  walk(program, (node) => {
-    if ((node.type === "CallExpression" || node.type === "OptionalCallExpression") && names.size > 0 && isAxiosCall(node, names) && node.start != null && node.end != null) {
-      insideAxios.push([node.start, node.end]);
-    }
+  // Per axios call: the variable its signal comes from and the functions that can see it.
+  const forAxios: Array<{ name: string; within: Node[] }> = [];
+  // The same for any other call: a signal `fetch` also gets is still this rule's.
+  const forOthers: typeof forAxios = [];
+  walk(program, (node, ancestors) => {
+    if (node.type !== "CallExpression" && node.type !== "OptionalCallExpression") return;
+    const isAxios = names.size > 0 && isAxiosCall(node, names);
+    if (isAxios && node.start != null && node.end != null) insideAxios.push([node.start, node.end]);
+    const name = signalSource(node);
+    if (name !== null) (isAxios ? forAxios : forOthers).push({ name, within: ancestors.filter(isFunctionNode) });
   });
   walk(program, (node, ancestors) => {
     if (!insideFunction(ancestors)) return;
@@ -338,6 +404,12 @@ const abortSignalPerRequestProxy: Matcher = ({ program, isProxy }) => {
         hit = method === "timeout" || method === "any";
       }
     }
+    const declarator = ancestors.at(-1);
+    const name = declarator?.type === "VariableDeclarator" ? identifierName(declarator.id) : null;
+    const owner = ancestors.findLast(isFunctionNode);
+    const passedTo = (calls: typeof forAxios): boolean =>
+      calls.some((call) => call.name === name && call.within.includes(owner as Node));
+    if (passedTo(forAxios) && !passedTo(forOthers)) return;
     if (hit && node.start != null && !insideAxios.some(([start, end]) => node.start! >= start && node.start! < end)) found.push(node);
   });
   return found.map(at);

@@ -151,8 +151,17 @@ function isRequireOrImportCall(node: Node): boolean {
   return (isRequire || callee.type === "Import") && args.length >= 1;
 }
 
+/** `import type`, or an import whose every name is a type: erased by the compiler, never loaded. */
+function isTypeOnly(node: Node): boolean {
+  const isType = (value: unknown): boolean => value === "type" || value === "typeof";
+  if (isType(node.importKind) || isType(node.exportKind)) return true;
+  const specifiers = (node.specifiers as Node[] | undefined) ?? [];
+  return specifiers.length > 0 && specifiers.every((entry) => isType(entry.importKind) || isType(entry.exportKind));
+}
+
 /** The module specifier a node names, or null. */
 function specifierOf(node: Node): string | null {
+  if (isTypeOnly(node)) return null;
   if (IMPORT_DECLARATIONS.has(node.type) && node.source) return stringValue(node.source);
   if (isRequireOrImportCall(node)) return stringValue((node.arguments as unknown[])[0]);
   return null;

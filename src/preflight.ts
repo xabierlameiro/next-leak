@@ -73,13 +73,15 @@ const is2xx = (probe: Probe): boolean => probe.status >= 200 && probe.status < 3
  * sample params and no prerendered path, so the request carries no segment for
  * the catch-all to match.
  */
-function isBareOptionalCatchAll(route: string, requestPath: string): boolean {
+function isBareOptionalCatchAll(route: string, requestPath: string, basePath: string): boolean {
   if (!/\/\[\[\.\.\.[^\]]+\]\]$/.test(route)) {
     return false;
   }
-  const prefix = route.replace(/\/\[\[\.\.\.[^\]]+\]\]$/, "");
-  const asked = requestPath.replace(/[?#].*$/, "").replace(/(.)\/$/, "$1");
-  return prefix === "" ? asked === "/" : asked === prefix || asked.endsWith(prefix);
+  const segmentsOf = (path: string): string[] => path.split("/").filter((segment) => segment !== "");
+  const prefix = segmentsOf(basePath + route).slice(0, -1);
+  const asked = segmentsOf(requestPath.replace(/[?#].*$/, ""));
+  // A param of the prefix (`/[lang]/docs/[[...slug]]`) took whatever value was asked.
+  return asked.length === prefix.length && prefix.every((segment, index) => segment.startsWith("[") || segment === asked[index]);
 }
 
 /**
@@ -88,7 +90,7 @@ function isBareOptionalCatchAll(route: string, requestPath: string): boolean {
  * same answer. Routes that answered 2xx, errored or timed out are absent: they
  * are measured as before.
  */
-export function judgeAnswers(answers: readonly PreflightAnswer[]): PreflightVerdict[] {
+export function judgeAnswers(answers: readonly PreflightAnswer[], basePath = ""): PreflightVerdict[] {
   const statusByPath = new Map<string, number>();
   for (const answer of answers) {
     if (answer.probe !== null) {
@@ -115,7 +117,7 @@ export function judgeAnswers(answers: readonly PreflightAnswer[]): PreflightVerd
     };
     // Measured 2026-12-09 on turborepo docs: `[[...slug]]` answers 404 with no
     // slug, by design, and the run reported it as a failure of the route.
-    if (probe.status === 404 && isBareOptionalCatchAll(answer.route, answer.requestPath)) {
+    if (probe.status === 404 && isBareOptionalCatchAll(answer.route, answer.requestPath, basePath)) {
       verdicts.push({
         route: answer.route,
         status: "skipped",
@@ -340,14 +342,30 @@ export async function discoverPaths(
   }
   let sitemap: Promise<string[]> | undefined;
   const sitemapLocs = (): Promise<string[]> =>
-    (sitemap ??= ask("/sitemap.xml", input.headers, undefined).then((probe) =>
+    (sitemap ??= ask(input.serve("/sitemap.xml"), input.headers, undefined).then((probe) =>
       probe !== null && is2xx(probe) ? locsIn(probe.body) : []
     ));
+
+  // The manifest's regexes name routes without the base path, and every path the
+  // running app shows (a link, a redirect, a sitemap entry) carries it.
+  const basePath = routesManifest?.basePath ?? "";
+  const matching = (template: string, shown: readonly string[]): string[] => {
+    const shownAs = new Map<string, string>();
+    for (const reference of shown) {
+      const path = redirectTarget(reference);
+      if (path === null || !(path === basePath || path.startsWith(`${basePath}/`))) {
+        continue;
+      }
+      const local = path.slice(basePath.length);
+      shownAs.set(local === "" ? "/" : local, path);
+    }
+    return pathsMatching(template, routesManifest, [...shownAs.keys()]).map((local) => shownAs.get(local) ?? local);
+  };
 
   const stages: Array<(template: string) => Promise<Candidate[]>> = [
     // 3a: a path another template was prerendered with that this template serves.
     async (template) =>
-      pathsMatching(template, routesManifest, [...served.keys()]).map((path) => ({
+      matching(template, [...served.keys()]).map((path) => ({
         path,
         note: `prerendered for ${served.get(path) ?? "another route"}`,
       })),
@@ -362,20 +380,20 @@ export async function discoverPaths(
     // 4: where a probed route redirected to, and links in pages that answered.
     async (template) => [
       ...redirects.flatMap(({ from, location }) =>
-        pathsMatching(template, routesManifest, [localPath(location, port) ?? ""]).map((path) => ({
+        matching(template, [localPath(location, port) ?? ""]).map((path) => ({
           path,
           note: `redirect from ${from}`,
         }))
       ),
       ...pages.flatMap((page) =>
-        pathsMatching(template, routesManifest, linksIn(page.html).flatMap((link) => localPath(link, port) ?? [])).map(
+        matching(template, linksIn(page.html).flatMap((link) => localPath(link, port) ?? [])).map(
           (path) => ({ path, note: `linked from ${page.path}` })
         )
       ),
     ],
     // 5: the sitemap the app serves itself; compared by path, the host is ignored.
     async (template) =>
-      pathsMatching(template, routesManifest, await sitemapLocs()).map((path) => ({ path, note: "from sitemap.xml" })),
+      matching(template, await sitemapLocs()).map((path) => ({ path, note: "from sitemap.xml" })),
   ];
 
   // Shallower templates first: `/[locale]` can show `/en/about` for `/[locale]/[...path]`.

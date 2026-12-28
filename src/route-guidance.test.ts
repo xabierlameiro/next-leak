@@ -41,6 +41,20 @@ describe("prerenderedPathsFor", () => {
     expect(prerenderedPathsFor(manifest, "/blog/[slug]")).toEqual(["/blog/a%C3%B1o%20nuevo"]);
   });
 
+  // As Next 16.5.3 listed the slugs `c#`, `100%` and `ñu`.
+  it("does not encode twice what the manifest lists encoded", () => {
+    const manifest = prerenderManifestSchema.parse({
+      routes: Object.fromEntries(["/blog/c%23", "/blog/c%2523", "/blog/100%", "/blog/a%20b", "/blog/ñu"].map((path) => [path, { srcRoute: "/blog/[slug]" }])),
+    });
+    expect(prerenderedPathsFor(manifest, "/blog/[slug]").sort()).toEqual([
+      "/blog/%C3%B1u",
+      "/blog/100%25",
+      "/blog/a%2520b",
+      "/blog/c%23",
+      "/blog/c%2523",
+    ]);
+  });
+
   it("has nothing for a static route, an unknown template or a missing manifest", () => {
     expect(prerenderedPathsFor(MANIFEST, "/posts/post-0")).toEqual([]);
     expect(prerenderedPathsFor(MANIFEST, "/other/[id]")).toEqual([]);

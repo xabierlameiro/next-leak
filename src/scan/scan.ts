@@ -3,13 +3,14 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { setImmediate as yieldToLoop } from "node:timers/promises";
 import { aliasCandidates, readAliases, type AliasMap } from "./aliases.js";
-import { moduleSpecifiers, parseSource, SOURCE_EXTENSIONS, type Node } from "./ast.js";
+import { moduleSpecifiers, parseSource, setsBoolean, SOURCE_EXTENSIONS, type Node } from "./ast.js";
 import { MATCHERS } from "./matchers.js";
 import { compareOrdinal, isIgnoredIn } from "./project.js";
 import {
   appRoute,
   confirmation,
   coveredStaticRoute,
+  hasUnevaluatedPattern,
   pagesRoute,
   rankRoutes,
   readMatcher,
@@ -54,7 +55,22 @@ export type ScanOptions = {
   signal?: AbortSignal;
 };
 
-const GENERATED = /@generated|auto-generated|this file is generated/i;
+/**
+ * How a generated file announces itself. A comment that only mentions the word
+ * (`// Serves the auto-generated social images`) is on a handwritten file, and
+ * dropping it would lose its findings without a word.
+ */
+const GENERATED = new RegExp(
+  [
+    String.raw`@generated\b`,
+    String.raw`\bthis (?:file|code|module) (?:is|was|has been) (?:auto-|automatically )?generated\b`,
+    String.raw`\bthis is (?:an )?auto-generated\b`,
+    String.raw`(?:^|\n)[ \t*/]*auto-generated(?:\s*$|\s*[.,:;!-]|\s+(?:file|code|by|from|with|using)\b)`,
+    String.raw`\bauto-generated\b[\s\S]*\bdo not (?:edit|modify|change)\b`,
+    String.raw`\bdo not (?:edit|modify|change)\b[\s\S]*\bauto-generated\b`,
+  ].join("|"),
+  "i"
+);
 const SOURCE = new RegExp(`(${SOURCE_EXTENSIONS.map((extension) => extension.replace(".", String.raw`\.`)).join("|")})$`);
 const CONFIG_NAMES = ["next.config.js", "next.config.mjs", "next.config.ts", "next.config.cjs"];
 
@@ -103,6 +119,14 @@ function isFile(target: string): boolean {
   }
 }
 
+function indexOf(dir: string): string | null {
+  for (const extension of SOURCE_EXTENSIONS) {
+    const index = path.join(dir, `index${extension}`);
+    if (isFile(index)) return index;
+  }
+  return null;
+}
+
 /** The file a module path means: the path itself, with an extension, or its index. */
 function resolveFile(base: string): string | null {
   if (SOURCE.test(base) && isFile(base)) return base;
@@ -110,15 +134,17 @@ function resolveFile(base: string): string | null {
   // `./x.js` written for a file that is x.ts
   const bare = base.replace(/\.[cm]?jsx?$/, "");
   if (bare !== base) for (const extension of SOURCE_EXTENSIONS) if (isFile(bare + extension)) return bare + extension;
-  for (const extension of SOURCE_EXTENSIONS) {
-    const index = path.join(base, `index${extension}`);
-    if (isFile(index)) return index;
-  }
-  return null;
+  return indexOf(base);
 }
 
+/** `.`, `..`, `./lib/`: a directory, never a file beside it with the same name. */
+const NAMES_DIRECTORY = /(?:^|\/)\.{0,2}$/;
+
 function resolveSpecifier(specifier: string, from: string, aliases: AliasMap): string | null {
-  if (specifier.startsWith(".")) return resolveFile(path.resolve(path.dirname(from), specifier));
+  if (specifier.startsWith(".")) {
+    const target = path.resolve(path.dirname(from), specifier);
+    return NAMES_DIRECTORY.test(specifier) ? indexOf(target) : resolveFile(target);
+  }
   for (const candidate of aliasCandidates(specifier, aliases)) {
     const hit = resolveFile(candidate);
     if (hit !== null) return hit;
@@ -169,7 +195,8 @@ function collectAppRoutes(appRoot: string, files: Set<string>, add: AddRoot): vo
     const route = appRoute(appRoot, file);
     if (route === null) continue;
     add(route, file);
-    addLayouts(appRoot, file, route, found, add);
+    // A route handler answers on its own: no layout renders around it.
+    if (path.basename(file).startsWith("page.")) addLayouts(appRoot, file, route, found, add);
   }
 }
 
@@ -182,7 +209,7 @@ function collectPagesRoutes(pagesRoot: string, files: Set<string>, add: AddRoot)
     const route = pagesRoute(pagesRoot, file);
     if (route === null) continue;
     add(route, file);
-    if (!route.startsWith("/api")) for (const extra of shared) add(route, extra);
+    if (route !== "/api" && !route.startsWith("/api/")) for (const extra of shared) add(route, extra);
   }
 }
 
@@ -308,8 +335,9 @@ function routesReaching(roots: Map<string, string[]>, modules: Map<string, Modul
 function scopeHoistingOff(appDir: string): boolean {
   for (const name of CONFIG_NAMES) {
     try {
-      // Read as text, never imported: a next.config can run anything.
-      if (/turbopackScopeHoisting\s*:\s*false\b/.test(readFileSync(path.join(appDir, name), "utf8"))) return true;
+      // Parsed, never imported: a next.config can run anything.
+      const parsed = parseSource(readFileSync(path.join(appDir, name), "utf8"), name);
+      if (parsed.ok && setsBoolean(parsed.program, "turbopackScopeHoisting", false)) return true;
     } catch {
       /* no such config */
     }
@@ -330,6 +358,8 @@ export async function scanApp(options: ScanOptions): Promise<ScanReport> {
   const modules = await parseAll(appDir, entries.files, aliases, notParsed, options.signal);
   const reached = routesReaching(entries.roots, modules);
   const allRoutes = [...entries.roots.keys()];
+  const proxyRoots = new Map(entries.proxyFile === null ? [] : [["proxy", [entries.proxyFile]]]);
+  const behindProxy = new Set(routesReaching(proxyRoots, modules).keys());
   const skipped: ScanReport["skipped"] = [];
   const applied: ScanRule[] = [];
   for (const rule of ACTIVE_RULES) {
@@ -356,18 +386,21 @@ export async function scanApp(options: ScanOptions): Promise<ScanReport> {
   };
 
   const describe = (file: string, isProxy: boolean): Pick<Finding, "routes" | "command" | "note"> => {
-    if (isProxy && proxyMatcher !== null) {
+    const routes = isProxy ? [] : rankRoutes(reached.get(file) ?? []);
+    if (routes.length === 0 && proxyMatcher !== null && behindProxy.has(file)) {
       const route = coveredStaticRoute(proxyMatcher, allRoutes);
-      const common = "every route this file's matcher covers goes through it";
-      if (proxyMatcher.kind === "unreadable") {
-        return { routes: [], command: confirmation(options.appPath, []).command, note: `${common}; the matcher could not be read, so no route is named` };
-      }
+      const common = isProxy
+        ? "every route this file's matcher covers goes through it"
+        : `${path.basename(entries.proxyFile as string)} imports this file, and every route its matcher covers goes through it`;
       if (route === null) {
-        return { routes: [], command: confirmation(options.appPath, []).command, note: `${common}; no static route of the app is covered by its matcher` };
+        const unread = proxyMatcher.kind === "unreadable" || hasUnevaluatedPattern(proxyMatcher);
+        const why = unread
+          ? "the matcher could not be read, so no route is named"
+          : "no static route of the app is covered by its matcher";
+        return { routes: [], command: confirmation(options.appPath, []).command, note: `${common}; ${why}` };
       }
       return { routes: [], command: confirmation(options.appPath, [route]).command, note: `${common}; ${route} is one of them` };
     }
-    const routes = rankRoutes(reached.get(file) ?? []);
     const { command, note } = confirmation(options.appPath, routes);
     return { routes, command, ...(note !== undefined && { note }) };
   };
