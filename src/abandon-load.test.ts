@@ -663,6 +663,49 @@ describe("the bytes of an abandoned request", () => {
     }
   }, 30_000);
 
+  it("requests each listed path in turn instead of the one in the url", async () => {
+    const server = await capturingBytes();
+    try {
+      await runAbandonPhase({
+        url: `http://127.0.0.1:${server.port}/blog/a`,
+        amount: 5,
+        connections: 1,
+        abandonAfterMs: 2000,
+        paths: ["/blog/a", "/blog/ñ?page=2", "/blog/c"],
+        request: { method: "POST", body: "key-{n%2}" },
+      });
+      await allArrived(server.requests, 5);
+
+      expect(server.requests.map((request) => [pathOf(request), request.split("\r\n\r\n")[1]])).toEqual([
+        ["/blog/a", "key-0"],
+        ["/blog/%C3%B1?page=2", "key-1"],
+        ["/blog/c", "key-0"],
+        ["/blog/a", "key-1"],
+        ["/blog/%C3%B1?page=2", "key-0"],
+      ]);
+    } finally {
+      await server.close();
+    }
+  }, 30_000);
+
+  it("falls back to the url when the list of paths is empty", async () => {
+    const server = await capturingBytes();
+    try {
+      await runAbandonPhase({
+        url: `http://127.0.0.1:${server.port}/blog/a`,
+        amount: 2,
+        connections: 1,
+        abandonAfterMs: 2000,
+        paths: [],
+      });
+      await allArrived(server.requests, 2);
+
+      expect(server.requests.map(pathOf)).toEqual(["/blog/a", "/blog/a"]);
+    } finally {
+      await server.close();
+    }
+  }, 30_000);
+
   it("is a request a real HTTP server parses, body included, before the client hangs up", async () => {
     const seen: Array<{ method: string | undefined; body: string }> = [];
     const port = await listen((req, res) => {

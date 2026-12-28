@@ -20,6 +20,8 @@ export type AbandonPhaseOptions = {
   headers?: Record<string, string>;
   /** Method and body of every request. Default: a GET with no body. */
   request?: RouteRequest;
+  /** Request these paths in turn instead of the one in `url`. */
+  paths?: readonly string[];
 };
 
 export type AbandonPhaseResult = {
@@ -76,6 +78,7 @@ export async function runAbandonPhase(
   // The length is counted in bytes and after the markers are resolved, since
   // both change it and a short count cuts the payload off mid-value.
   const bodyTemplate = options.request?.body;
+  const listed = options.paths ?? [];
   let written = 0;
   const nextRequest = (): string => {
     // The markers mean here what they mean under autocannon: `{n}` a value no
@@ -87,7 +90,12 @@ export async function runAbandonPhase(
     written += 1;
     const resolved = (template: string): string =>
       boundedBody(template, counter).split(UNIQUE_MARKER).join(id);
-    const { pathname, search } = new URL(resolved(options.url));
+    // Listed paths are real ones the build wrote, so they carry no markers.
+    const { pathname, search } = new URL(
+      listed.length > 0
+        ? `${target.origin}${listed[counter % listed.length]}`
+        : resolved(options.url)
+    );
     const head =
       `${options.request?.method ?? "GET"} ${pathname}${search} HTTP/1.1\r\n` +
       `Host: ${target.host}\r\n` +
