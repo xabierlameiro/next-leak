@@ -597,6 +597,115 @@ describe("the bytes of an abandoned request", () => {
     }
   }, 30_000);
 
+  const pathOf = (request: string): string => request.split(" ")[1] ?? "";
+
+  it("gives every request its own URL when the path carries {n}", async () => {
+    const server = await capturingBytes();
+    try {
+      await runAbandonPhase({
+        url: `http://127.0.0.1:${server.port}/blog/post-{n}?ref={n}`,
+        amount: 12,
+        connections: 4,
+        abandonAfterMs: 2000,
+      });
+      await allArrived(server.requests, 12);
+
+      const paths = server.requests.map(pathOf);
+      expect(new Set(paths).size).toBe(12);
+      for (const path of paths) {
+        expect(path).toMatch(/^\/blog\/post-([0-9a-f-]{36})\?ref=\1$/);
+      }
+    } finally {
+      await server.close();
+    }
+  }, 30_000);
+
+  it("cycles the path through N values in the order the requests are written", async () => {
+    const server = await capturingBytes();
+    try {
+      await runAbandonPhase({
+        url: `http://127.0.0.1:${server.port}/blog/{n%3}`,
+        amount: 5,
+        connections: 1,
+        abandonAfterMs: 2000,
+      });
+      await allArrived(server.requests, 5);
+
+      expect(server.requests.map(pathOf)).toEqual(["/blog/0", "/blog/1", "/blog/2", "/blog/0", "/blog/1"]);
+    } finally {
+      await server.close();
+    }
+  }, 30_000);
+
+  it("gives a request the same value in its path and its body", async () => {
+    const server = await capturingBytes();
+    try {
+      const phase = { amount: 4, connections: 1, abandonAfterMs: 2000 };
+      const origin = `http://127.0.0.1:${server.port}`;
+      await runAbandonPhase({
+        ...phase,
+        url: `${origin}/api/items/{n}`,
+        request: { method: "PUT", body: "{n}" },
+      });
+      await runAbandonPhase({
+        ...phase,
+        url: `${origin}/api/items/{n%2}`,
+        request: { method: "PUT", body: "{n%2}" },
+      });
+      await allArrived(server.requests, 8);
+
+      expect(server.requests).toHaveLength(8);
+      for (const request of server.requests) {
+        expect(pathOf(request)).toBe(`/api/items/${request.split("\r\n\r\n")[1]}`);
+      }
+    } finally {
+      await server.close();
+    }
+  }, 30_000);
+
+  it("requests each listed path in turn instead of the one in the url", async () => {
+    const server = await capturingBytes();
+    try {
+      await runAbandonPhase({
+        url: `http://127.0.0.1:${server.port}/blog/a`,
+        amount: 5,
+        connections: 1,
+        abandonAfterMs: 2000,
+        paths: ["/blog/a", "/blog/ñ?page=2", "/blog/c"],
+        request: { method: "POST", body: "key-{n%2}" },
+      });
+      await allArrived(server.requests, 5);
+
+      expect(server.requests.map((request) => [pathOf(request), request.split("\r\n\r\n")[1]])).toEqual([
+        ["/blog/a", "key-0"],
+        ["/blog/%C3%B1?page=2", "key-1"],
+        ["/blog/c", "key-0"],
+        ["/blog/a", "key-1"],
+        ["/blog/%C3%B1?page=2", "key-0"],
+      ]);
+    } finally {
+      await server.close();
+    }
+  }, 30_000);
+
+  it("falls back to the url when the list of paths is empty", async () => {
+    const server = await capturingBytes();
+    try {
+      await runAbandonPhase({
+        url: `http://127.0.0.1:${server.port}/blog/a`,
+        amount: 2,
+        connections: 1,
+        abandonAfterMs: 2000,
+        paths: [],
+      });
+      await allArrived(server.requests, 2);
+
+      expect(server.requests.map(pathOf)).toEqual(["/blog/a", "/blog/a"]);
+    } finally {
+      await server.close();
+    }
+  }, 30_000);
+
   it("is a request a real HTTP server parses, body included, before the client hangs up", async () => {
     const seen: Array<{ method: string | undefined; body: string }> = [];
     const port = await listen((req, res) => {
