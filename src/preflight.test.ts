@@ -224,6 +224,55 @@ describe("runPreflight", () => {
     expect(seen.filter((p) => p === "/a" || p === "/b").sort()).toEqual(["/a", "/b"]);
   });
 
+  describe("looking for paths when no planned route answers 2xx", () => {
+    async function discover(status: number, location?: string) {
+      const seen: string[] = [];
+      const port = await serve((req, res) => {
+        seen.push(req.url ?? "");
+        if (req.url === "/") {
+          res.writeHead(status, location === undefined ? {} : { location }).end();
+        } else {
+          res.writeHead(req.url === "/en" ? 200 : 404).end("x");
+        }
+      });
+      const found = new Map();
+      const answers = await runPreflight(
+        {
+          appPort: port,
+          launch: { serverPath: "s.js", workDir: "w", bootstrapPath: "b.js" },
+          routes: [{ route: "/", requestPath: "/", headers: undefined, request: undefined }],
+          found,
+          discover: {
+            routes: [{ route: "/[locale]", headers: undefined, request: undefined }],
+            routesManifest: { version: 3, basePath: "", staticRoutes: [], dynamicRoutes: [{ page: "/[locale]", regex: "^/([^/]+?)(?:/)?$" }] },
+            prerenderManifest: undefined,
+            headers: undefined,
+            serve: (path: string) => path,
+          },
+        },
+        async () => ({ stderr: () => "", close: async () => {} }) as unknown as LaunchedApp
+      );
+      return { found, answers, seen };
+    }
+
+    it("follows a redirect within the app: / answers 307 to /en", async () => {
+      const { found, answers } = await discover(307, "/en");
+      expect(answers?.map((entry) => entry.probe?.status)).toEqual([307]);
+      expect([...found]).toEqual([["/[locale]", { paths: ["/en"], note: "redirect from /" }]]);
+    });
+
+    it("asks for nothing more when the redirect leaves the app", async () => {
+      const { found, seen } = await discover(307, "https://login.example.com/en");
+      expect(found.size).toBe(0);
+      expect(seen).toEqual(["/"]);
+    });
+
+    it("asks for nothing more when the app only answers errors", async () => {
+      const { seen } = await discover(500);
+      expect(seen).toEqual(["/"]);
+    });
+  });
+
   it("keeps a route that did not answer as null, and returns null when the server does not start", async () => {
     const port = await serve(() => {});
     const dead = await runPreflight({
