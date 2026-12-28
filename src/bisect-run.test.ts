@@ -2,7 +2,7 @@ import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildJudge, formatBisect, judgementOf, peakTreeBytes, runBisect, type BisectRunDeps } from "./bisect-run.js";
+import { buildJudge, formatBisect, judgementOf, judgeRoute, peakTreeBytes, runBisect, type BisectRunDeps } from "./bisect-run.js";
 import type { BuildRunResult } from "./build-run.js";
 import { makeRunReport } from "./run-report.fixture.js";
 import type { RouteReport, RunReport } from "./run-types.js";
@@ -125,7 +125,44 @@ function deps(verdicts: Record<string, RouteReport | "install-fails" | "throws">
   return { value, prepared, measuredWith, signals };
 }
 
+describe("judgeRoute", () => {
+  // `--routes /blog` measures everything under it as well.
+  it("takes the route named, never one under it", () => {
+    const skipped: RouteReport = { route: "/blog", status: "skipped", reason: "answers 401" };
+    expect(judgeRoute([measured("leak"), skipped], "/blog")).toEqual({
+      judgement: "skip",
+      detail: "skipped: answers 401",
+    });
+    expect(judgeRoute([{ ...skipped, route: "/about" }, measured("leak")], "/blog")).toEqual({
+      judgement: "skip",
+      detail: "/blog is not a route; name one under it, e.g. --routes /blog/[slug]",
+    });
+    expect(judgeRoute([], "/blog").detail).toBe("the route was not found in this version's build");
+    for (const named of ["/blog/[slug]", "/blog/[slug]/", "/blog/[slug]//"]) {
+      expect(judgeRoute([skipped, measured("leak")], named).judgement).toBe("bad");
+    }
+    expect(judgeRoute([{ ...skipped, route: "/" }], "/").detail).toBe("skipped: answers 401");
+  });
+});
+
 describe("runBisect", () => {
+  it("does not judge a version by a route under the one named", async () => {
+    const { value } = deps({ "16.4.0": measured("stable"), "16.4.1": measured("leak") });
+    const report = await runBisect(
+      {
+        appDir: "/apps/blog",
+        bootstrapPath: "/fake/bootstrap.js",
+        range: { good: "16.4.0", bad: "16.4.1" },
+        canary: false,
+        route: "/blog",
+        outputDir: await mkdtemp(path.join(tmpdir(), "next-leak-bisect-run-")),
+        measurement: {},
+      },
+      value
+    );
+    expect(report.outcome.kind).not.toBe("found");
+  });
+
   it("finds the first version that leaks and writes bisect.json", async () => {
     const outputDir = await mkdtemp(path.join(tmpdir(), "next-leak-bisect-run-"));
     const { value, measuredWith } = deps({

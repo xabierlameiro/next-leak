@@ -63,6 +63,24 @@ describe("pinNext", () => {
     });
   });
 
+  it("pins the overrides that would win over the dependency", () => {
+    const pinned = pinNext(
+      {
+        dependencies: { next: "16.4.6" },
+        overrides: { next: "16.4.6", semver: "7.0.0", foo: { next: "16.4.6" } },
+        resolutions: { "@next/env": "16.4.6" },
+        pnpm: { overrides: { next: "16.4.6" }, neverBuiltDependencies: [] },
+      },
+      "16.4.3"
+    );
+    expect(pinned).toEqual({
+      dependencies: { next: "16.4.3" },
+      overrides: { next: "16.4.3", semver: "7.0.0", foo: { next: "16.4.6" } },
+      resolutions: { "@next/env": "16.4.3" },
+      pnpm: { overrides: { next: "16.4.3" }, neverBuiltDependencies: [] },
+    });
+  });
+
   it("leaves a package.json without dependencies as it is", () => {
     expect(pinNext({ name: "x", dependencies: null }, "1.0.0")).toEqual({ name: "x", dependencies: null });
   });
@@ -224,6 +242,23 @@ describe("prepareWorkspace", () => {
     expect(
       await prepareWorkspace({ appDir: app, version: "16.4.3", root, build: false, exec: afterBuild.exec })
     ).toMatchObject({ reused: true });
+  });
+
+  it("does not build a workspace that got another version than the one asked for", async () => {
+    const calls: string[] = [];
+    const exec: Exec = async (command, _args, cwd) => {
+      calls.push(command);
+      await mkdir(path.join(cwd, "node_modules", "next"), { recursive: true });
+      await writeFile(path.join(cwd, "node_modules", "next", "package.json"), JSON.stringify({ version: "16.4.6" }));
+      return { code: 0, output: "" };
+    };
+    expect(await prepareWorkspace({ appDir: app, version: "16.4.3", root, exec })).toMatchObject({
+      ok: false,
+      stage: "install",
+      reason: expect.stringContaining("npm installed next 16.4.6"),
+    });
+    expect(calls).toEqual(["npm"]);
+    expect(await prepareWorkspace({ appDir: app, version: "16.4.6", root, exec })).toMatchObject({ ok: true });
   });
 
   it("starts over when the workspace was left half-built", async () => {

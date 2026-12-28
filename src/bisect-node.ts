@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { bisect, measurementsFor, type Judgement } from "./bisect.js";
-import { judgementOf, type BisectReport } from "./bisect-run.js";
+import { judgeRoute, type BisectReport } from "./bisect-run.js";
 import {
   fetchNodeReleases,
   hasNodeRelease,
@@ -103,7 +103,7 @@ export async function runNodeBisect(
         ...(options.signal !== undefined && { signal: options.signal }),
         onProgress: (message) => progress(`node ${version}: ${message}`),
       });
-      const result = judgementOf(report.routes.find((route) => route.status !== "skipped") ?? report.routes[0]);
+      const result = judgeRoute(report.routes, options.route);
       progress(`node ${version}: ${result.judgement} — ${result.detail}`);
       return result;
     } catch (cause) {
