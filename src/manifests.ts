@@ -96,6 +96,8 @@ export type DiscoveredRoute = {
   dynamic: boolean;
   /** Set when the route exists but cannot be requested directly. */
   unaddressableReason?: string;
+  /** A rewrite with `basePath: false`: it is requested as named, not under the app's base path. */
+  outsideBasePath?: true;
 };
 
 const INTERNAL_PATHS = new Set(["/_global-error", "/_not-found"]);
@@ -237,6 +239,22 @@ function rewriteEntries(rewrites: unknown): unknown[] {
   );
 }
 
+/** What Next puts before the source of every rewrite of an app with `i18n`. */
+const LOCALE_PREFIX = /^\/:nextInternalLocale\([^)]*\)/;
+
+/**
+ * A rewrite's source as next.config has it. The manifest has it processed: under
+ * the base path unless the entry opts out, with a locale matcher in front on an
+ * app with `i18n`. Measured on Next 16.5.3, `/ext` with `basePath: "/docs"` and
+ * two locales: `/docs/:nextInternalLocale(en|fr)/ext`. A request without a
+ * locale gets the default one.
+ */
+function configuredSource(source: string, basePath: string): string {
+  const underBase = basePath !== "" && (source === basePath || source.startsWith(`${basePath}/`));
+  const local = (underBase ? source.slice(basePath.length) : source).replace(LOCALE_PREFIX, "");
+  return local === "" ? "/" : local;
+}
+
 /** A source with no params, wildcards or groups: the path itself is requestable. */
 const PLAIN_SOURCE = /^\/[\w\-./]*$/;
 
@@ -259,8 +277,13 @@ export function discoverRewriteRoutes(
     if (!isRecord(entry) || entry.has !== undefined || entry.missing !== undefined) {
       continue;
     }
-    const { source, destination } = entry;
-    if (typeof source !== "string" || typeof destination !== "string" || !PLAIN_SOURCE.test(source)) {
+    const { destination } = entry;
+    if (typeof entry.source !== "string" || typeof destination !== "string") {
+      continue;
+    }
+    const outsideBasePath = entry.basePath === false && (manifest?.basePath ?? "") !== "";
+    const source = configuredSource(entry.source, outsideBasePath ? "" : (manifest?.basePath ?? ""));
+    if (!PLAIN_SOURCE.test(source)) {
       continue;
     }
     if (!/^https?:\/\//.test(destination) || !URL.canParse(destination) || routes.has(source)) {
@@ -271,6 +294,7 @@ export function discoverRewriteRoutes(
       path: source,
       kind: "rewrite",
       dynamic: false,
+      ...(outsideBasePath && { outsideBasePath }),
       ...(!named.includes(source) && {
         unaddressableReason:
           `rewrite to ${host} — measuring it sends the run's load to that origin; ` +

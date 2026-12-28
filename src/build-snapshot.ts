@@ -1,5 +1,5 @@
 import { readdirSync, unlinkSync } from "node:fs";
-import { readdir, rename, unlink } from "node:fs/promises";
+import { copyFile, readdir, rename, unlink } from "node:fs/promises";
 import path from "node:path";
 
 /**
@@ -123,6 +123,19 @@ export type CollectedPair = {
   afterFile: string;
 };
 
+/** `rename`, or a copy when the run directory is on another volume (`--output`). */
+async function moveFile(from: string, to: string): Promise<void> {
+  try {
+    await rename(from, to);
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code !== "EXDEV") {
+      throw cause;
+    }
+    await copyFile(from, to);
+    await unlink(from);
+  }
+}
+
 /**
  * Moves a worker's two snapshots out of the project and into the run's own
  * directory. They are the user's source tree's problem otherwise: V8 chose
@@ -148,10 +161,10 @@ export async function collectSnapshotPair(
   const baselineFile = path.join(outDir, `worker-${pid}-baseline.heapsnapshot`);
   const afterFile = path.join(outDir, `worker-${pid}-after.heapsnapshot`);
   try {
-    await rename(path.join(appDir, baseline), baselineFile);
-    await rename(path.join(appDir, after), afterFile);
+    await moveFile(path.join(appDir, baseline), baselineFile);
+    await moveFile(path.join(appDir, after), afterFile);
   } catch {
-    // The first rename may have succeeded. Whatever it moved is now outside
+    // The first move may have succeeded. Whatever it moved is now outside
     // the directory `discardSnapshots` sweeps, so this is the only chance to
     // take it back before it becomes half a gigabyte nothing refers to.
     await unlink(baselineFile).catch(() => {});

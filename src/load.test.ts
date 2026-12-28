@@ -1029,6 +1029,12 @@ describe("loggedForDigest", () => {
     expect(loggedForDigest(() => log, "222")).toBe(". The server logged: Error: OG_IMAGE_SECRET is not configured");
     expect(loggedForDigest(() => log, "111")).toBe(". The server logged: Error: first");
   });
+  it("takes a digest an app set itself literally", () => {
+    for (const digest of ["E(1", "a.b", "[x]*", "NEXT_X;1"]) {
+      expect(loggedForDigest(() => block("Error: mine", digest), digest)).toBe(". The server logged: Error: mine");
+    }
+    expect(loggedForDigest(() => block("Error: other", "axb"), "a.b")).toBe("");
+  });
   it("appends nothing when the digest is not in the log", () => {
     expect(loggedForDigest(() => block("Error: x", "111"), "11")).toBe("");
     expect(loggedForDigest(() => "", "111")).toBe("");

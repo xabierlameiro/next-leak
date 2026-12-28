@@ -67,4 +67,21 @@ describe("validateBuildTarget", () => {
     });
     await expect(validateBuildTarget(dir)).resolves.toBeDefined();
   });
+
+  it("reads workerThreads through a TypeScript cast", async () => {
+    const dir = await makeProject({
+      "package.json": JSON.stringify({ dependencies: { next: "16.3.1" } }),
+      "next.config.ts": "export default { experimental: { workerThreads: true as const } };\n",
+    });
+    await expect(validateBuildTarget(dir)).rejects.toThrow(/workerThreads/);
+  });
+
+  it("allows a commented-out workerThreads: true", async () => {
+    const dir = await makeProject({
+      "package.json": JSON.stringify({ dependencies: { next: "16.3.0" } }),
+      "next.config.ts":
+        "const config: object = {\n  experimental: {\n    // workerThreads: true,\n    /* workerThreads: true */\n  } };\nexport default config;\n",
+    });
+    await expect(validateBuildTarget(dir)).resolves.toBeDefined();
+  });
 });
