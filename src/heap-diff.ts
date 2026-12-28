@@ -436,7 +436,7 @@ export function diffAgainstBaseline(
   const bySize = (a: Candidate, b: Candidate): number =>
     b.finding.retainedBytes - a.finding.retainedBytes;
   const keptGrown = grown.sort(bySize).slice(0, resolved.maxFindings);
-  const keptFresh = groupAlike(fresh, baseline.nodeIds).sort(bySize).slice(0, resolved.maxFindings);
+  const keptFresh = groupAlike(fresh, baseline.nodeIds, resolved.grownThresholdBytes).sort(bySize).slice(0, resolved.maxFindings);
   linkContainment([...keptGrown, ...keptFresh]);
 
   return {
@@ -466,6 +466,24 @@ function heldBy(chain: string): string {
   return hops.slice(0, HELD_BY_HOPS).join(" <- ");
 }
 
+const retainedOf = (group: readonly Candidate[]): number =>
+  group.reduce((sum, member) => sum + member.finding.retainedBytes, 0);
+
+/**
+ * The share of alike nodes one holder needs to be reported apart. Fifty holders
+ * with 110 KB each are one leak spread out: apart, ten of them would fill the
+ * findings and hide the other forty.
+ */
+const STORE_SHARE = 0.1;
+
+/** Each group that stands alone as a store, and the rest folded into one. */
+function splitStores(groups: Candidate[][], storeBytes: number): Candidate[][] {
+  const least = Math.max(storeBytes, retainedOf(groups.flat()) * STORE_SHARE);
+  const stores = groups.filter((group) => retainedOf(group) >= least);
+  const rest = groups.filter((group) => retainedOf(group) < least).flat();
+  return rest.length === 0 ? stores : [...stores, rest];
+}
+
 /**
  * Folds new nodes of one kind, held the same way, into the largest of them.
  *
@@ -477,9 +495,15 @@ function heldBy(chain: string): string {
  *
  * Only the top of each new subtree is counted (a node whose dominator was
  * already there, or is V8's root), so no byte is summed twice.
+ *
+ * Two stores can hold entries that look the same, and the sum of both would be
+ * reported as one of them. So entries under one dominator that add up to
+ * `storeBytes`, what it takes to report a grown node, and to `STORE_SHARE` of
+ * all that look alike, stay a group of their own; the rest is folded across
+ * dominators.
  */
-function groupAlike(fresh: Candidate[], before: ReadonlySet<number>): Candidate[] {
-  const groups = new Map<string, Candidate[]>();
+function groupAlike(fresh: Candidate[], before: ReadonlySet<number>, storeBytes: number): Candidate[] {
+  const groups = new Map<string, Map<number, Candidate[]>>();
   const kept: Candidate[] = [];
   for (const candidate of fresh) {
     const dominator = candidate.node.dominatorNode;
@@ -493,21 +517,18 @@ function groupAlike(fresh: Candidate[], before: ReadonlySet<number>): Candidate[
     }
     const { nodeType, name, retainerChain: chain } = candidate.finding;
     const key = `${nodeType}\0${name}\0${heldBy(chain)}`;
-    const group = groups.get(key);
-    if (group === undefined) {
-      groups.set(key, [candidate]);
-    } else {
-      group.push(candidate);
-    }
+    const byHolder = groups.get(key) ?? new Map<number, Candidate[]>();
+    byHolder.set(dominator.id, [...(byHolder.get(dominator.id) ?? []), candidate]);
+    groups.set(key, byHolder);
   }
-  for (const group of groups.values()) {
+  for (const group of [...groups.values()].flatMap((byHolder) => splitStores([...byHolder.values()], storeBytes))) {
     const [largest, ...rest] = group.toSorted((a, b) => b.finding.retainedBytes - a.finding.retainedBytes);
     if (largest === undefined) {
       continue;
     }
     if (rest.length > 0) {
       largest.finding.alike = { count: group.length, largestBytes: largest.finding.retainedBytes };
-      largest.finding.retainedBytes = group.reduce((sum, member) => sum + member.finding.retainedBytes, 0);
+      largest.finding.retainedBytes = retainedOf(group);
     }
     kept.push(largest);
   }
