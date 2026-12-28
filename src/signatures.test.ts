@@ -216,9 +216,27 @@ describe("shipped catalog contents", () => {
     expect(byId.get("use-cache-default-handler-slab")?.historical).toBe(false);
   });
 
-  it("keeps the ArrayBuffer threshold that avoids the false positive we measured", () => {
-    const signature = loadSignatures().find((entry) => entry.id === "standalone-fetch-undici-retention");
-    expect(signature?.match.typeDeltaAbove).toEqual({ type: "ArrayBuffer", bytes: 2 * 1024 * 1024 });
+  it("reads retained response buffers as native memory held through undici", () => {
+    const MB = 1024 * 1024;
+    const ids = (chain: string, nativeBytes: number) =>
+      matchSignatures(
+        { ...diffWithChain(chain), typeDeltas: [{ type: "native", deltaBytes: nativeBytes }] },
+        "15.3.0"
+      ).map((signature) => signature.id);
+    expect(ids("undici <- fetch", 64 * MB)).toContain("standalone-fetch-undici-retention");
+    // Undici under keep-alive load, and a store of buffers of the app's own.
+    expect(ids("undici <- fetch", MB)).toEqual([]);
+    expect(ids("system / Context#object[.cache]", 64 * MB)).toEqual([]);
+  });
+
+  // `v8.writeHeapSnapshot` on Node 22: any other name is a rule that never fires.
+  it("only waits for node types V8 snapshots have", () => {
+    const types = ["hidden", "array", "string", "object", "code", "closure", "regexp", "number", "native", "synthetic", "concatenated string", "sliced string", "symbol", "bigint", "object shape"];
+    for (const signature of loadSignatures()) {
+      if (signature.match.typeDeltaAbove !== undefined) {
+        expect(types, signature.id).toContain(signature.match.typeDeltaAbove.type);
+      }
+    }
   });
 });
 

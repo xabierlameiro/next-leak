@@ -880,6 +880,12 @@ describe("routeSlug", () => {
     expect(routeSlug("/a/b")).not.toBe(routeSlug("/a_b"));
   });
 
+  it("tells /root from /", () => {
+    expect(routeSlug("/")).toBe("root");
+    expect(routeSlug("/root")).toMatch(/^root-[0-9a-f]{6}$/);
+    expect(routeSlug("/root/a")).toBe("root_a");
+  });
+
   it("falls back to route-<digest> when nothing sanitizable remains", () => {
     expect(routeSlug("/ñ")).toMatch(/^route-[0-9a-f]{6}$/);
   });
@@ -1780,6 +1786,14 @@ describe("cache-driven routes", () => {
     const events: string[] = [];
     await runMeasurement({ appDir, bootstrapPath: "/fake/bootstrap.js" }, makeDeps(events));
     expect(events.filter((event) => event.startsWith("ritual:"))).toEqual(["ritual:/docs", "ritual:/docs/about"]);
+  });
+
+  it("records the custom server it measured, relative to the app", async () => {
+    const appDir = await makeAppDir({ "/page": "app/page.js" });
+    await writeFile(path.join(appDir, "custom.js"), "// stub\n");
+    const base = { appDir, bootstrapPath: "/fake/bootstrap.js" };
+    expect((await runMeasurement({ ...base, server: path.join(appDir, "custom.js") }, makeDeps([]))).customServer).toBe("custom.js");
+    expect(await runMeasurement(base, makeDeps([]))).not.toHaveProperty("customServer");
   });
 
   it("skips a dynamic route whose prerendered paths are all error pages, and says so", async () => {

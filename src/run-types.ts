@@ -303,6 +303,8 @@ export type RunReport = {
   workDir: string;
   /** `dev` when the run measured `next dev`; absent for a standalone server. */
   server?: "dev";
+  /** The file `--server` named, relative to the app; absent for the standalone `server.js`. */
+  customServer?: string;
   /** Carried so the report can suggest sample params the build already knows. */
   prerender?: PrerenderManifest;
   /** The app's proxy (middleware), when it has one: it runs before every route it matches. */

@@ -101,6 +101,11 @@ describe("formatReport", () => {
     const output = formatReport(report);
     expect(output).toContain("inconclusive means sustained sub-threshold growth");
     expect(output).toContain("next-leak /apps/shop --routes / --cycles 8");
+    // The same measurement again, not one of the production build.
+    expect(formatReport({ ...report, server: "dev" })).toContain("next-leak dev /apps/shop --routes / --cycles 8");
+    expect(formatReport({ ...report, customServer: "server/index.js" })).toContain(
+      "next-leak /apps/shop --server /apps/shop/server/index.js --routes / --cycles 8"
+    );
   });
 
   it("says which cycle count a resolved verdict was judged over", () => {

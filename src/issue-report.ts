@@ -5,6 +5,7 @@ import { alikeNote, enclosingNote, shownFindings } from "./finding-selection.js"
 import { nodeComparisonText } from "./node-comparison.js";
 import { assessPeakPressure, describePeakPressure, retainedAfterLoad } from "./peak-pressure.js";
 import { pendingTimersText } from "./pending-timers.js";
+import { abandonText } from "./report.js";
 import type { MeasuredRoute, RunReport } from "./runner.js";
 
 const MB = 1024 * 1024;
@@ -125,6 +126,64 @@ function nodeComparisonParagraph(route: MeasuredRoute): string {
 }
 
 /**
+ * The server file as it can be shown in public. One outside the app is reached
+ * through the directories above it, which can carry the user's home.
+ */
+function publicServer(customServer: string): string {
+  return customServer.startsWith("..") || path.isAbsolute(customServer)
+    ? `<path-to>/${path.basename(customServer)}`
+    : `<app-dir>/${customServer}`;
+}
+
+/** What served the requests: `next dev`, the app's own server file or the standalone bundle. */
+function deploymentLine(run: RunReport, maxOldSpaceMb: number): string {
+  const flags = `--expose-gc --max-old-space-size=${maxOldSpaceMb}`;
+  if (run.server === "dev") {
+    return `next dev, NODE_OPTIONS=${flags}`;
+  }
+  return run.customServer === undefined
+    ? `output "standalone", node ${flags}`
+    : `custom server (${publicServer(run.customServer)}), node ${flags}`;
+}
+
+function reproductionSteps(route: MeasuredRoute, run: RunReport): string {
+  const against = `against ${codeSpan(requestLine(route))}`;
+  const command = (line: string): string => `   \`\`\`\n   ${line}\n   \`\`\`\n`;
+  if (run.server === "dev") {
+    return (
+      `1. Install the app's dependencies and run:\n${command("npx next-leak dev <app-dir>")}` +
+      `2. next-leak starts \`next dev\` in a fresh process per route, measures the server Next forks to render, and runs, ${against}:`
+    );
+  }
+  if (run.customServer !== undefined) {
+    return (
+      `1. Build the app and run:\n${command(`npx next-leak <app-dir> --server ${publicServer(run.customServer)}`)}` +
+      `2. next-leak starts ${codeSpan(publicServer(run.customServer))} from the app directory in a fresh process per route and runs, ${against}:`
+    );
+  }
+  return (
+    `1. Build the app with \`output: "standalone"\` and run:\n${command("npx next-leak <app-dir>")}` +
+    `2. next-leak boots \`.next/standalone/server.js\` in a fresh process per route and runs, ${against}:`
+  );
+}
+
+/**
+ * The early-disconnect regime. Without it the steps describe a client that
+ * reads every response, and a leak of abandoned requests does not reproduce.
+ */
+function abandonNote(route: MeasuredRoute): string {
+  if (route.abandon === undefined) {
+    return "";
+  }
+  const { afterMs, from } = route.abandon;
+  const config = `{ "abandonAfterMs": ${afterMs}, "abandonFrom": "${from}" }`;
+  return (
+    `\n   The requests of the cycles do not read the response to its end: each is ${abandonText(route.abandon)}` +
+    ` (\`${config}\` in \`next-leak.config.json\`).`
+  );
+}
+
+/**
  * Issue draft in the Next.js bug-template section order. The attribution
  * gates the preamble: app/dependency-owned leaks warn against filing
  * upstream; framework/unattributed leaks read as an upstream-ready draft.
@@ -230,24 +289,14 @@ Memory: ${(environment.totalMemoryBytes / (1024 * MB)).toFixed(0)} GB${
   }
 Next.js: ${environment.nextVersion ?? "unknown"}
 next-leak: ${environment.nextLeakVersion}
-Deployment: ${
-    run.server === "dev"
-      ? `next dev, NODE_OPTIONS=--expose-gc --max-old-space-size=${route.maxOldSpaceMb ?? parameters.maxOldSpaceMb}`
-      : `output "standalone", node --expose-gc --max-old-space-size=${route.maxOldSpaceMb ?? parameters.maxOldSpaceMb}`
-  }
+Deployment: ${deploymentLine(run, route.maxOldSpaceMb ?? parameters.maxOldSpaceMb)}
 \`\`\`
 
 ### To Reproduce
 
-${
-    run.server === "dev"
-      ? `1. Install the app's dependencies and run:\n   \`\`\`\n   npx next-leak dev <app-dir>\n   \`\`\`\n` +
-        `2. next-leak starts \`next dev\` in a fresh process per route, measures the server Next forks to render, and runs, against ${codeSpan(requestLine(route))}:`
-      : `1. Build the app with \`output: "standalone"\` and run:\n   \`\`\`\n   npx next-leak <app-dir>\n   \`\`\`\n` +
-        `2. next-leak boots \`.next/standalone/server.js\` in a fresh process per route and runs, against ${codeSpan(requestLine(route))}:`
-  }
+${reproductionSteps(route, run)}
    warm-up ${parameters.warmupRequests} requests → forced GC → baseline heap snapshot →
-   ${parameters.cycles} × [${parameters.loadRequests} requests at ${parameters.connections} connections → ${(parameters.idleMs / 1000).toFixed(0)}s idle → forced GC → post-GC sample] → final snapshot.
+   ${parameters.cycles} × [${parameters.loadRequests} requests at ${parameters.connections} connections → ${(parameters.idleMs / 1000).toFixed(0)}s idle → forced GC → post-GC sample] → final snapshot.${abandonNote(route)}
 3. A cycle counts as growing when it retains at least ${(parameters.minGrowthPerCycle / 1024).toFixed(0)} KiB
    (the gate for this run's ${parameters.loadRequests} requests per cycle); the warm-up cycle is excluded.
 

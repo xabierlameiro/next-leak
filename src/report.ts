@@ -1,4 +1,6 @@
+import path from "node:path";
 import { sharedCulpritNotes } from "./shared-culprit.js";
+import type { AbandonOrigin } from "./abandon-load.js";
 import type { FindingAttribution } from "./attribution.js";
 import { noiseSentence } from "./harness-noise.js";
 import { gapCauseOfMany } from "./attribution-gap.js";
@@ -289,17 +291,14 @@ function pressureLines(verdict: TrendVerdict, trend: TrendResult): string[] {
  * different leaks — mid-stream teardown against a client that was never there
  * at all.
  */
+export function abandonText(abandon: { afterMs: number; from: AbandonOrigin }): string {
+  return abandon.from === "request"
+    ? `cut ${abandon.afterMs}ms after the request was sent, so the client is gone before the response starts`
+    : `cut ${abandon.afterMs}ms after the first byte, so the cut lands mid-stream`;
+}
+
 function abandonLines(route: MeasuredRouteView): string[] {
-  if (route.abandon === undefined) {
-    return [];
-  }
-  return [
-    route.abandon.from === "request"
-      ? `      cut ${route.abandon.afterMs}ms after the request was sent, so the ` +
-        `client is gone before the response starts`
-      : `      cut ${route.abandon.afterMs}ms after the first byte, so the cut ` +
-        `lands mid-stream`,
-  ];
+  return route.abandon === undefined ? [] : [`      ${abandonText(route.abandon)}`];
 }
 
 /**
@@ -804,7 +803,8 @@ export function formatReport(report: RunReport): string {
     lines.push(
       "",
       "hint: inconclusive means sustained sub-threshold growth — measure longer to resolve it:",
-      `  next-leak ${report.appDir} --routes ${routeList} --cycles ${moreCycles}`
+      `  next-leak ${report.server === "dev" ? "dev " : ""}${report.appDir}` +
+        `${report.customServer === undefined ? "" : ` --server ${path.join(report.appDir, report.customServer)}`} --routes ${routeList} --cycles ${moreCycles}`
     );
   }
   return terminalSafe(lines.join("\n"));

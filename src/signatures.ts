@@ -73,10 +73,12 @@ const RAW_SIGNATURES: unknown[] = [
     historical: true,
     trigger:
       "server-side fetch under load in an output: standalone deployment",
-    // The issue's symptom is retained response buffers, not undici objects in
-    // chains — chain matching on "undici" false-positives on any standalone
-    // app under keep-alive load (observed in the 5.2 gate run).
-    match: { typeDeltaAbove: { type: "ArrayBuffer", bytes: 2 * 1024 * 1024 } },
+    // The issue's symptom is retained response buffers. V8 writes a buffer's
+    // bytes as a `native` node (64 MB of new ArrayBuffers in a real snapshot:
+    // `native` +64 MB, and no type called ArrayBuffer). Both rules: "undici" in
+    // a chain alone is any standalone app under keep-alive load (observed in
+    // the 5.2 gate run), and native memory alone is any store of buffers.
+    match: { chainIncludes: "undici", typeDeltaAbove: { type: "native", bytes: 2 * 1024 * 1024 } },
   },
   {
     id: "rsc-render-tree-per-request",

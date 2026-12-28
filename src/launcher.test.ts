@@ -315,4 +315,27 @@ describe("launching a dev server", () => {
 
     expect(alive(renderer)).toBe(false);
   }, 30_000);
+
+  it("takes the fork down when the process it started dies on its own", async () => {
+    const workDir = await mkdtemp(path.join(tmpdir(), "next-leak-dev-dies-"));
+    const launched = await launchOnFreePort({
+      serverPath: fakeNextDev,
+      workDir,
+      bootstrapPath,
+      readyTimeoutMs: 10_000,
+      dev: { appDir: workDir },
+    });
+    const response = await fetch(`http://127.0.0.1:${launched.controlPort}/gc`, {
+      headers: { "x-next-leak-token": launched.controlToken },
+    });
+    const { pid: renderer } = (await response.json()) as { pid: number };
+
+    process.kill(launched.pid, "SIGKILL");
+    for (let attempt = 0; attempt < 50 && alive(renderer); attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    await launched.close();
+
+    expect(alive(renderer)).toBe(false);
+  }, 30_000);
 });

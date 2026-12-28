@@ -794,6 +794,9 @@ export async function runMeasurement(
     startedAt: startedAt.toISOString(),
     workDir,
     ...(options.dev === true && { server: "dev" as const }),
+    ...(options.server !== undefined && {
+      customServer: path.relative(path.resolve(target.appDir), path.resolve(options.server)).split(path.sep).join("/"),
+    }),
     ...(target.prerender !== undefined && { prerender: target.prerender }),
     ...(proxy !== null && { proxy }),
     harness:
