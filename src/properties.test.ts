@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { helpText, parseCliArgs } from "./cli-args.js";
 import { dynamicSegmentsOf, probeRequestPath, resolveRoutePath, UNIQUE_MARKER } from "./route-config.js";
