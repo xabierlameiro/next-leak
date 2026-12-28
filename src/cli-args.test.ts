@@ -634,6 +634,12 @@ describe("next-leak bisect", () => {
     for (const flag of ["--self-check", "--write-config", "--attribute"]) {
       expect(parseCliArgs([...base, flag]).kind).toBe("error");
     }
+    for (const ignored of [["--only-regressions"], ["--budget", "5"], ["--budget", "0"], ["--all"]]) {
+      expect(parseCliArgs([...base, ...ignored]), ignored[0]).toMatchObject({
+        kind: "error",
+        message: expect.stringContaining("--only-regressions, --budget, --all"),
+      });
+    }
     expect(parseCliArgs([...base, "--repeat", "3"])).toEqual({
       kind: "error",
       message: '"next-leak bisect" takes one --node binary and no --repeat',
@@ -727,7 +733,7 @@ describe("--fail-on and --json", () => {
     expect(parseCliArgs(["build", "app", "--json"])).toMatchObject({ kind: "error", message: expect.stringContaining('"--json"') });
     expect(parseCliArgs(["bisect", "app", "--next", "16.4.2..16.4.3", "--routes", "/x", "--fail-on", "leak"])).toMatchObject({
       kind: "error",
-      message: expect.stringContaining("--fail-on, --json, --markdown, --compare, --compile, --edits and --server do not apply"),
+      message: expect.stringContaining("--fail-on, --json, --markdown, --compare, --only-regressions, --budget, --all, --compile, --edits and --server do not apply"),
     });
   });
 });

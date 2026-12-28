@@ -281,6 +281,41 @@ describe("runBuildMeasurement when the process table is unreadable", () => {
     expect(result.samplingFailure).toBe("spawn ps EPERM");
     expect(result.verdict).toBeNull();
   });
+
+  it("does not judge a curve whose sampling stopped partway", async () => {
+    const appDir = await makeProject();
+    const levels = [400, 400, 400, 400, 400, 400, 400, 400];
+    const run = async (output: string) => {
+      const deps = makeDeps([...levels, 900, 1400], { output });
+      let polls = 0;
+      let child: { emit: (event: string, code: number) => void } | undefined;
+      return runBuildMeasurement(
+        { appDir },
+        {
+          ...deps,
+          spawnBuild: (...args) => {
+            const spawned = deps.spawnBuild(...args);
+            child = spawned as unknown as typeof child;
+            return spawned;
+          },
+          sampleTable: async () => {
+            polls += 1;
+            if (polls <= levels.length) return deps.sampleTable();
+            setImmediate(() => child?.emit("exit", 0));
+            return { ok: false, reason: "spawn ps EAGAIN" };
+          },
+        }
+      );
+    };
+    const result = await run("");
+    expect(result).toMatchObject({ status: "cannot-sample", samplingFailure: "spawn ps EAGAIN", verdict: null, levels: [] });
+    expect(result.workers[0]?.samples).toHaveLength(levels.length);
+    // Running out of heap was observed, not read off the curve.
+    expect(await run("FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory")).toMatchObject({
+      status: "measured",
+      verdict: "leak",
+    });
+  });
 });
 
 // A build that ran out of heap is not a curve to be interpreted. Measured on

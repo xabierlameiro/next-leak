@@ -1,9 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { spawn } from "node:child_process";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   descendantsOf,
   isStaticGenWorker,
   isTurbopackPoolProcess,
   parseProcessTable,
+  sampleProcessTable,
 } from "./process-tree.js";
 
 // Real `ps -axo pid,ppid,rss,command` output, trimmed to the build's own
@@ -116,5 +118,24 @@ describe("isTurbopackPoolProcess", () => {
         "4243 4242 102400 /bin/node /app/node_modules/next/dist/compiled/jest-worker/processChild.js"
     );
     expect(rows.some(isTurbopackPoolProcess)).toBe(false);
+  });
+});
+
+describe("sampleProcessTable", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("reads whole commands whatever width the shell exported", async () => {
+    vi.stubEnv("COLUMNS", "40");
+    const marker = "next/dist/compiled/jest-worker/processChild.js";
+    const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30_000)", "x".repeat(200), marker]);
+    try {
+      const sample = await sampleProcessTable();
+      const row = sample.ok ? sample.rows.find((entry) => entry.pid === child.pid) : undefined;
+      expect(row !== undefined && isStaticGenWorker(row)).toBe(true);
+    } finally {
+      child.kill("SIGKILL");
+    }
   });
 });

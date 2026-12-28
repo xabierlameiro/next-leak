@@ -89,6 +89,12 @@ describe("runNodeBisect", () => {
     expect(saved.subject).toBe("node");
   });
 
+  it("does not judge a release by a route under the one named", async () => {
+    const { value } = deps({ "22.12.0": "stable", "22.16.0": "leak" });
+    const report = await runNodeBisect({ ...(await options()), route: "/" }, value);
+    expect(report.outcome.kind).not.toBe("found");
+  });
+
   it("skips a release that cannot be installed", async () => {
     const { value } = deps({
       "22.12.0": "stable",

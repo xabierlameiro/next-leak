@@ -80,6 +80,16 @@ export function sampleValuesFromManifest(
 export const PRERENDERED_SAMPLE_LIMIT = 50;
 
 /**
+ * A path of the prerender manifest as a URL. Measured on Next 16.5.3: it lists
+ * `/blog/ñu`, `/blog/100%` and `/blog/a%20b` raw but `/blog/c#` as
+ * `/blog/c%23`. Next escapes only the delimiters `/ # ? \` and what already
+ * reads as one of their escapes; encoded again those ask for another page.
+ */
+function encodeListedPath(concrete: string): string {
+  return encodeURI(concrete).replace(/%25(?=(?:25)?(?:2F|23|3F|5C))/gi, "%");
+}
+
+/**
  * The paths the build prerendered for a dynamic route, ready to request.
  *
  * A route with no sample params used to be skipped, and on a real site those
@@ -99,7 +109,7 @@ export function prerenderedPathsFor(
   }
   return Object.entries(manifest?.routes ?? {})
     .filter(([, entry]) => entry.srcRoute === routeTemplate && !renderedAnError(entry))
-    .map(([concrete]) => encodeURI(concrete))
+    .map(([concrete]) => encodeListedPath(concrete))
     .sort((a, b) => a.localeCompare(b))
     .slice(0, limit);
 }

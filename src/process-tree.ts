@@ -114,7 +114,9 @@ export type ProcessTableSample =
  */
 export async function sampleProcessTable(): Promise<ProcessTableSample> {
   try {
-    const { stdout } = await run("ps", ["-axo", "pid,ppid,rss,command"], {
+    // `-ww`: without it `ps` cuts the command to an exported COLUMNS, and at 80
+    // the worker's marker, at the end of a long path, is what goes.
+    const { stdout } = await run("ps", ["-axwwo", "pid,ppid,rss,command"], {
       maxBuffer: 8 * 1024 * 1024,
     });
     return { ok: true, rows: parseProcessTable(stdout) };

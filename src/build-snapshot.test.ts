@@ -1,7 +1,7 @@
-import { mkdir, mkdtemp, readdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   bracketedShare,
   clearPendingCapture,
@@ -13,6 +13,11 @@ import {
   snapshotsWrittenBy,
   PARSEABLE_WORKER_RSS_BYTES,
 } from "./build-snapshot.js";
+
+vi.mock("node:fs/promises", async (original) => {
+  const real = await original<typeof import("node:fs/promises")>();
+  return { ...real, rename: vi.fn(real.rename) };
+});
 
 const MB = 1024 * 1024;
 
@@ -124,6 +129,40 @@ describe("collectSnapshotPair", () => {
     expect(await collectSnapshotPair(appDir, outDir, 500)).toBeNull();
 
     expect((await readdir(outDir)).filter((n) => n.endsWith("baseline.heapsnapshot"))).toEqual([]);
+  });
+
+  // What `rename` answers when `--output` is on another volume, which is where
+  // the low-disk warning sends the run.
+  describe("to another volume", () => {
+    const crossDevice = Object.assign(new Error("EXDEV: cross-device link not permitted"), { code: "EXDEV" });
+    afterEach(() => {
+      vi.mocked(rename).mockReset();
+    });
+
+    it("copies the pair and leaves nothing in the project", async () => {
+      vi.mocked(rename).mockRejectedValue(crossDevice);
+      const appDir = await tempDir();
+      const outDir = await tempDir();
+      await writeFile(path.join(appDir, "Heap.20260819.013329.500.0.001.heapsnapshot"), "a");
+      await writeFile(path.join(appDir, "Heap.20260819.013512.500.0.002.heapsnapshot"), "b");
+
+      const pair = await collectSnapshotPair(appDir, outDir, 500);
+
+      expect(await readFile(pair?.baselineFile ?? "", "utf8")).toBe("a");
+      expect(await readFile(pair?.afterFile ?? "", "utf8")).toBe("b");
+      expect(await readdir(appDir)).toEqual([]);
+    });
+
+    it("does not copy when the move failed for another reason", async () => {
+      vi.mocked(rename).mockRejectedValue(Object.assign(new Error("EACCES"), { code: "EACCES" }));
+      const appDir = await tempDir();
+      const outDir = await tempDir();
+      await writeFile(path.join(appDir, "Heap.20260819.013329.500.0.001.heapsnapshot"), "a");
+      await writeFile(path.join(appDir, "Heap.20260819.013512.500.0.002.heapsnapshot"), "b");
+
+      expect(await collectSnapshotPair(appDir, outDir, 500)).toBeNull();
+      expect(await readdir(outDir)).toEqual([]);
+    });
   });
 
   it("returns null when only one snapshot ever landed", async () => {

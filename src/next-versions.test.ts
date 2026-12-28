@@ -32,6 +32,11 @@ describe("parseRange", () => {
     expect(parseRange("16.4.0..16.5.0-canary.61")).toEqual({ good: "16.4.0", bad: "16.5.0-canary.61" });
   });
 
+  it("drops the v of a tag, which the registry does not use", () => {
+    expect(parseRange("v16.4.2..v16.4.3")).toEqual({ good: "16.4.2", bad: "16.4.3" });
+    expect(parseRange("v22.12.0..22.20.0", "Node.js")).toEqual({ good: "22.12.0", bad: "22.20.0" });
+  });
+
   it("says what is wrong with anything else", () => {
     expect(parseRange("16.4.2")).toMatch(/not a range/);
     expect(parseRange("16.4.2..16.4.3..16.4.4")).toMatch(/not a range/);

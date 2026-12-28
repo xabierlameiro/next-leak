@@ -973,6 +973,9 @@ function bisectRoute(options: CliRunOptions): { route: string } | { error: strin
     options.json ||
     options.markdown !== null ||
     options.compare !== null ||
+    options.onlyRegressions ||
+    options.budgetMinutes !== null ||
+    options.all ||
     options.compile ||
     options.edits !== null ||
     options.devFlags !== null ||
@@ -981,7 +984,7 @@ function bisectRoute(options: CliRunOptions): { route: string } | { error: strin
     return {
       error:
         `"next-leak bisect" measures one route per version; ` +
-        `--attribute, --write-config, --self-check, --fail-on, --json, --markdown, --compare, --compile, --edits and --server do not apply`,
+        `--attribute, --write-config, --self-check, --fail-on, --json, --markdown, --compare, --only-regressions, --budget, --all, --compile, --edits and --server do not apply`,
     };
   }
   if ((options.repeat ?? 1) > 1) {

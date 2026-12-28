@@ -59,6 +59,25 @@ describe("judgeAnswers", () => {
     expect(verdicts[0]?.reason).toContain("sample params");
   });
 
+  it("fails a bare prefix that breaks instead of answering 404", () => {
+    expect(judgeAnswers([{ ...answer("/docs/[[...slug]]", 500), requestPath: "/docs" }]).map((v) => v.status)).toEqual(["failed"]);
+  });
+
+  it("knows the bare prefix under a base path and with a param in it", () => {
+    const at = (route: string, requestPath: string): PreflightAnswer => ({ ...answer(route, 404), requestPath });
+    const statuses = (basePath: string, answers: PreflightAnswer[]) => judgeAnswers(answers, basePath).map((v) => v.status);
+    expect(
+      statuses("/docs", [at("/[[...slug]]", "/docs"), at("/[[...slug]]", "/docs/?q=1"), at("/[[...slug]]", "/docs/intro")])
+    ).toEqual(["skipped", "skipped", "failed"]);
+    expect(
+      statuses("", [
+        at("/[lang]/docs/[[...slug]]", "/en/docs"),
+        at("/[lang]/docs/[[...slug]]", "/en/docs/intro"),
+        at("/[lang]/docs/[[...slug]]", "/en/blog"),
+      ])
+    ).toEqual(["skipped", "failed", "failed"]);
+  });
+
   it("says a route redirecting to its own path redirects to itself, without advice to measure it", () => {
     const [verdict] = judgeAnswers([answer("/icon.png", 307, { location: "/icon.png" }), answer("/", 200)]);
     expect(verdict?.status).toBe("skipped");

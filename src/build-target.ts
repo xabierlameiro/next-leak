@@ -1,5 +1,6 @@
 import { access, readFile, readdir } from "node:fs/promises";
 import path from "node:path";
+import { parseSource, setsBoolean } from "./scan/ast.js";
 import { TargetError } from "./target.js";
 
 export type ValidatedBuildTarget = {
@@ -48,8 +49,10 @@ async function usesWorkerThreads(appDir: string): Promise<boolean> {
     if (!(await exists(file))) {
       continue;
     }
-    const source = await readFile(file, "utf8");
-    if (/workerThreads\s*:\s*true/.test(source)) {
+    // Parsed rather than searched: a commented-out setting is not set. A config
+    // that does not parse fails the build with Next's own message.
+    const parsed = parseSource(await readFile(file, "utf8"), file);
+    if (parsed.ok && setsBoolean(parsed.program, "workerThreads", true)) {
       return true;
     }
   }
