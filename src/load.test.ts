@@ -294,7 +294,9 @@ describe("a list of paths", () => {
       paths: ["/docs/a", "/docs/b", "/docs/c%20d"],
     });
 
-    expect(result.sent).toBe(30);
+    // Not `sent`: autocannon leaves it out in a worker thread, which is where
+    // Stryker runs this suite, and one failing test stops the whole run.
+    expect(result.ok2xx).toBe(30);
     expect(Object.fromEntries(counts)).toEqual({ "/docs/a": 10, "/docs/b": 10, "/docs/c%20d": 10 });
   });
 
