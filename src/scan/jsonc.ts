@@ -16,8 +16,8 @@ function blockCommentEnd(text: string, start: number): number {
   return end === -1 ? text.length : end + 2;
 }
 
-/** Drops comments, keeping string literals untouched. */
-function stripComments(text: string): string {
+/** Drops comments and trailing commas, keeping string literals untouched. */
+function toJson(text: string): string {
   let out = "";
   let index = 0;
   while (index < text.length) {
@@ -32,6 +32,8 @@ function stripComments(text: string): string {
     } else if (char === "/" && next === "*") {
       index = blockCommentEnd(text, index);
     } else {
+      // Outside a string a comma here is a separator: a string would end in a quote.
+      if (char === "}" || char === "]") out = out.trimEnd().replace(/,$/, "");
       out += char;
       index += 1;
     }
@@ -41,9 +43,9 @@ function stripComments(text: string): string {
 
 /** Parses JSON with comments and trailing commas, as tsconfig allows. Returns null when it is not JSON. */
 export function parseJsonc(text: string): unknown {
-  const out = stripComments(text);
+  const out = toJson(text);
   try {
-    return JSON.parse(out.replace(/^\uFEFF/, "").replace(/,(\s*[}\]])/g, "$1"));
+    return JSON.parse(out.replace(/^\uFEFF/, ""));
   } catch {
     return null;
   }

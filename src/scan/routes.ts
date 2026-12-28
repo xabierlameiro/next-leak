@@ -10,11 +10,14 @@ export type Entry = { file: string; route: string; kind: "app" | "pages"; root: 
 
 const isGroup = (segment: string): boolean => /^\(.*\)$/.test(segment);
 
+/** `_lib` is a private folder and `(.)photo` an intercepting route: no URL serves what is under them. */
+const hasNoUrl = (segment: string): boolean => segment.startsWith("_") || /^\(\.{1,3}\)/.test(segment);
+
 /** The route an `app/` file serves, or null when the file is not a page or route handler. */
 export function appRoute(appRoot: string, file: string): string | null {
   const relative = path.relative(appRoot, file).split(path.sep);
   const base = relative.pop() ?? "";
-  if (!APP_ENTRY.test(base)) return null;
+  if (!APP_ENTRY.test(base) || relative.some(hasNoUrl)) return null;
   const segments = relative.filter((segment) => !isGroup(segment) && !segment.startsWith("@"));
   return `/${segments.join("/")}`;
 }
@@ -101,33 +104,56 @@ export function readMatcher(program: Node): Matcher {
 
 const isWordChar = (char: string | undefined): boolean => char !== undefined && /\w/.test(char);
 
-/** Removes a trailing `/:name`, with an optional `*`, `+` or `?`, from a route pattern. */
-function stripParamSuffix(pattern: string): string {
+/** How many segments a trailing `/:name` stands for, by its modifier. */
+const PARAM_SEGMENTS: Record<string, { min: number; max: number }> = {
+  "": { min: 1, max: 1 },
+  "?": { min: 0, max: 1 },
+  "+": { min: 1, max: Infinity },
+  "*": { min: 0, max: Infinity },
+};
+
+type Split = { prefix: string; min: number; max: number };
+
+/** Splits a trailing `/:name`, with an optional `*`, `+` or `?`, off a route pattern. */
+function splitParamSuffix(pattern: string): Split | null {
   let end = pattern.length;
-  if ("*+?".includes(pattern[end - 1] ?? "")) end -= 1;
+  const last = pattern[end - 1] ?? "";
+  const modifier = "*+?".includes(last) ? last : "";
+  end -= modifier.length;
   let start = end;
   while (start > 0 && isWordChar(pattern[start - 1])) start -= 1;
-  if (start === end || pattern[start - 1] !== ":" || !/[A-Za-z_]/.test(pattern[start] as string)) return pattern;
-  const colon = start - 1;
-  return pattern.slice(0, colon > 0 && pattern[colon - 1] === "/" ? colon - 1 : colon);
+  if (start === end || !/[A-Za-z_]/.test(pattern[start] as string)) return null;
+  if (pattern[start - 1] !== ":" || pattern[start - 2] !== "/") return null;
+  return { prefix: pattern.slice(0, start - 2), ...(PARAM_SEGMENTS[modifier] as { min: number; max: number }) };
 }
 
-/** Removes trailing `*` characters and the slash before them. */
-function stripTrailingStars(pattern: string): string {
+/** Splits trailing `*` characters, and the slash before them, off a route pattern. */
+function splitTrailingStars(pattern: string): Split {
   let end = pattern.length;
   while (end > 0 && pattern[end - 1] === "*") end -= 1;
-  if (end === pattern.length) return pattern;
-  return pattern.slice(0, end > 0 && pattern[end - 1] === "/" ? end - 1 : end);
+  if (end === pattern.length) return { prefix: pattern, min: 0, max: 0 };
+  return { prefix: pattern.slice(0, end > 0 && pattern[end - 1] === "/" ? end - 1 : end), min: 0, max: Infinity };
 }
 
-/** Simple prefix match: `/dashboard/:path*` covers /dashboard and everything below it. */
+/**
+ * Whether a matcher pattern covers a static route, or null when the pattern is
+ * more than a path with one parameter at its end and was not evaluated.
+ * `/dashboard/:path*` covers /dashboard and everything below it, `/a/:id` only
+ * the paths one segment below /a.
+ */
 export function patternCovers(pattern: string, route: string): boolean | null {
   if (/[()]/.test(pattern)) return null;
-  const prefix = stripTrailingStars(stripParamSuffix(pattern));
-  if (prefix.includes(":") || prefix.includes("*")) return null;
+  const { prefix, min, max } = splitParamSuffix(pattern) ?? splitTrailingStars(pattern);
+  if (/[:*{}]/.test(prefix)) return null;
   if (pattern === "/") return route === "/";
-  if (prefix === pattern) return route === pattern;
-  return prefix === "" || route === prefix || route.startsWith(`${prefix}/`);
+  if (route !== prefix && !route.startsWith(`${prefix}/`)) return false;
+  const below = route.slice(prefix.length).split("/").filter(Boolean).length;
+  return below >= min && below <= max;
+}
+
+/** Whether some pattern of the matcher is one `patternCovers` cannot evaluate. */
+export function hasUnevaluatedPattern(matcher: Matcher): boolean {
+  return matcher.kind === "patterns" && matcher.patterns.some((pattern) => patternCovers(pattern, "/") === null);
 }
 
 /** A static route of the app a matcher covers, `"all"` when no route is excluded, or null when none is. */
