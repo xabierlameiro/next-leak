@@ -118,8 +118,16 @@ function buildReportText(
 
   if (result.status === "build-failed") {
     lines.push(
-      `  ✖ the build failed for a reason that is not memory (exit ${result.exitCode ?? "?"})`,
-      `      no memory claim is made; the build's own output follows`,
+      ...(result.heapExhausted
+        ? [
+            `  ✖ the build ran out of heap before any static-generation worker ran (exit ${result.exitCode ?? "?"})`,
+            `      no verdict: the curve this command judges is a worker's, and there was none;`,
+            `      the build's own output follows`,
+          ]
+        : [
+            `  ✖ the build failed for a reason that is not memory (exit ${result.exitCode ?? "?"})`,
+            `      no memory claim is made; the build's own output follows`,
+          ]),
       ...securityStopLines(result),
       ...treePeakLines(result),
       "",
