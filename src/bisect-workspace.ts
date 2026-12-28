@@ -40,18 +40,23 @@ export async function packageManagerOf(appDir: string): Promise<PackageManager> 
  * `eslint-config-next`) to one version. Anything else stays as the app has it.
  */
 export function pinNext(packageJson: Record<string, unknown>, version: string): Record<string, unknown> {
+  const released = (name: string): boolean =>
+    name === "next" || name === "eslint-config-next" || name.startsWith("@next/");
+  const pinIn = (deps: object): Record<string, unknown> =>
+    Object.fromEntries(Object.entries(deps).map(([name, range]) => [name, released(name) ? version : range]));
   const pinned: Record<string, unknown> = { ...packageJson };
-  for (const field of ["dependencies", "devDependencies"] as const) {
+  // An override wins over the dependency, so one left as it is installs the
+  // same Next.js for every version of the range.
+  for (const field of ["dependencies", "devDependencies", "overrides", "resolutions"] as const) {
     const deps = packageJson[field];
     if (typeof deps !== "object" || deps === null) {
       continue;
     }
-    pinned[field] = Object.fromEntries(
-      Object.entries(deps as Record<string, string>).map(([name, range]) => [
-        name,
-        name === "next" || name === "eslint-config-next" || name.startsWith("@next/") ? version : range,
-      ])
-    );
+    pinned[field] = pinIn(deps);
+  }
+  const pnpm = packageJson["pnpm"] as { overrides?: unknown } | null | undefined;
+  if (typeof pnpm?.overrides === "object" && pnpm.overrides !== null) {
+    pinned["pnpm"] = { ...pnpm, overrides: pinIn(pnpm.overrides) };
   }
   return pinned;
 }
@@ -112,6 +117,15 @@ export async function prepareWorkspace(options: WorkspaceOptions): Promise<Works
   const installed = await exec(install.command, install.args, dir);
   if (installed.code !== 0) {
     return { ok: false, dir, stage: "install", reason: lastLines(installed.output) };
+  }
+  const got = await installedNext(dir);
+  if (got !== null && got !== options.version) {
+    return {
+      ok: false,
+      dir,
+      stage: "install",
+      reason: `${manager} installed next ${got}: something in the app (an override, a pnpm-workspace.yaml) fixes its version`,
+    };
   }
 
   if (!build) {
@@ -180,6 +194,18 @@ async function readyFor(dir: string, version: string, build: boolean): Promise<b
     return marker.version === version && (marker.built === true || !build);
   } catch {
     return false;
+  }
+}
+
+/** The version of `next` in a workspace, or null when it cannot be read. */
+async function installedNext(dir: string): Promise<string | null> {
+  try {
+    const manifest = JSON.parse(await readFile(path.join(dir, "node_modules", "next", "package.json"), "utf8")) as {
+      version?: unknown;
+    };
+    return typeof manifest.version === "string" ? manifest.version : null;
+  } catch {
+    return null;
   }
 }
 

@@ -12,11 +12,14 @@ export function parseRange(
   example = "16.4.2..16.4.3"
 ): VersionRange | string {
   const parts = text.split("..");
-  const [good, bad] = parts;
-  if (parts.length !== 2 || good === undefined || bad === undefined) {
+  const [from, to] = parts;
+  if (parts.length !== 2 || from === undefined || to === undefined) {
     return `"${text}" is not a range — write it as <good>..<bad>, e.g. ${example}`;
   }
-  if (semver.valid(good) === null || semver.valid(bad) === null) {
+  // As the registry writes them: `v16.4.2` is valid to semver and no version there.
+  const good = semver.valid(from);
+  const bad = semver.valid(to);
+  if (good === null || bad === null) {
     return `"${text}" needs two exact ${product} versions, e.g. ${example}`;
   }
   if (!semver.lt(good, bad)) {

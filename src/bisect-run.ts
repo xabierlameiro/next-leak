@@ -174,6 +174,20 @@ export function judgementOf(route: RouteReport | undefined): { judgement: Judgem
   return { judgement: "good", detail: `${verdict} (${rate})` };
 }
 
+/**
+ * What a run says about the route being bisected. `--routes /blog` measures
+ * `/blog/[slug]` too, and its verdict says nothing about `/blog`, however
+ * `/blog` itself came out.
+ */
+export function judgeRoute(routes: readonly RouteReport[], named: string): ReturnType<typeof judgementOf> {
+  const route = named.replace(/\/+$/, "") || "/";
+  const under = routes.filter((report) => report.route.startsWith(`${route}/`)).map((report) => report.route);
+  const report = routes.find((entry) => entry.route === route);
+  return report === undefined && under.length > 0
+    ? { judgement: "skip", detail: `${route} is not a route; name one under it, e.g. --routes ${under[0]}` }
+    : judgementOf(report);
+}
+
 /** Searches the range for the first Next.js version where the route leaks. */
 export async function runBisect(
   options: BisectRunOptions,
@@ -257,7 +271,7 @@ export async function runBisect(
         ...(options.signal !== undefined && { signal: options.signal }),
         onProgress: (message) => progress(`next ${version}: ${message}`),
       });
-      const result = judgementOf(report.routes.find((route) => route.status !== "skipped") ?? report.routes[0]);
+      const result = judgeRoute(report.routes, options.route);
       progress(`next ${version}: ${result.judgement} — ${result.detail}`);
       return result;
     } catch (cause) {
