@@ -169,7 +169,8 @@ const RAW_SIGNATURES: unknown[] = [
   {
     id: "proxy-fetch-abort-listener-cycle",
     title: "a fetch with an AbortSignal from proxy/middleware keeps its abort listener",
-    // Reported from 15.4; measured on 16.3.5 and 16.4.0-canary.29. No release with a fix yet.
+    // Reported from 15.4; measured on 16.3.5, 16.4.0-canary.29 and 16.5.3.
+    // Fixed on undici main (nodejs/undici#6260), not in a release yet, so no Node version has it.
     nextRange: ">=15.4.0 <16.6.0",
     cause:
       "undici registers an abort listener for each Request and releases it through a " +

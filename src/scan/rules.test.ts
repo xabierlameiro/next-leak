@@ -24,12 +24,11 @@ describe("rule catalog", () => {
     for (const rule of ACTIVE_RULES) expect(rule.measuredCase?.synthetic).toBe(false);
   });
 
-  it("cites the synthetic reproductions for the collection candidate", () => {
+  it("cites the app the collection candidate was measured on, and keeps it a candidate", () => {
     const rule = RULES.find((entry) => entry.id === "module-collection-only-added");
     expect(rule?.status).toBe("candidate");
-    expect(rule?.measuredCase?.synthetic).toBe(true);
-    expect(rule?.measuredCase?.where).toContain("e2e-app");
-    expect(rule?.measuredCase?.where).toContain("user-code-leak");
+    expect(rule?.measuredCase?.synthetic).toBe(false);
+    expect(rule?.measuredCase?.where).toContain("data-table-filters");
   });
 });
 

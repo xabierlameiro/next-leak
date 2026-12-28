@@ -59,12 +59,18 @@ export function formatScan(report: ScanReport, view: { discoveredAs: string | nu
   return out.join("\n");
 }
 
-/** Every rule with every field; candidates are marked as pending measurement. */
+function statusLabel(rule: ScanRule): string {
+  if (rule.status === "active") return "  [active]";
+  const pending = rule.measuredCase === null || rule.measuredCase.synthetic;
+  return `  [candidate: ${pending ? "pending measurement, " : ""}never applied by default]`;
+}
+
+/** Every rule with every field; candidates say whether a real measurement is pending. */
 export function formatRules(rules: ScanRule[] = RULES): string {
   return rules
     .map((rule) => {
       const lines = [
-        `${rule.id}${rule.status === "candidate" ? "  [candidate: pending measurement, never applied by default]" : "  [active]"}`,
+        `${rule.id}${statusLabel(rule)}`,
         `  title: ${rule.title}`,
         `  pattern: ${rule.pattern}`,
         `  reason: ${rule.reason}`,

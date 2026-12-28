@@ -224,7 +224,8 @@ describe("runScan", () => {
     }
     expect(outcome.stdout).toContain("pending measurement");
     expect(outcome.stdout).toContain("vercel/next.js#84884");
-    expect(outcome.stdout).toContain("SYNTHETIC");
+    expect(outcome.stdout).toContain("module-collection-only-added  [candidate: never applied by default]");
+    expect(outcome.stdout).toContain("interval-never-cleared  [candidate: pending measurement, never applied by default]");
   });
 
   it("--json prints one document and nothing else", async () => {

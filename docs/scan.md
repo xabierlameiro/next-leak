@@ -113,8 +113,8 @@ Active rules each have a measured case that is not synthetic.
 ## Candidates
 
 Candidates are patterns that look like retention but have no real measurement
-behind them. They are never applied by default. `--candidates` lists their
-matches in a separate section, `candidates (not measured)`, which never counts
+behind them, or match too much harmless code to be on by default. They are
+never applied by default. `--candidates` lists their matches in a separate section, `candidates (not measured)`, which never counts
 toward `--fail-on`, the exit code or the "none of the rules applies" message.
 
 ### `module-collection-only-added`
@@ -125,9 +125,11 @@ toward `--fail-on`, the exit code or the "none of the rules applies" message.
   from (`delete`, `clear`, `shift`, `pop`, `splice`, a `length` assignment).
 - **Reason:** a collection that lives as long as the process and only grows
   retains what each request adds.
-- **Measured case:** SYNTHETIC reproductions only: the `/leaky` route of
-  `src/__fixtures__/e2e-app` and `/api/leaky` in `docs/reports/user-code-leak`,
-  both written for next-leak.
+- **Measured case:** `apps/web/src/app/api/builder/cache.ts` of
+  openstatusHQ/data-table-filters at b3a6201, in a minimal app (see
+  [real-apps.md](real-apps.md#fixes-sent-upstream)). `/api/builder` +23.01 MB per
+  1000 requests; +0.22 and stable with the fix merged upstream. Not synthetic.
+  It stays a candidate because of the false positives below.
 - **False positives:** a bounded cache with a size limit or eviction elsewhere;
   a collection filled once at startup.
 - **Fix:** bound it, or key it by something that repeats.
