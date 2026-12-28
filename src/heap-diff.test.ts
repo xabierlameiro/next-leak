@@ -571,6 +571,43 @@ describe("new nodes of one kind", () => {
     expect(diff.newNodes.map((finding) => finding.retainedBytes)).toEqual([120 * KB, 20 * KB]);
   });
 
+  /** Stores whose entries look the same, each entry reachable only through its store. */
+  function storesOf(sizes: number[][]) {
+    const root = makeNode({ id: 1, type: "synthetic", name: "(GC roots)" });
+    const stores = sizes.map((_, index) => makeNode({ id: 2 + index, name: "Store", retainedSize: 60 * KB }));
+    const entries = stores.flatMap((store, at) =>
+      (sizes[at] ?? []).map((size, index) => {
+        const entry = makeNode({ id: 100 * (at + 1) + index, name: "Entry", retainedSize: size * KB });
+        entry.dominatorNode = store;
+        link(store, entry, index, "element");
+        return entry;
+      })
+    );
+    const baseline = summarizeBaseline(makeHeap([root, ...stores]), OPTIONS);
+    return diffAgainstBaseline(baseline, makeHeap([root, ...stores, ...entries]), OPTIONS).newNodes;
+  }
+
+  it("keeps two stores apart when each holds enough to be reported", () => {
+    // The larger entry sits in the smaller store: summed together, all of it
+    // was credited there.
+    expect(storesOf([[90, 30], [80, 80, 80]])).toMatchObject([
+      { retainedBytes: 240 * KB, alike: { count: 3, largestBytes: 80 * KB }, nodeId: 200 },
+      { retainedBytes: 120 * KB, alike: { count: 2, largestBytes: 90 * KB }, nodeId: 100 },
+    ]);
+  });
+
+  it("folds many holders into one finding even when each is over the threshold", () => {
+    expect(storesOf(Array.from({ length: 50 }, () => [110]))).toMatchObject([
+      { retainedBytes: 5500 * KB, alike: { count: 50, largestBytes: 110 * KB } },
+    ]);
+  });
+
+  it("still folds holders too small to stand alone", () => {
+    expect(storesOf([[60], [50], [40]])).toMatchObject([
+      { retainedBytes: 150 * KB, alike: { count: 3, largestBytes: 60 * KB } },
+    ]);
+  });
+
   it("does not sum a node into the new node that already holds it", () => {
     const { root, cache, list, entries, baseline } = scenario();
     const [outer, inner] = entries;
