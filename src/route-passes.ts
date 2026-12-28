@@ -543,8 +543,9 @@ function clock(context: MeasurementContext): () => number {
  * what is left of the budget, and what it really took is spent from it.
  *
  * A confirmation that fails to measure is a lost bonus, not a finding: the
- * first pass is kept. One that runs out of heap is the stronger evidence and is
- * what gets reported.
+ * first pass is kept. So is one that was interrupted or ran out of heap before
+ * its first cycle, which come back as `skipped`. One that runs out of heap
+ * later is the stronger evidence and is what gets reported.
  */
 async function confirmBorderline(
   context: MeasurementContext,
@@ -609,7 +610,7 @@ async function confirmBorderline(
   if (confirmation.budgeted) {
     budget.remainingMs -= clock(context)() - started;
   }
-  if (second.status === "failed") {
+  if (second.status === "failed" || second.status === "skipped") {
     context.progress(`confirmation of ${label} did not measure — keeping the first pass`);
     return first;
   }
@@ -789,8 +790,14 @@ async function settleDisagreement(
  * repetitions were run to find. When they disagree the honest report is that
  * the measurement did not settle, which is what `inconclusive` means and what
  * already routes to re-measurement and away from issue drafts.
+ *
+ * A skipped pass took no measurement (a Ctrl+C, a heap gone before the first
+ * cycle), so it has no say while another pass did measure. The verdict is then
+ * marked unconfirmed: it rests on fewer passes than were asked for.
  */
-export function aggregateRepetitions(passes: readonly RouteReport[]): RouteReport {
+export function aggregateRepetitions(all: readonly RouteReport[]): RouteReport {
+  const ran = all.filter((pass) => pass.status !== "skipped");
+  const passes = ran.length === 0 ? all : ran;
   const first = passes[0];
   if (first === undefined) {
     return { route: "", status: "failed", reason: "no repetition produced a result" };
@@ -810,10 +817,14 @@ export function aggregateRepetitions(passes: readonly RouteReport[]): RouteRepor
     growthPer1000Requests: (pass.trend.growthPerCycle / pass.requestsPerCycle) * 1000,
   }));
   const verdicts = [...new Set(repetitions.map((entry) => entry.verdict))];
-  const winner = measured[0];
-  if (winner === undefined) {
+  const [best] = measured;
+  if (best === undefined) {
     return first;
   }
+  const winner =
+    ran.length === all.length
+      ? best
+      : { ...best, unconfirmed: `${all.length - ran.length} of ${all.length} repetitions took no measurement` };
   if (verdicts.length === 1) {
     return { ...winner, repetitions };
   }

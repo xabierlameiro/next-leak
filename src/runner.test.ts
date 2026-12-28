@@ -2080,6 +2080,7 @@ describe("aggregateRepetitions", () => {
       measuredRoute("leak", 3 * MB),
     ]);
     if (aggregate.status !== "measured") throw new Error("expected a measured route");
+    expect(aggregate).not.toHaveProperty("unconfirmed");
     expect(aggregate.trend.verdict).toBe("leak");
     expect(aggregate.confidence.supersededVerdict).toBeUndefined();
     expect(aggregate.repetitions).toEqual([
