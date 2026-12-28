@@ -3446,6 +3446,25 @@ describe("measuring on next dev", () => {
     expect(report.prerender).toBeUndefined();
   });
 
+  it("requests the routes under the base path of the app's next.config", async () => {
+    const appDir = await devApp();
+    const loader = path.join(appDir, "node_modules", "next", "dist", "server", "config.js");
+    await mkdir(path.dirname(loader), { recursive: true });
+    await writeFile(loader, `exports.default = async () => ({ basePath: "/docs", trailingSlash: true });`);
+    const requested: string[] = [];
+    await runMeasurement(
+      { appDir, bootstrapPath: "/fake/bootstrap.js", dev: true },
+      {
+        ...makeDeps([]),
+        ritual: async (options) => {
+          requested.push(options.route);
+          return ritualResult(options.route, [29 * MB, 31 * MB, 33 * MB, 35 * MB]);
+        },
+      }
+    );
+    expect(requested).toEqual(["/docs/", "/docs/dynamic/"]);
+  });
+
   it("leaves a server run unmarked and on its standalone server", async () => {
     const appDir = await makeAppDir({ "/page": "app/page.js" });
     let dev: unknown = "unset";

@@ -180,7 +180,7 @@ export function judgementOf(route: RouteReport | undefined): { judgement: Judgem
  * `/blog` itself came out.
  */
 export function judgeRoute(routes: readonly RouteReport[], named: string): ReturnType<typeof judgementOf> {
-  const route = named.replace(/\/+$/, "") || "/";
+  const route = `/${named.split("/").filter(Boolean).join("/")}`;
   const under = routes.filter((report) => report.route.startsWith(`${route}/`)).map((report) => report.route);
   const report = routes.find((entry) => entry.route === route);
   return report === undefined && under.length > 0

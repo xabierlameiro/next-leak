@@ -47,6 +47,36 @@ describe("extractChunkModules", () => {
     expect(modules.size).toBe(2);
   });
 
+  it("tells apart the modules scope hoisting merged into one factory", () => {
+    // `a.s([exports], id)` closes each module; the first mapped token is b's.
+    const code = 'module.exports=[1,()=>{one()},30,40,50,a=>{b1();c();b2();a.s(["f",0,b2],40);x();a.s(["g",0,x],30)},60,z=>{last()}]';
+    const names = ["one()", "b1()", "c()", "b2()", "x()", "last()"];
+    const source = [0, 1, 2, 1, 2, 0];
+    let column = 0;
+    let previous = 0;
+    const mappings = names
+      .map((name, index) => {
+        const at = code.indexOf(name);
+        const out = segment([at - column, (source[index] as number) - previous, 0, 0]);
+        column = at;
+        previous = source[index] as number;
+        return out;
+      })
+      .join(",");
+    const modules = extractChunkModules(code, { version: 3, sources: ["one", "b", "x"], mappings });
+    // 50 registers nothing: it is left out, not given a neighbour's source.
+    expect([...modules]).toEqual([[1, "one"], [30, "x"], [40, "b"], [60, "one"]]);
+  });
+
+  it("does not give the first id of a merged factory that opens a chunk its first source", () => {
+    const code = 'module.exports=[30,40,a=>{b();a.s(["f",0,b],40);x();a.s(["g",0,x],30)}]';
+    const b = code.indexOf("b()");
+    const x = code.indexOf("x()");
+    const mappings = [segment([b, 0, 0, 0]), segment([x - b, 1, 0, 0])].join(",");
+    const modules = extractChunkModules(code, { version: 3, sources: ["b", "x"], mappings });
+    expect([...modules]).toEqual([[30, "x"], [40, "b"]]);
+  });
+
   it("ignores non-Turbopack chunks", () => {
     expect(extractChunkModules("export default 42;", makeMap()).size).toBe(0);
   });

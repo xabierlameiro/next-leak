@@ -14,6 +14,7 @@ import {
   resolveRoutePath,
   type RouteRequest,
 } from "./route-config.js";
+import { servedPath } from "./route-guidance.js";
 import { filterRoutes, freePort, skipReason } from "./runner.js";
 import { readNextVersion } from "./signatures.js";
 import { terminalSafe } from "./terminal-text.js";
@@ -178,6 +179,7 @@ export async function plan(
   if (options.routeFilter !== undefined && options.routeFilter.length > 0) {
     discovered = filterRoutes(discovered, options.routeFilter, progress);
   }
+  const served = { routes: { basePath: target.basePath ?? "" }, trailingSlash: target.trailingSlash };
   const result: Plan = { routes: [], skipped: [], headers: config.headers };
   for (const route of compileOrder(discovered)) {
     const resolved = resolveRoutePath(route.path, config);
@@ -188,7 +190,7 @@ export async function plan(
       const request = requestFor(route.path, config);
       result.routes.push({
         route,
-        requestPath: probeRequestPath(resolved),
+        requestPath: servedPath(probeRequestPath(resolved), served),
         ...(request !== undefined && { request }),
       });
     }

@@ -16,6 +16,8 @@ export type ModuleContext = {
   program: Node;
   /** True for the proxy or middleware file of the app. */
   isProxy: boolean;
+  /** Names the module imports from local modules that are axios or an instance of it. */
+  importedAxios?: ReadonlySet<string>;
 };
 
 export type RawFinding = { line: number; column: number };
@@ -114,9 +116,18 @@ const perfEntriesUncleared: Matcher = ({ program }) => {
   return cleared ? [] : [...marks.values()].map(at);
 };
 
+/** `axios.create(...)`, on axios or on an instance. */
+export function isAxiosCreate(node: Node, names: ReadonlySet<string>): boolean {
+  if (node.type !== "CallExpression") return false;
+  const callee = node.callee as Node;
+  if (callee.type !== "MemberExpression" || propertyName(callee) !== "create") return false;
+  const object = identifierName(callee.object);
+  return object !== null && names.has(object);
+}
+
 /** Names bound to axios itself and to instances made by axios.create. */
-function axiosBindings(program: Node): Set<string> {
-  const names = new Set<string>();
+export function axiosBindings(program: Node, imported: ReadonlySet<string> = new Set()): Set<string> {
+  const names = new Set<string>(imported);
   for (const statement of bodyOf(program)) {
     if (statement.type === "ImportDeclaration" && stringValue(statement.source) === "axios") {
       for (const specifier of (statement.specifiers as Node[]) ?? []) {
@@ -131,11 +142,7 @@ function axiosBindings(program: Node): Set<string> {
     if (node.type !== "VariableDeclarator") return;
     const init = node.init as Node | null | undefined;
     const id = identifierName(node.id);
-    if (id === null || !isNode(init) || init.type !== "CallExpression") return;
-    const callee = init.callee as Node;
-    if (callee.type === "MemberExpression" && callee.object && identifierName(callee.object) !== null && names.has(identifierName(callee.object) as string) && propertyName(callee) === "create") {
-      names.add(id);
-    }
+    if (id !== null && isNode(init) && isAxiosCreate(init, names)) names.add(id);
   });
   return names;
 }
@@ -166,8 +173,8 @@ function hasSignalProperty(argument: unknown): boolean {
   });
 }
 
-function axiosSignalCalls(program: Node): Node[] {
-  const names = axiosBindings(program);
+function axiosSignalCalls(program: Node, imported: ReadonlySet<string> | undefined): Node[] {
+  const names = axiosBindings(program, imported);
   if (names.size === 0) return [];
   const calls: Node[] = [];
   walk(program, (node) => {
@@ -177,7 +184,8 @@ function axiosSignalCalls(program: Node): Node[] {
   return calls;
 }
 
-const axiosSignalInProxy: Matcher = ({ program, isProxy }) => (isProxy ? axiosSignalCalls(program).map(at) : []);
+const axiosSignalInProxy: Matcher = ({ program, isProxy, importedAxios }) =>
+  isProxy ? axiosSignalCalls(program, importedAxios).map(at) : [];
 
 const ADDERS = new Set(["set", "add", "push", "unshift"]);
 const REMOVERS = new Set(["delete", "clear", "shift", "pop", "splice"]);
@@ -229,10 +237,25 @@ function declaredBy(statement: unknown): string[] {
   return ((statement.declarations as Node[]) ?? []).flatMap((item) => boundNames(item.id));
 }
 
+const namesOfFunction = new WeakMap<Node, Set<string>>();
+
+/** A function's parameters and every `var` in it: those belong to the whole function, however deep the block. */
+function functionNames(scope: Node): Set<string> {
+  const known = namesOfFunction.get(scope);
+  if (known !== undefined) return known;
+  const names = new Set(((scope.params as unknown[]) ?? []).flatMap(boundNames));
+  walk(scope, (node, ancestors) => {
+    if (node.type !== "VariableDeclaration" || node.kind !== "var") return;
+    if (ancestors.findLast(isFunctionNode) === scope) for (const name of declaredBy(node)) names.add(name);
+  });
+  namesOfFunction.set(scope, names);
+  return names;
+}
+
 /** Whether a scope between the module and the node declares `name` again, so the node means that one. */
 function isShadowed(name: string, ancestors: Node[]): boolean {
   return ancestors.some((scope) => {
-    if (isFunctionNode(scope)) return ((scope.params as unknown[]) ?? []).flatMap(boundNames).includes(name);
+    if (isFunctionNode(scope)) return functionNames(scope).has(name);
     if (scope.type === "BlockStatement") return ((scope.body as unknown[]) ?? []).flatMap(declaredBy).includes(name);
     if (scope.type === "SwitchStatement") {
       return (scope.cases as Node[]).flatMap((entry) => entry.consequent as unknown[]).flatMap(declaredBy).includes(name);
@@ -377,9 +400,9 @@ function signalSource(call: Node): string | null {
   return null;
 }
 
-const abortSignalPerRequestProxy: Matcher = ({ program, isProxy }) => {
+const abortSignalPerRequestProxy: Matcher = ({ program, isProxy, importedAxios }) => {
   if (!isProxy) return [];
-  const names = axiosBindings(program);
+  const names = axiosBindings(program, importedAxios);
   const found: Node[] = [];
   const insideAxios: Array<[number, number]> = [];
   // Per axios call: the variable its signal comes from and the functions that can see it.

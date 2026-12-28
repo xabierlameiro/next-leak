@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { readAliases } from "./aliases.js";
 import { parseJsonc } from "./jsonc.js";
-import { appRoute, patternCovers } from "./routes.js";
+import { appRoute, metadataRoute, patternCovers } from "./routes.js";
 import { scanApp, type Finding } from "./scan.js";
 
 const dirs: string[] = [];
@@ -274,5 +274,122 @@ describe("matchers", () => {
           "export async function proxy() { const c = new AbortController(); await fetch('/', { signal: c.signal }); }"
       )
     ).toBe(1);
+  });
+});
+
+// Read off the app-paths-manifest of a Next 16.5.3 build.
+describe("metadata files", () => {
+  const MANY = "export async function generateImageMetadata() {}\nexport async function generateSitemaps() {}";
+  it.each([
+    ["blog/opengraph-image.jsx", "", "/blog/opengraph-image"],
+    ["(shop)/cart/opengraph-image.jsx", "", "/cart/opengraph-image-1lspd2"],
+    ["p/[slug]/twitter-image.js", "", "/p/[slug]/twitter-image"],
+    ["icon.js", "", "/icon"],
+    ["blog/icon2.js", "", "/blog/icon2"],
+    ["apple-icon.tsx", "", "/apple-icon"],
+    ["img/opengraph-image.jsx", MANY, "/img/opengraph-image/[__metadata_id__]"],
+    ["img/icon.tsx", "const generateImageMetadata = f;\nexport { generateImageMetadata };", "/img/icon/[__metadata_id__]"],
+    ["sitemap.ts", "", "/sitemap.xml"],
+    ["(shop)/sitemap.ts", "", "/sitemap.xml"],
+    ["many/sitemap.js", MANY, "/many/sitemap/[__metadata_id__]"],
+    ["robots.ts", "", "/robots.txt"],
+    ["manifest.ts", "", "/manifest.webmanifest"],
+    ["blog/robots.ts", "", null],
+    ["_lib/icon.tsx", "", null],
+    ["blog/icons.tsx", "", null],
+    ["opengraph-image.png", "", null],
+  ])("%s is served at its own route", (file, text, route) => {
+    expect(metadataRoute("/x/app", `/x/app/${file}`, () => text)).toBe(route);
+  });
+
+  it("are named by a finding, without the layouts of a page", async () => {
+    const report = await scan({
+      "app/layout.tsx": LEAK,
+      "app/blog/opengraph-image.tsx": LEAK,
+      "app/page.tsx": PAGE,
+    });
+    expect(report.findings.map(({ file, routes }) => [file, routes])).toEqual([
+      ["app/blog/opengraph-image.tsx", ["/blog/opengraph-image"]],
+      ["app/layout.tsx", ["/"]],
+    ]);
+    expect(report.findings[0]?.command).toBe("npx next-leak . --routes /blog/opengraph-image");
+  });
+
+  it("are not the route that confirms a finding in the proxy", async () => {
+    const report = await scan({
+      "proxy.ts": LEAK,
+      "app/icon.tsx": PAGE,
+      "app/dashboard/page.tsx": PAGE,
+    });
+    expect(report.findings[0]?.command).toContain("--routes /dashboard");
+  });
+});
+
+describe("an axios instance made in another module", () => {
+  const CALL = (name: string) => `export async function proxy(r) { await ${name}.get("/x", { signal: r.signal }); }`;
+  const MAKE = `import axios from "axios";\n`;
+  it.each([
+    ["a named export", `import { api } from "./lib/http";\n${CALL("api")}`, { "lib/http.ts": `${MAKE}export const api = axios.create();` }],
+    ["a renamed one", `import { api as a } from "./lib/http";\n${CALL("a")}`, { "lib/http.ts": `${MAKE}const x = axios.create();\nexport { x as api };` }],
+    ["a default export", `import api from "./lib/http";\n${CALL("api")}`, { "lib/http.ts": `${MAKE}export default axios.create();` }],
+    ["a default export by name", `import api from "./lib/http";\n${CALL("api")}`, { "lib/http.ts": `${MAKE}const x = axios.create();\nexport default x;` }],
+    [
+      "one behind an index",
+      `import { api, other } from "./lib";\n${CALL("other")}`,
+      {
+        "lib/index.ts": `export * from "./http";\nexport { default as other } from "./http";`,
+        "lib/http.ts": `import base from "./axios";\nexport default base.create();`,
+        "lib/axios.ts": `${MAKE}export default axios;`,
+      },
+    ],
+    [
+      "one behind export *",
+      `import { api } from "./lib";\n${CALL("api")}`,
+      { "lib/index.ts": `export * from "./http";`, "lib/http.ts": `${MAKE}export const api = axios.create();` },
+    ],
+  ])("is seen as %s", async (_, proxy, files) => {
+    const report = await scan({ "proxy.ts": proxy, ...files });
+    expect(report.findings.map(({ rule, file }) => [rule, file])).toEqual([["axios-signal-in-proxy", "proxy.ts"]]);
+  });
+
+  it.each([
+    ["another client", `import { api } from "./lib/http";\n${CALL("api")}`, { "lib/http.ts": `import ky from "ky";\nexport const api = ky.create();` }],
+    ["another export of that module", `import { db } from "./lib/http";\n${CALL("db")}`, { "lib/http.ts": `${MAKE}export const api = axios.create();\nexport const db = connect();` }],
+    ["modules that import each other", `import { api } from "./lib/a";\n${CALL("api")}`, { "lib/a.ts": `export * from "./b";`, "lib/b.ts": `export * from "./a";` }],
+    ["the default export, which export * leaves out", `import api from "./lib";\n${CALL("api")}`, { "lib/index.ts": `export * from "./http";`, "lib/http.ts": `${MAKE}export default axios.create();` }],
+  ])("is not mistaken for %s", async (_, proxy, files) => {
+    expect((await scan({ "proxy.ts": proxy, ...files })).findings).toEqual([]);
+  });
+});
+
+describe("following axios through modules that all import one another", () => {
+  it("visits each a few times, not once per path between them", async () => {
+    const names = Array.from({ length: 40 }, (_, index) => `m${index}`);
+    const files = Object.fromEntries(
+      names.map((name) => [
+        `lib/${name}.ts`,
+        names.map((other) => `export * from "./${other}";`).join("\n") +
+          (name === "m39" ? `\nimport axios from "axios";\nexport const api = axios.create();` : ""),
+      ])
+    );
+    const proxy = `import { api } from "./lib/m0";\nexport const proxy = (r) => api.get("/x", { signal: r.signal });`;
+    expect((await scan({ "proxy.ts": proxy, ...files })).findings).toHaveLength(1);
+  });
+});
+
+describe("a var in a nested block", () => {
+  const module = (body: string) => ({
+    "app/page.tsx": `import "../lib/c";\n${PAGE}`,
+    "lib/c.ts": `const cache = new Map();\nexport function f(k) { ${body} }`,
+  });
+
+  it("belongs to the whole function, so the module's collection is not the one added to", async () => {
+    const found = await candidates("module-collection-only-added", module("if (k) { var cache = new Map(); } cache.set(k, 1);"));
+    expect(found).toEqual([]);
+  });
+
+  it("belongs to its own function only", async () => {
+    const found = await candidates("module-collection-only-added", module("const g = () => { var cache = 1; }; cache.set(k, g);"));
+    expect(found).toHaveLength(1);
   });
 });

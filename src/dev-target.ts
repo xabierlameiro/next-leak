@@ -1,5 +1,6 @@
 import { access, readdir } from "node:fs/promises";
 import path from "node:path";
+import { readDevConfig } from "./dev-config.js";
 import type { AppPathsManifest, PagesManifest } from "./manifests.js";
 import { TargetError } from "./target.js";
 
@@ -10,6 +11,10 @@ export type DevTarget = {
   nextBin: string;
   appPaths: AppPathsManifest;
   pages: PagesManifest;
+  /** From the app's next.config: routes are requested under it. Absent when there is none. */
+  basePath?: string;
+  /** The app sets `trailingSlash: true`. */
+  trailingSlash?: true;
 };
 
 const PAGE_EXTENSIONS = new Set([".js", ".jsx", ".ts", ".tsx", ".mdx"]);
@@ -117,9 +122,12 @@ export async function validateDevTarget(appDir: string): Promise<DevTarget> {
   }
   const appRoot = await firstDir(resolved, ["app", path.join("src", "app")]);
   const pagesRoot = await firstDir(resolved, ["pages", path.join("src", "pages")]);
+  const { basePath, trailingSlash } = await readDevConfig(resolved);
   return {
     appDir: resolved,
     nextBin,
+    ...(basePath !== "" && { basePath }),
+    ...(trailingSlash && { trailingSlash }),
     appPaths: appRoot === null ? {} : await scanApp(appRoot),
     pages: pagesRoot === null ? {} : await scanPages(pagesRoot),
   };

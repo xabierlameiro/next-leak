@@ -64,25 +64,58 @@ export function normalizeSourceMap(raw: unknown): NormalizedSourceMap | null {
   return { sources, lines };
 }
 
-const ID_IN_GAP = /[,[](\d{1,9}),/g;
+/** Not after a quote: `a.s(["f",0,b],id)` lists exports, not modules. */
+const IDS_IN_GAP = /(?<!")[,[](\d{1,9}(?:,\d{1,9})*),/g;
 
 /**
- * Last `,<id>,` (or `[<id>,`) in the generated-only gap before a factory.
+ * Last `,<id>,` (or `[<id>,`) in the generated-only gap before a factory, or
+ * every id of a run: `,7068,2759,9193,a=>` is one factory holding three modules
+ * that scope hoisting merged.
  *
  * A single regex with a negative lookahead (`(?![\s\S]*...)`) expressed this
  * in one line but was quadratic: on a 400 KB gap dense with ids it took ~11 s,
  * so a large minified chunk could hang registry extraction with no output.
  * Scanning forward and keeping the last match is linear.
  */
-function lastModuleIdIn(gap: string): number | null {
-  ID_IN_GAP.lastIndex = 0;
-  let last: number | null = null;
-  let match = ID_IN_GAP.exec(gap);
+function lastModuleIdsIn(gap: string): number[] {
+  IDS_IN_GAP.lastIndex = 0;
+  let last = "";
+  let match = IDS_IN_GAP.exec(gap);
   while (match !== null) {
-    last = Number(match[1]);
-    match = ID_IN_GAP.exec(gap);
+    last = match[1] ?? "";
+    match = IDS_IN_GAP.exec(gap);
   }
-  return last;
+  return last === "" ? [] : last.split(",").map(Number);
+}
+
+/**
+ * Which source each module of a merged factory came from.
+ *
+ * The factory opens with whichever module runs first, so its first mapped token
+ * names one of them and not the one the ids start with. Each module registers
+ * its exports under its own id once its code is written, `a.s(["f",0,b],38676)`,
+ * so the last token mapped before that call belongs to it. A module that
+ * registers nothing is left out: unattributed, not attributed to a neighbour.
+ */
+function collectMergedIds(
+  ids: readonly number[],
+  lineText: string,
+  from: number,
+  line: LineMapping,
+  sources: readonly string[],
+  result: Map<number, string>
+): void {
+  for (const id of ids) {
+    const registered = lineText.indexOf(`],${id})`, from);
+    if (registered === -1 || result.has(id)) {
+      continue;
+    }
+    const token = line.entries.findLast((entry) => entry.column >= from && entry.column < registered);
+    const source = token === undefined ? undefined : sources[token.sourceIndex];
+    if (source !== undefined) {
+      result.set(id, source);
+    }
+  }
 }
 
 /**
@@ -103,7 +136,7 @@ function collectFirstArrayIds(
   result: Map<number, string>
 ): void {
   for (const [lineIndex, lineText] of codeLines.entries()) {
-    const first = /module\.exports ?= ?\[(\d+),/.exec(lineText);
+    const first = /module\.exports ?= ?\[(\d+),(?!\d{1,9},)/.exec(lineText);
     if (first?.[1] === undefined) {
       continue;
     }
@@ -138,9 +171,12 @@ function collectTransitionIds(
     let previousSource: number | null = null;
     for (const entry of mapping.entries) {
       if (entry.sourceIndex !== previousSource) {
-        const id = lastModuleIdIn(lineText.slice(previousColumn, entry.column));
+        const ids = lastModuleIdsIn(lineText.slice(previousColumn, entry.column));
+        const [id] = ids;
         const source = map.sources[entry.sourceIndex];
-        if (id !== null && source !== undefined && !result.has(id)) {
+        if (ids.length > 1) {
+          collectMergedIds(ids, lineText, entry.column, mapping, map.sources, result);
+        } else if (id !== undefined && source !== undefined && !result.has(id)) {
           result.set(id, source);
         }
         previousSource = entry.sourceIndex;

@@ -4,6 +4,11 @@ import { identifierName, isNode, stringValue, type Node } from "./ast.js";
 export const SAMPLE_PARAMS_URL = "https://github.com/xabierlameiro/next-leak#options";
 
 const APP_ENTRY = /^(page|route)\.(tsx|jsx|ts|js)$/;
+/** The metadata files that run code. Next serves each as a route handler of its own. */
+const METADATA_IMAGE = /^((?:icon|apple-icon|opengraph-image|twitter-image)\d?)\.(?:tsx|jsx|ts|js)$/;
+const METADATA_SITEMAP = /^sitemap\.(?:tsx|jsx|ts|js)$/;
+/** These two are only read at the root of `app/`. */
+const METADATA_ROOT = /^(robots|manifest)\.(?:tsx|jsx|ts|js)$/;
 const PAGES_IGNORED = new Set(["_app", "_document", "_error"]);
 
 export type Entry = { file: string; route: string; kind: "app" | "pages"; root: string };
@@ -12,6 +17,44 @@ const isGroup = (segment: string): boolean => /^\(.*\)$/.test(segment);
 
 /** `_lib` is a private folder and `(.)photo` an intercepting route: no URL serves what is under them. */
 const hasNoUrl = (segment: string): boolean => segment.startsWith("_") || /^\(\.{1,3}\)/.test(segment);
+
+/** The hash Next puts on an image's name when a group or slot is above it (`djb2Hash` in shared/lib/hash). */
+function groupSuffix(segments: string[]): string {
+  if (!segments.some((segment) => isGroup(segment) || segment.startsWith("@"))) return "";
+  let hash = 5381;
+  for (const char of `/${segments.join("/")}`) hash = ((hash << 5) + hash + char.charCodeAt(0)) | 0;
+  return `-${(hash >>> 0).toString(36).slice(0, 6)}`;
+}
+
+/** Whether the module makes one image or sitemap per id, which adds a segment for the id. */
+const exportsName = (text: string, name: string): boolean =>
+  new RegExp(String.raw`\bexport\s+(?:async\s+)?(?:function|const|let|var)\s+${name}\b|\bexport\s*\{[^}]*\b${name}\b`).test(text);
+
+/**
+ * The route Next generates for a metadata file (`opengraph-image.tsx`,
+ * `sitemap.ts`, `robots.ts`), or null for any other file. `text` is its source.
+ * Read off a 16.5.3 build: `/blog/opengraph-image`, `/sitemap.xml`,
+ * `/cart/opengraph-image-1lspd2` under `(shop)`, and
+ * `/img/opengraph-image/[__metadata_id__]` with `generateImageMetadata`.
+ */
+export function metadataRoute(appRoot: string, file: string, text: () => string): string | null {
+  const relative = path.relative(appRoot, file).split(path.sep);
+  const base = relative.pop() ?? "";
+  if (relative.some(hasNoUrl)) return null;
+  const parent = relative.filter((segment) => !isGroup(segment) && !segment.startsWith("@"));
+  const at = (...last: string[]): string => `/${[...parent, ...last].join("/")}`;
+  const image = METADATA_IMAGE.exec(base)?.[1];
+  if (image !== undefined) {
+    const name = image + groupSuffix(relative);
+    return exportsName(text(), "generateImageMetadata") ? at(name, "[__metadata_id__]") : at(name);
+  }
+  if (METADATA_SITEMAP.test(base)) {
+    return exportsName(text(), "generateSitemaps") ? at("sitemap", "[__metadata_id__]") : at("sitemap.xml");
+  }
+  const single = relative.length === 0 ? METADATA_ROOT.exec(base)?.[1] : undefined;
+  if (single === undefined) return null;
+  return single === "robots" ? "/robots.txt" : "/manifest.webmanifest";
+}
 
 /** The route an `app/` file serves, or null when the file is not a page or route handler. */
 export function appRoute(appRoot: string, file: string): string | null {
