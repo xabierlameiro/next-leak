@@ -89,6 +89,25 @@ describe("formatBuildReport", () => {
     expect(output).not.toContain("worker rss");
   });
 
+  it("names the heap when the build ran out of it before any worker", () => {
+    const output = formatBuildReport({
+      ...baseResult,
+      status: "build-failed",
+      verdict: null,
+      trend: null,
+      levels: [],
+      workers: [],
+      exitCode: 134,
+      output: "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory",
+    });
+
+    expect(output).toContain("ran out of heap before any static-generation worker ran (exit 134)");
+    expect(output).toContain("no verdict");
+    expect(output).toContain("Reached heap limit");
+    expect(output).not.toContain("not memory");
+    expect(output).not.toContain("no memory claim");
+  });
+
   it("says plainly when there was nothing to measure", () => {
     const output = formatBuildReport({
       ...baseResult,
@@ -379,6 +398,7 @@ describe("a build Next stopped for a security upgrade", () => {
   const stopped: BuildRunResult = {
     ...baseResult,
     status: "build-failed",
+    heapExhausted: false,
     exitCode: 1,
     output:
       "> Build error occurred\nError [SecurityFatalError]: Your version of Next.js is affected by a known security vulnerability.\n",
