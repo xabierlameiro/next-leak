@@ -70,12 +70,12 @@ export function validateRules(raw: unknown): ScanRule[] {
   return rules;
 }
 
-const SYNTHETIC_COLLECTION_CASE: MeasuredCase = {
+const COLLECTION_CASE: MeasuredCase = {
   where:
-    "synthetic reproductions written for next-leak: the /leaky route of src/__fixtures__/e2e-app and /api/leaky in docs/reports/user-code-leak",
-  figures: "a module-level collection that only grows reads as growing on every cycle (SYNTHETIC: planted, not found in an app)",
-  afterFix: "not measured on a real app",
-  synthetic: true,
+    "openstatusHQ/data-table-filters at b3a6201, apps/web/src/app/api/builder/cache.ts, in a minimal app (see docs/real-apps.md)",
+  figures: "/api/builder leak at +23.01 MB per 1000 requests of 100 rows, attributed to cache.ts",
+  afterFix: "stable at +0.22 MB per 1000 requests with the fix merged upstream (at most 100 datasets)",
+  synthetic: false,
 };
 
 const CATALOG: ScanRule[] = [
@@ -126,7 +126,7 @@ const CATALOG: ScanRule[] = [
     pattern:
       "a Map, Set or array declared at module top level that functions in the module add to (set, add, push, unshift) and nothing in the module removes from (delete, clear, shift, pop, splice, length assignment).",
     reason: "A collection that lives as long as the process and only grows retains what each request adds.",
-    measuredCase: SYNTHETIC_COLLECTION_CASE,
+    measuredCase: COLLECTION_CASE,
     falsePositives: [
       "a bounded cache that evicts elsewhere, or by a size limit this scan does not read",
       "a collection filled once at startup",
