@@ -8,9 +8,9 @@ code on every test run. This is how they come out:
 
 | What the route really does | Cases | `leak` | `saturating` | `pressure` | `stable` |
 | --- | --- | --- | --- | --- | --- |
-| Leaks | 29 | 20 | 0 | 4 | 5 |
-| Fills a store that has a ceiling | 12 | 5 | 1 | 4 | 2 |
-| Neither | 4 | 0 | 0 | 3 | 1 |
+| Leaks | 29 | 20 | 4 | 0 | 5 |
+| Fills a store that has a ceiling | 12 | 5 | 2 | 1 | 4 |
+| Neither | 4 | 0 | 2 | 0 | 2 |
 
 - **Nine leaks are not called `leak`.** All nine are one route, the slug route
   of [#97938](https://github.com/vercel/next.js/issues/97938) after its fix,
@@ -19,7 +19,7 @@ code on every test run. This is how they come out:
 - **Five bounded stores are called `leak`.** They are short runs of the
   `use cache` route of [#100492](https://github.com/vercel/next.js/issues/100492),
   whose ceiling (about 340 MB) lies beyond the requests measured. The runs that
-  reach it read `pressure`.
+  reach it read `saturating` or `pressure`.
 - **No route that does neither is called `leak`**, out of four.
 
 These are not validation figures: 42 of the 45 cases come from three issues,

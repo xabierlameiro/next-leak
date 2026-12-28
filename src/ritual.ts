@@ -617,6 +617,7 @@ export async function runRitual(
       abandonAfterMs,
       ...(options.abandonFrom !== undefined && { abandonFrom: options.abandonFrom }),
       ...shape,
+      ...(paths !== undefined && { paths }),
     });
     loadOutcomes.push({
       phase,

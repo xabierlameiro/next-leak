@@ -170,13 +170,13 @@ export function renderIssueMarkdown(route: MeasuredRoute, run: RunReport): strin
 
   // Retention is the claim; the peak is what a container is sized against.
   // A maintainer reading a leak report is better served by both.
-  const retainedHeap = retainedAfterLoad(route.memorySamples);
+  const retained = retainedAfterLoad(route.memorySamples);
   const pressure =
-    retainedHeap === undefined || route.peaks === undefined
+    retained === undefined || route.peaks === undefined
       ? null
       : assessPeakPressure({
           peaks: route.peaks,
-          retainedHeapBytes: retainedHeap,
+          ...retained,
           maxOldSpaceMb: route.maxOldSpaceMb ?? parameters.maxOldSpaceMb,
         });
   const peakSection =
