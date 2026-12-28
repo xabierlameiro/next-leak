@@ -2593,6 +2593,54 @@ describe("confirming a borderline leak from a fresh server", () => {
       expect(progress).toContain("leak / (1/1): ran out of heap at cycle 11");
     });
 
+    it("settles at the larger heap the two passes needed", async () => {
+      const appDir = await makeAppDir({ "/apps/page": "app/apps/page.js" });
+      const passes: Array<[number | undefined, number | undefined]> = [];
+      let roomy = 0;
+      const report = await runMeasurement(
+        { appDir, bootstrapPath: "/fake/bootstrap.js" },
+        {
+          ...makeDeps([]),
+          memoryLimit: () => null,
+          ritual: async (options) => {
+            passes.push([options.cycles, options.maxOldSpaceMb]);
+            const base = ritualResult(options.route, [291 * MB, 293 * MB, 295 * MB, 297 * MB]);
+            if (options.maxOldSpaceMb === undefined) {
+              // Dies after a cycle, which is what turned the settling pass into a finding.
+              throw new HeapExhaustedError("ran out of heap in cycle 2", {
+                memorySamples: base.memorySamples.slice(0, 2),
+                peaks: base.peaks,
+                unreclaimedSamples: [],
+                cyclesCompleted: 1,
+                cyclesRequested: 4,
+                requestsPerCycle: 5000,
+                baselineSnapshot: base.baselineSnapshot,
+              });
+            }
+            roomy += 1;
+            return {
+              ...base,
+              ...(roomy === 1 && {
+                settleOutcomes: [{ phase: "cycle 1", status: "moving" as const, polls: 40 }],
+              }),
+              trend:
+                roomy === 1
+                  ? { verdict: "stable" as const, growthPerCycle: 0.1 * MB, deltas: [] }
+                  : { verdict: "leak" as const, growthPerCycle: 2.5 * MB, deltas: [] },
+            };
+          },
+        }
+      );
+
+      expect(passes).toEqual([
+        [undefined, undefined],
+        [undefined, 2048],
+        [undefined, 2048],
+        [16, 2048],
+      ]);
+      expect(report.routes[0]).toMatchObject({ status: "measured", maxOldSpaceMb: 2048, settledBy: { cycles: 16 } });
+    });
+
     // Run 2 of the #97938 slug route: two stables at 8 cycles, both growing
     // over the gate, agreed, and the leak was never looked at longer.
     it("settles two agreeing stables that both grew over the threshold", async () => {
