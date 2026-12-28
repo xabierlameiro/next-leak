@@ -128,6 +128,19 @@ export function columnOf(node: Node): number {
   return (node.loc?.start.column ?? 0) + 1;
 }
 
+/** Whether an object literal anywhere in the file sets `name` to exactly `value`. Comments and strings do not count. */
+export function setsBoolean(program: Node, name: string, value: boolean): boolean {
+  let found = false;
+  walk(program, (node) => {
+    if (node.type !== "ObjectProperty" || (identifierName(node.key) ?? stringValue(node.key)) !== name) return;
+    let set = node.value as Node;
+    // `true as const`, `true satisfies boolean`
+    while (/^TS\w+Expression$/.test(set.type) && isNode(set.expression)) set = set.expression;
+    if (set.type === "BooleanLiteral" && set.value === value) found = true;
+  });
+  return found;
+}
+
 const IMPORT_DECLARATIONS = new Set(["ImportDeclaration", "ExportAllDeclaration", "ExportNamedDeclaration", "ImportExpression"]);
 
 function isRequireOrImportCall(node: Node): boolean {
