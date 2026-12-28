@@ -167,6 +167,13 @@ describe("coverage", () => {
     expect(report.notParsed).toEqual([]);
   });
 
+  it("reads dist, build and out where they are not next to a package.json", async () => {
+    const report = await scan("output-names");
+    expect(report.findings.map((finding) => [finding.file, finding.routes])).toEqual([
+      ["lib/out/perf.ts", ["/api/build"]],
+    ]);
+  });
+
   it("reaches a workspace package through an alias and reads tsconfig with comments", async () => {
     const report = await scanApp({ appDir: fixture("monorepo/apps/web"), appPath: "apps/web", candidates: false });
     expect(report.findings.map((finding) => [finding.file, finding.routes])).toEqual([
