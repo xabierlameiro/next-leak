@@ -114,6 +114,7 @@ Every flag: [docs/options.md](./docs/options.md).
   - [docs/verified.md](./docs/verified.md): real Next.js issues it reproduced.
   - [docs/accuracy.md](./docs/accuracy.md): how often the verdict is right and where it missed.
   - [docs/real-apps.md](./docs/real-apps.md): runs on open-source apps (cal.com, umami, tailwindcss.com).
+  - [Fixes sent upstream](./docs/real-apps.md#fixes-sent-upstream): a leak in openstatus's data-table-filters, fixed and merged.
 - [How the measurement works](https://xabierlameiro.com/blog/nextjs/measure-nextjs-memory-leak) ·
   [Site](https://xabierlameiro.com/next-leak)
 
