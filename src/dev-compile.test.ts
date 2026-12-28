@@ -81,6 +81,16 @@ describe("compileOrder", () => {
 });
 
 describe("runDevCompile", () => {
+  it("requests the routes under the app's base path", async () => {
+    const { appDir, deps, requests } = await fake({ "/page": "app/page.js", "/a/page": "app/a/page.js" }, [100]);
+    const target = await deps.target(appDir);
+    await runDevCompile(
+      { appDir, bootstrapPath: "/b.js" },
+      { ...deps, target: async () => ({ ...target, basePath: "/docs", trailingSlash: true }) }
+    );
+    expect(new Set(requests)).toEqual(new Set(["/docs/", "/docs/a/"]));
+  });
+
   it("compiles each route once in one dev server, reads after each, then asks for all again", async () => {
     const f = await fake(
       { "/a/page": "app/a/page.js", "/api/h/route": "app/api/h/route.js" },

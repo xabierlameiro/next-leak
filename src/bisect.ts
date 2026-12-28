@@ -53,7 +53,16 @@ export async function bisect(
   if (bad === undefined) {
     throw new Error("a bisect needs at least the bad end among its candidates");
   }
+  /** The measurement a stop cut short says nothing about its version: it is not one of the steps. */
+  const cutShort = (step: BisectStep): boolean => {
+    const cut = step.judgement === "skip" && shouldStop();
+    if (cut) steps.pop();
+    return cut;
+  };
   const goodEnd = await ask(good);
+  if (cutShort(goodEnd)) {
+    return { kind: "interrupted", steps };
+  }
   if (goodEnd.judgement === "skip") {
     return { kind: "end-unjudged", end: goodEnd, steps };
   }
@@ -61,6 +70,9 @@ export async function bisect(
     return { kind: "interrupted", steps };
   }
   const badEnd = await ask(bad);
+  if (cutShort(badEnd)) {
+    return { kind: "interrupted", steps };
+  }
   if (badEnd.judgement === "skip") {
     return { kind: "end-unjudged", end: badEnd, steps };
   }
@@ -79,6 +91,9 @@ export async function bisect(
     }
     const middle = open[Math.floor((open.length - 1) / 2)] as string;
     const step = await ask(middle);
+    if (cutShort(step)) {
+      return { kind: "interrupted", steps };
+    }
     const index = open.indexOf(middle);
     if (step.judgement === "skip") {
       skipped.push(middle);

@@ -706,8 +706,10 @@ async function devTarget(appDir: string): Promise<ValidatedTarget> {
     standaloneServer: dev.nextBin,
     appPaths: dev.appPaths,
     pages: dev.pages,
-    routes: undefined,
+    routes:
+      dev.basePath === undefined ? undefined : { version: 3, basePath: dev.basePath, staticRoutes: [], dynamicRoutes: [] },
     prerender: undefined,
+    ...(dev.trailingSlash === true && { trailingSlash: true as const }),
   };
 }
 

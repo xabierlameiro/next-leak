@@ -104,7 +104,7 @@ const CATALOG: ScanRule[] = [
     id: "axios-signal-in-proxy",
     title: "axios call with a signal option in the proxy or middleware file",
     pattern:
-      "in the proxy or middleware file only, a call on axios (the default import of 'axios', or an instance from axios.create) whose config object literal has a signal property. The same call in a route handler does not match. The rule is skipped when next.config sets experimental.turbopackScopeHoisting to false.",
+      "in the proxy or middleware file only, a call on axios (the default import of 'axios', or an instance from axios.create, also when a local module makes it and exports it) whose config object literal has a signal property. The same call in a route handler does not match. The rule is skipped when next.config sets experimental.turbopackScopeHoisting to false.",
     reason:
       "undici keeps an abort listener and a finalization-registry entry for each signal; with Turbopack scope hoisting inlining axios's signal composition, they hold each other.",
     measuredCase: {

@@ -66,6 +66,9 @@ export type PreflightVerdict = {
   redirect: { status: number; path: string; answered: number | undefined } | null;
 };
 
+/** A request path or link without its query and fragment. */
+const pathOnly = (value: string): string => value.split(/[?#]/, 1)[0] ?? "";
+
 const is2xx = (probe: Probe): boolean => probe.status >= 200 && probe.status < 300;
 
 /**
@@ -79,9 +82,91 @@ function isBareOptionalCatchAll(route: string, requestPath: string, basePath: st
   }
   const segmentsOf = (path: string): string[] => path.split("/").filter((segment) => segment !== "");
   const prefix = segmentsOf(basePath + route).slice(0, -1);
-  const asked = segmentsOf(requestPath.replace(/[?#].*$/, ""));
+  const asked = segmentsOf(pathOnly(requestPath));
   // A param of the prefix (`/[lang]/docs/[[...slug]]`) took whatever value was asked.
   return asked.length === prefix.length && prefix.every((segment, index) => segment.startsWith("[") || segment === asked[index]);
+}
+
+/** The status each path answered, with and without the query a redirect adds; a 2xx on either spelling is the one that counts. */
+function statusesByPath(answers: readonly PreflightAnswer[]): Map<string, number> {
+  const statuses = new Map<string, number>();
+  for (const { probe, requestPath } of answers) {
+    if (probe === null) {
+      continue;
+    }
+    for (const key of new Set([requestPath, pathOnly(requestPath)])) {
+      if (!is2xx({ ...probe, status: statuses.get(key) ?? 0 })) {
+        statuses.set(key, probe.status);
+      }
+    }
+  }
+  return statuses;
+}
+
+/**
+ * Where a redirect away from the route leads, or null when it does not.
+ *
+ * ai-chatbot: twelve routes redirect to `/api/auth/guest?redirectUrl=<route>`.
+ * The query is the route itself, so the cause is the status and the path.
+ */
+function leadsTo(
+  probe: Probe,
+  location: string | null,
+  url: string,
+  context: Parameters<typeof redirectTargetStatus>[1]
+): PreflightVerdict["redirect"] {
+  if (location === null || redirectsToItself(location, url)) {
+    return null;
+  }
+  const path = redirectPath(location, url);
+  return path === null ? null : { status: probe.status, path, answered: redirectTargetStatus(location, context) };
+}
+
+function judgeAnswer(answer: PreflightAnswer, statuses: ReadonlyMap<string, number>, basePath: string): PreflightVerdict | null {
+  const { probe } = answer;
+  if (probe === null || is2xx(probe)) {
+    return null;
+  }
+  // Measured 2026-12-09 on turborepo docs: `[[...slug]]` answers 404 with no
+  // slug, by design, and the run reported it as a failure of the route.
+  if (probe.status === 404 && isBareOptionalCatchAll(answer.route, answer.requestPath, basePath)) {
+    return {
+      route: answer.route,
+      status: "skipped",
+      reason:
+        `the route answers 404 to ${answer.requestPath} with no path after its prefix: ` +
+        `it needs a path to serve — give it sample params under "routes" in ${ROUTE_CONFIG_FILE}`,
+      cause: `404|bare-optional-catch-all`,
+      status3xxLocation: null,
+      redirect: null,
+    };
+  }
+  const context = {
+    url: answer.url,
+    request: answer.request,
+    serverLog: () => answer.logged,
+    statusOf: (path: string) => statuses.get(path),
+  };
+  const described = describeProbe(probe, context);
+  if (described === null) {
+    return null;
+  }
+  const location = probe.status >= 300 && probe.status < 400 ? probe.location : null;
+  const redirect = leadsTo(probe, location, answer.url, context);
+  let cause = `${probe.status}|${saying(probe.body)}|${lastLogged(() => answer.logged)}`;
+  if (redirect !== null) {
+    cause = `${probe.status}|${redirect.path}|${redirect.answered ?? ""}`;
+  } else if (location !== null) {
+    cause = `${probe.status}|${location}|${described.message.replace(/"[^"]*"/g, "")}`;
+  }
+  return {
+    route: answer.route,
+    status: described.notAFault ? "skipped" : "failed",
+    reason: described.message,
+    cause,
+    status3xxLocation: location,
+    redirect,
+  };
 }
 
 /**
@@ -91,73 +176,8 @@ function isBareOptionalCatchAll(route: string, requestPath: string, basePath: st
  * are measured as before.
  */
 export function judgeAnswers(answers: readonly PreflightAnswer[], basePath = ""): PreflightVerdict[] {
-  const statusByPath = new Map<string, number>();
-  for (const answer of answers) {
-    if (answer.probe !== null) {
-      // Looked up by path with or without the query a redirect adds, and a 2xx
-      // on either spelling is the answer that counts.
-      for (const key of new Set([answer.requestPath, answer.requestPath.replace(/[?#].*$/, "")])) {
-        if (!is2xx({ ...answer.probe, status: statusByPath.get(key) ?? 0 })) {
-          statusByPath.set(key, answer.probe.status);
-        }
-      }
-    }
-  }
-  const verdicts: PreflightVerdict[] = [];
-  for (const answer of answers) {
-    const { probe } = answer;
-    if (probe === null || is2xx(probe)) {
-      continue;
-    }
-    const context = {
-      url: answer.url,
-      request: answer.request,
-      serverLog: () => answer.logged,
-      statusOf: (path: string) => statusByPath.get(path),
-    };
-    // Measured 2026-12-09 on turborepo docs: `[[...slug]]` answers 404 with no
-    // slug, by design, and the run reported it as a failure of the route.
-    if (probe.status === 404 && isBareOptionalCatchAll(answer.route, answer.requestPath, basePath)) {
-      verdicts.push({
-        route: answer.route,
-        status: "skipped",
-        reason:
-          `the route answers 404 to ${answer.requestPath} with no path after its prefix: ` +
-          `it needs a path to serve — give it sample params under "routes" in ${ROUTE_CONFIG_FILE}`,
-        cause: `404|bare-optional-catch-all`,
-        status3xxLocation: null,
-        redirect: null,
-      });
-      continue;
-    }
-    const described = describeProbe(probe, context);
-    if (described === null) {
-      continue;
-    }
-    const redirect = probe.status >= 300 && probe.status < 400 && probe.location !== null;
-    const path = redirect && probe.location !== null ? redirectPath(probe.location, answer.url) : null;
-    const leadsAway = redirect && probe.location !== null && path !== null && !redirectsToItself(probe.location, answer.url);
-    // ai-chatbot: twelve routes redirect to `/api/auth/guest?redirectUrl=<route>`.
-    // The query is the route itself, so the cause is the status and the path.
-    const where =
-      leadsAway && probe.location !== null
-        ? { status: probe.status, path: path ?? "", answered: redirectTargetStatus(probe.location, context) }
-        : null;
-    verdicts.push({
-      route: answer.route,
-      status: described.notAFault ? "skipped" : "failed",
-      reason: described.message,
-      cause:
-        where !== null
-          ? `${probe.status}|${where.path}|${where.answered ?? ""}`
-          : redirect
-            ? `${probe.status}|${probe.location}|${described.message.replace(/"[^"]*"/g, "")}`
-            : `${probe.status}|${saying(probe.body)}|${lastLogged(() => answer.logged)}`,
-      status3xxLocation: redirect ? probe.location : null,
-      redirect: where,
-    });
-  }
-  return verdicts;
+  const statuses = statusesByPath(answers);
+  return answers.map((answer) => judgeAnswer(answer, statuses, basePath)).filter((verdict) => verdict !== null);
 }
 
 export type CauseGroup = {
@@ -321,7 +341,7 @@ export async function discoverPaths(
   const redirects: { from: string; location: string }[] = [];
   const keepPage = (path: string, probe: Probe): void => {
     if (pages.length < DISCOVERY_PAGES && /<a\b/i.test(probe.body)) {
-      pages.push({ path: path.replace(/[?#].*$/, ""), html: probe.body.slice(0, DISCOVERY_PAGE_BYTES) });
+      pages.push({ path: pathOnly(path), html: probe.body.slice(0, DISCOVERY_PAGE_BYTES) });
     }
   };
   for (const answer of answers) {
@@ -331,7 +351,7 @@ export async function discoverPaths(
     if (is2xx(answer.probe)) {
       keepPage(answer.requestPath, answer.probe);
     } else if (answer.probe.location !== null) {
-      redirects.push({ from: answer.requestPath.replace(/[?#].*$/, ""), location: answer.probe.location });
+      redirects.push({ from: pathOnly(answer.requestPath), location: answer.probe.location });
     }
   }
 

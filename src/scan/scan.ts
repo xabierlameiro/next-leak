@@ -4,6 +4,7 @@ import path from "node:path";
 import { setImmediate as yieldToLoop } from "node:timers/promises";
 import { aliasCandidates, readAliases, type AliasMap } from "./aliases.js";
 import { moduleSpecifiers, parseSource, setsBoolean, SOURCE_EXTENSIONS, type Node } from "./ast.js";
+import { importedAxiosNames, type AxiosModule } from "./axios-imports.js";
 import { MATCHERS } from "./matchers.js";
 import { compareOrdinal, isIgnoredIn } from "./project.js";
 import {
@@ -11,6 +12,7 @@ import {
   confirmation,
   coveredStaticRoute,
   hasUnevaluatedPattern,
+  metadataRoute,
   pagesRoute,
   rankRoutes,
   readMatcher,
@@ -161,11 +163,13 @@ function ignoredPath(appDir: string, file: string): boolean {
   return false;
 }
 
-type Module = { program: Node; imports: string[] };
+type Module = AxiosModule & { imports: string[] };
 
 type Entries = {
   /** route -> files that serve it directly: the page or handler, its layouts, _app and _document. */
   roots: Map<string, string[]>;
+  /** The roots that are metadata files (`/icon`, `/sitemap.xml`), not pages or handlers. */
+  metadata: Set<string>;
   proxyFile: string | null;
   files: Set<string>;
 };
@@ -187,11 +191,25 @@ function addLayouts(appRoot: string, file: string, route: string, found: Set<str
   }
 }
 
-function collectAppRoutes(appRoot: string, files: Set<string>, add: AddRoot): void {
+function textOf(file: string): string {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+function collectAppRoutes(appRoot: string, files: Set<string>, metadata: Set<string>, add: AddRoot): void {
   const found = new Set<string>();
   listSources(appRoot, found);
   for (const file of found) {
     files.add(file);
+    const generated = metadataRoute(appRoot, file, () => textOf(file));
+    if (generated !== null) {
+      metadata.add(generated);
+      add(generated, file);
+      continue;
+    }
     const route = appRoute(appRoot, file);
     if (route === null) continue;
     add(route, file);
@@ -228,18 +246,19 @@ function findProxyFile(appDir: string): string | null {
 function collectEntries(appDir: string): Entries {
   const files = new Set<string>();
   const roots = new Map<string, string[]>();
+  const metadata = new Set<string>();
   const add: AddRoot = (route, file) => {
     roots.set(route, [...(roots.get(route) ?? []), file]);
   };
   for (const base of [appDir, path.join(appDir, "src")]) {
     const appRoot = path.join(base, "app");
     const pagesRoot = path.join(base, "pages");
-    if (existsSync(appRoot)) collectAppRoutes(appRoot, files, add);
+    if (existsSync(appRoot)) collectAppRoutes(appRoot, files, metadata, add);
     if (existsSync(pagesRoot)) collectPagesRoutes(pagesRoot, files, add);
   }
   const proxyFile = findProxyFile(appDir);
   if (proxyFile !== null) files.add(proxyFile);
-  return { roots, proxyFile, files };
+  return { roots, metadata, proxyFile, files };
 }
 
 type ParseState = {
@@ -268,14 +287,16 @@ function parseOne(file: string, text: string | null, state: ParseState): string[
     return [];
   }
   const imports: string[] = [];
+  const resolvedTo = new Map<string, string>();
   const next: string[] = [];
   for (const specifier of moduleSpecifiers(parsed.program)) {
     const resolved = resolveSpecifier(specifier, file, state.aliases);
     if (resolved === null || ignoredPath(state.appDir, resolved)) continue;
     imports.push(resolved);
+    resolvedTo.set(specifier, resolved);
     if (!state.seen.has(resolved)) next.push(resolved);
   }
-  state.modules.set(file, { program: parsed.program, imports });
+  state.modules.set(file, { program: parsed.program, imports, resolvedTo });
   return next;
 }
 
@@ -357,7 +378,8 @@ export async function scanApp(options: ScanOptions): Promise<ScanReport> {
   const notParsed: ScanReport["notParsed"] = [];
   const modules = await parseAll(appDir, entries.files, aliases, notParsed, options.signal);
   const reached = routesReaching(entries.roots, modules);
-  const allRoutes = [...entries.roots.keys()];
+  // A matcher is confirmed on a page or handler, not on an icon.
+  const allRoutes = [...entries.roots.keys()].filter((route) => !entries.metadata.has(route));
   const proxyRoots = new Map(entries.proxyFile === null ? [] : [["proxy", [entries.proxyFile]]]);
   const behindProxy = new Set(routesReaching(proxyRoots, modules).keys());
   const skipped: ScanReport["skipped"] = [];
@@ -372,12 +394,14 @@ export async function scanApp(options: ScanOptions): Promise<ScanReport> {
   const proxyMatcher: Matcher | null =
     entries.proxyFile === null ? null : readMatcher((modules.get(entries.proxyFile) as Module | undefined)?.program ?? ({ type: "File" } as Node));
 
+  const proxyAxios = entries.proxyFile === null ? new Set<string>() : importedAxiosNames(entries.proxyFile, modules);
+
   const run = (rules: ScanRule[]): Finding[] => {
     const out: Finding[] = [];
     for (const [file, module] of [...modules].sort(([a], [b]) => a.localeCompare(b))) {
       const isProxy = file === entries.proxyFile;
       for (const rule of rules) {
-        for (const hit of MATCHERS[rule.id]?.({ program: module.program, isProxy }) ?? []) {
+        for (const hit of MATCHERS[rule.id]?.({ program: module.program, isProxy, ...(isProxy && { importedAxios: proxyAxios }) }) ?? []) {
           out.push({ rule: rule.id, file: portable(path.relative(appDir, file)), ...hit, ...describe(file, isProxy) });
         }
       }

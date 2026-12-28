@@ -50,7 +50,9 @@ the scan goes on; it does not change the exit code.
 
 Routes are inferred from `page` and `route` files under `app/` (route groups
 `(x)` and parallel `@x` segments dropped, `[param]`, `[...p]` and `[[...p]]`
-kept; private `_x` folders and intercepting `(.)x` routes serve no URL) and from `pages/` (`index` is `/`, `_app`, `_document` and `_error` are
+kept; private `_x` folders and intercepting `(.)x` routes serve no URL), from the
+metadata files that run code (`opengraph-image.tsx` is `/opengraph-image`,
+`sitemap.ts` is `/sitemap.xml`) and from `pages/` (`index` is `/`, `_app`, `_document` and `_error` are
 not routes). An import graph from those files, the layouts of pages, `_app` and
 `_document` says which routes reach a finding's file; type-only imports do not
 count. The command is
@@ -98,8 +100,8 @@ Active rules each have a measured case that is not synthetic.
 - **Status:** active
 - **Title:** axios call with a signal option in the proxy or middleware file
 - **Pattern:** in the proxy or middleware file only, a call on axios (the
-  default import of `axios`, or an instance from `axios.create`) whose config
-  object literal has a `signal` property. The same call in a route handler does
+  default import of `axios`, or an instance from `axios.create`, also when a
+  local module makes it and exports it) whose config object literal has a `signal` property. The same call in a route handler does
   not match. The rule is skipped, and the output says so, when `next.config`
   sets `turbopackScopeHoisting` to `false`.
 - **Reason:** undici keeps an abort listener and a finalization-registry entry

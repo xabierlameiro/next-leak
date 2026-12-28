@@ -124,13 +124,8 @@ export function assessPeakPressure(input: PeakPressureInput): PeakPressure | nul
   // ceiling the highest reading came close to, heap first. The other order put
   // a heap spike that happened once above an rss ceiling reached every cycle,
   // and the note then described the episode next to a verdict about the regime.
-  const pressureClass =
-    sustainedClass(input) ??
-    (reachesHeapCeiling(peakHeap, heapLimitBytes)
-      ? "heap"
-      : reachesRssCeiling(peakRss, input.retainedTotalBytes)
-        ? "rss"
-        : null);
+  const rssClass = reachesRssCeiling(peakRss, input.retainedTotalBytes) ? "rss" : null;
+  const pressureClass = sustainedClass(input) ?? (reachesHeapCeiling(peakHeap, heapLimitBytes) ? "heap" : rssClass);
   if (pressureClass === null) {
     return null;
   }

@@ -163,3 +163,39 @@ describe("measurementsFor", () => {
     expect(measurementsFor(62)).toBe(8);
   });
 });
+
+describe("a bisect stopped while a version is being measured", () => {
+  const VERSIONS = ["1", "2", "3", "4"];
+  /** Judges like the real one: the version being measured when the stop comes is a skip. */
+  const stopAt = (cut: string, judgement: "skip" | "good" | "bad" = "skip") => {
+    let stopped = false;
+    return bisect(
+      "0",
+      VERSIONS,
+      async (version) => {
+        if (version === cut) {
+          stopped = true;
+          return { judgement, detail: "skipped: interrupted" };
+        }
+        return { judgement: version === "4" ? "bad" : "good" };
+      },
+      () => stopped
+    );
+  };
+
+  it.each([
+    ["the good end", "0", []],
+    ["the bad end", "4", ["0"]],
+    ["the middle", "2", ["0", "4"]],
+  ])("says so at %s, without listing the version it cut short", async (_, cut, measured) => {
+    const outcome = await stopAt(cut);
+    expect(outcome.kind).toBe("interrupted");
+    expect(outcome.steps.map((step) => step.version)).toEqual(measured);
+  });
+
+  it("keeps a measurement that finished as the stop came", async () => {
+    const outcome = await stopAt("2", "good");
+    expect(outcome.kind).toBe("interrupted");
+    expect(outcome.steps.map((step) => step.version)).toEqual(["0", "4", "2"]);
+  });
+});

@@ -156,9 +156,11 @@ function reproductionSteps(route: MeasuredRoute, run: RunReport): string {
     );
   }
   if (run.customServer !== undefined) {
+    const server = publicServer(run.customServer);
+    const measure = command(`npx next-leak <app-dir> --server ${server}`);
     return (
-      `1. Build the app and run:\n${command(`npx next-leak <app-dir> --server ${publicServer(run.customServer)}`)}` +
-      `2. next-leak starts ${codeSpan(publicServer(run.customServer))} from the app directory in a fresh process per route and runs, ${against}:`
+      `1. Build the app and run:\n${measure}` +
+      `2. next-leak starts ${codeSpan(server)} from the app directory in a fresh process per route and runs, ${against}:`
     );
   }
   return (

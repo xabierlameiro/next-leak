@@ -800,11 +800,12 @@ export function formatReport(report: RunReport): string {
   if (inconclusive.length > 0) {
     const routeList = inconclusive.map((route) => route.route).join(",");
     const moreCycles = resolveCycles(report.parameters.cycles);
+    const server = report.customServer === undefined ? "" : ` --server ${path.join(report.appDir, report.customServer)}`;
     lines.push(
       "",
       "hint: inconclusive means sustained sub-threshold growth — measure longer to resolve it:",
       `  next-leak ${report.server === "dev" ? "dev " : ""}${report.appDir}` +
-        `${report.customServer === undefined ? "" : ` --server ${path.join(report.appDir, report.customServer)}`} --routes ${routeList} --cycles ${moreCycles}`
+        `${server} --routes ${routeList} --cycles ${moreCycles}`
     );
   }
   return terminalSafe(lines.join("\n"));
