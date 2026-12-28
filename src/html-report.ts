@@ -83,7 +83,7 @@ function peakBlock(
   }
   const pressure = assessPeakPressure({
     peaks: route.peaks,
-    retainedHeapBytes: retained,
+    ...retained,
     maxOldSpaceMb: route.maxOldSpaceMb ?? parameters.maxOldSpaceMb,
   });
   const peakRows = route.peaks

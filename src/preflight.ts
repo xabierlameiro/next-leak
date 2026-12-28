@@ -496,7 +496,15 @@ export async function runPreflight(
     await Promise.all(Array.from({ length: Math.min(PREFLIGHT_CONCURRENCY, input.routes.length) }, worker));
     // Only when the app serves something: on an app answering 500 everywhere
     // (lobe-chat without its env var) a second round would ask for nothing.
-    const serves = answers.length === 0 || answers.some((answer) => answer.probe !== null && is2xx(answer.probe));
+    // A redirect to a path of the app counts: with every page under
+    // `/[locale]`, `/` answers 307 to `/en` and nothing planned answers 2xx.
+    const serves =
+      answers.length === 0 ||
+      answers.some(
+        ({ probe }) =>
+          probe !== null &&
+          (is2xx(probe) || (probe.location !== null && localPath(probe.location, input.appPort) !== null))
+      );
     if (input.discover !== undefined && input.found !== undefined && serves) {
       const found = await discoverPaths(input.discover, answers, input.appPort, (path, headers, request) =>
         probeRoute(`http://127.0.0.1:${input.appPort}${path}`, headers, request)
