@@ -262,6 +262,20 @@ export function assessPressureVerdict(input: PressureVerdictInput): TrendResult 
   return { ...input.trend, verdict: "pressure", promotedFrom: input.trend.verdict };
 }
 
+/** The ceiling behind a `pressure` verdict, or null when these peaks do not support one. */
+export function pressureClassOf(input: PressureVerdictInput): PeakPressureClass | null {
+  return input.trend.verdict === "pressure" ? sustainedClass(input) : null;
+}
+
+/** The same trend judged on other peaks: `pressure` stays only if these reach the ceiling too. */
+export function reassessPressure(input: PressureVerdictInput): TrendResult {
+  const { promotedFrom, ...trend } = input.trend;
+  return assessPressureVerdict({
+    ...input,
+    trend: promotedFrom === undefined ? trend : { ...trend, verdict: promotedFrom },
+  });
+}
+
 const mb = (bytes: number): string => `${(bytes / MB).toFixed(1)} MB`;
 
 /**

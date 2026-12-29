@@ -400,6 +400,18 @@ describe("runRitual", () => {
 // `abandonAfterMs` never touches the disconnect path at all. Phase-0 shipped
 // two abandon implementations that failed exactly this silently — mutation
 // testing showed the pass-through was still unasserted.
+describe("a pass that only reads peaks", () => {
+  it("takes GC samples and writes no snapshot", async () => {
+    harness = await makeHarness([10, 11, 12, 13].map((heap) => heap * MB));
+    const result = await runRitual({ ...(await baseOptions()), cycles: 3, snapshots: false }, harness.deps);
+
+    expect(harness.events.filter((event) => event.startsWith("snapshot"))).toEqual([]);
+    expect(result.memorySamples).toHaveLength(4);
+    expect(result.peaks.map((peak) => peak.phase)).toEqual(["cycle 1", "cycle 2", "cycle 3"]);
+    expect([result.baselineSnapshot, result.afterSnapshot]).toEqual(["", ""]);
+  });
+});
+
 describe("option pass-through", () => {
   it("hands every knob to the phases that consume it", async () => {
     const launches: unknown[] = [];

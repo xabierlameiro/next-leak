@@ -12,6 +12,7 @@ import type { DiscoveredRoute } from "./manifests.js";
 import { boundedMarkerOf, requestFor, requestHeaders, resolveRoutePath } from "./route-config.js";
 import { prerenderedPathsFor, servedPath } from "./route-guidance.js";
 import { RITUAL_DEFAULTS } from "./ritual.js";
+import { pressureClassOf, reassessPressure, retainedAfterLoad, type PressureVerdictInput } from "./peak-pressure.js";
 import { matchSignatures } from "./signatures.js";
 import { planRevalidation, revalidateSecondsFor, revalidates } from "./isr.js";
 import type { MeasuredRoute, MeasurementContext, RouteReport, RunOptions } from "./run-types.js";
@@ -71,7 +72,7 @@ function nodePathOption(
 type RitualOptions = Parameters<MeasurementContext["deps"]["ritual"]>[0];
 
 type Pass =
-  | { cycles?: number; dirSuffix: string; nodePath?: string; connections?: number; maxOldSpaceMb?: number; afterWarmup?: RitualOptions["afterWarmup"] }
+  | { cycles?: number; dirSuffix: string; nodePath?: string; connections?: number; maxOldSpaceMb?: number; afterWarmup?: RitualOptions["afterWarmup"]; snapshots?: false }
   | undefined;
 
 /**
@@ -183,6 +184,7 @@ async function ritualOptionsFor(
     ...(options.loadRequests !== undefined && { loadRequests: options.loadRequests }),
     ...connectionsOption(options, pass?.connections),
     ...(pass?.afterWarmup !== undefined && { afterWarmup: pass.afterWarmup }),
+    ...(pass?.snapshots === false && { snapshots: false as const }),
     ...(cycles !== undefined && { cycles }),
     ...(options.idleMs !== undefined && { idleMs: options.idleMs }),
     ...heapLimitOption(options, pass?.maxOldSpaceMb),
@@ -210,7 +212,7 @@ type RitualOutput = Awaited<ReturnType<MeasurementContext["deps"]["ritual"]>>;
 async function diffFor(
   context: MeasurementContext,
   route: DiscoveredRoute,
-  result: RitualOutput,
+  result: Pick<RitualOutput, "snapshotFailure" | "baselineSnapshot" | "afterSnapshot" | "requestsPerCycle">,
   verdict: string
 ): Promise<{ diff: HeapDiff | null; attributionGap?: MeasuredRoute["attributionGap"] }> {
   const { deps, options, progress } = context;
@@ -342,7 +344,7 @@ export async function measureRoute(
   pass: Pass = undefined,
   onMeasured?: (provisional: MeasuredRoute) => Promise<void>
 ): Promise<RouteReport> {
-  const { options, routeConfig, nextVersion, progress } = context;
+  const { routeConfig, progress } = context;
   const cache = cachePlan(context, route, requestPath);
   const ritualOptions = await ritualOptionsFor(context, route, requestPath, index, pass, cache);
   const result = await withCacheCleanup(context, () => ritualOnFreePort(context, ritualOptions));
@@ -350,19 +352,7 @@ export async function measureRoute(
   // Audited before anything is derived from the verdict: a measurement that
   // did not observe what it claims must not drive a diff, an attribution, or
   // a headline.
-  const confidence = auditMeasurement(result.trend, {
-    memorySamples: result.memorySamples,
-    peaks: result.peaks,
-    requestsPerCycle: result.requestsPerCycle,
-    loadOutcomes: result.loadOutcomes,
-    settleOutcomes: result.settleOutcomes,
-    maxOldSpaceMb: pass?.maxOldSpaceMb ?? options.maxOldSpaceMb ?? DEFAULT_MAX_OLD_SPACE_MB,
-    warmupRequests: options.warmupRequests ?? RITUAL_DEFAULTS.warmupRequests,
-    // Decides whether the cache-residency remedy exists on this route: bounding
-    // the keys of an ISR route hands the requests back to the cache.
-    revalidatesFromCache: cache.servedFromIsrCache,
-    ...abandonOptions(routeConfig),
-  });
+  const confidence = audit(context, cache.servedFromIsrCache, result, pass?.maxOldSpaceMb);
   const verdict = confidence.supersededVerdict ?? result.trend.verdict;
   if (confidence.supersededVerdict !== undefined) {
     progress(`withdrawing ${route.path} verdict: evidence does not support it`);
@@ -420,15 +410,123 @@ export async function measureRoute(
       detail: `baseline ${result.baselineSnapshot}, after ${result.afterSnapshot}`,
     },
   });
-  const { diff, attributionGap } = await diffFor(context, route, result, verdict);
+  return withDiff(context, route, measured, result, verdict);
+}
 
+function audit(
+  context: MeasurementContext,
+  revalidatesFromCache: boolean,
+  result: Pick<
+    RitualOutput,
+    "trend" | "memorySamples" | "peaks" | "requestsPerCycle" | "loadOutcomes" | "settleOutcomes"
+  >,
+  passHeapMb: number | undefined
+) {
+  const { options, routeConfig } = context;
+  return auditMeasurement(result.trend, {
+    memorySamples: result.memorySamples,
+    peaks: result.peaks,
+    requestsPerCycle: result.requestsPerCycle,
+    loadOutcomes: result.loadOutcomes,
+    settleOutcomes: result.settleOutcomes,
+    maxOldSpaceMb: heapLimitFor(options, passHeapMb),
+    warmupRequests: options.warmupRequests ?? RITUAL_DEFAULTS.warmupRequests,
+    // Decides whether the cache-residency remedy exists on this route: bounding
+    // the keys of an ISR route hands the requests back to the cache.
+    revalidatesFromCache,
+    ...abandonOptions(routeConfig),
+  });
+}
+
+function heapLimitFor(options: RunOptions, passHeapMb: number | undefined): number {
+  return passHeapMb ?? options.maxOldSpaceMb ?? DEFAULT_MAX_OLD_SPACE_MB;
+}
+
+async function withDiff(
+  context: MeasurementContext,
+  route: DiscoveredRoute,
+  measured: MeasuredRoute,
+  result: Parameters<typeof diffFor>[2],
+  verdict: string
+): Promise<MeasuredRoute> {
+  const { diff, attributionGap } = await diffFor(context, route, result, verdict);
   return {
     ...measured,
     diff,
     ...(attributionGap !== undefined && { attributionGap }),
     attribution: diff === null ? null : await attribute(context, diff),
-    signatures: diff === null ? [] : matchSignatures(diff, nextVersion),
+    signatures: diff === null ? [] : matchSignatures(diff, context.nextVersion),
   };
+}
+
+function pressureInput(context: MeasurementContext, measured: MeasuredRoute): PressureVerdictInput {
+  return {
+    trend: measured.trend,
+    peaks: measured.peaks,
+    ...(retainedAfterLoad(measured.memorySamples) ?? { retainedHeapBytes: 0, retainedTotalBytes: 0 }),
+    maxOldSpaceMb: heapLimitFor(context.options, measured.maxOldSpaceMb),
+  };
+}
+
+/**
+ * Whether a `pressure` verdict rests on rss read after a heap snapshot.
+ *
+ * Writing the baseline snapshot raises the rss of the process for the rest of
+ * the run. Measured 2026-12-29 (Next 16.5.3, Node 24, `--ci`) on an ISR page
+ * retaining 40 MB: peaks of 519-544 MB with the snapshot, `pressure`, and
+ * 337-357 MB without it, `stable`. The JS heap peaks did not move, so a
+ * `heap` class pressure stands as it is.
+ */
+export function needsPeakCheck(context: MeasurementContext, report: RouteReport): report is MeasuredRoute {
+  return (
+    report.status === "measured" &&
+    report.peaksRemeasured === undefined &&
+    pressureClassOf(pressureInput(context, report)) === "rss"
+  );
+}
+
+/**
+ * Reads the peaks of a route again in a fresh process that takes no snapshot,
+ * and judges `pressure` on those. The retention verdict, its samples and its
+ * snapshots stay the first pass's.
+ */
+export async function remeasurePeaks(
+  context: MeasurementContext,
+  route: DiscoveredRoute,
+  requestPath: string,
+  index: number,
+  measured: MeasuredRoute,
+  pass: { dirSuffix: string; nodePath?: string }
+): Promise<MeasuredRoute> {
+  const cache = cachePlan(context, route, requestPath);
+  const ritualOptions = await ritualOptionsFor(
+    context,
+    route,
+    requestPath,
+    index,
+    {
+      ...pass,
+      snapshots: false,
+      ...(measured.connections !== undefined && { connections: measured.connections }),
+      ...(measured.maxOldSpaceMb !== undefined && { maxOldSpaceMb: measured.maxOldSpaceMb }),
+    },
+    cache
+  );
+  const { peaks } = await withCacheCleanup(context, () => ritualOnFreePort(context, ritualOptions));
+  const trend = reassessPressure({ ...pressureInput(context, measured), peaks });
+  const judged: MeasuredRoute = {
+    ...measured,
+    peaks,
+    peaksRemeasured: { firstPassRss: Math.max(...measured.peaks.map((peak) => peak.rss)) },
+    trend,
+  };
+  const confidence = audit(context, cache.servedFromIsrCache, judged, measured.maxOldSpaceMb);
+  const verdict = confidence.supersededVerdict ?? trend.verdict;
+  // A route that is no longer `pressure` can earn the diff the first pass
+  // skipped; one whose final snapshot failed still has none to read.
+  return measured.attributionGap === undefined
+    ? withDiff(context, route, { ...judged, confidence }, judged, verdict)
+    : { ...judged, confidence };
 }
 
 /**
