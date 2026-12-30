@@ -66,6 +66,12 @@ export type RitualOptions = {
    * render start the cycles at fewer connections; the requests are the same.
    */
   revalidationDriven?: boolean;
+  /**
+   * `false` takes plain GC samples instead of the two heap snapshots, for a
+   * pass that only reads peaks: the baseline snapshot leaves the process with
+   * a higher rss for the rest of the run. The result has no snapshot paths.
+   */
+  snapshots?: false;
   /** Receives a line when the run decides something about its load or a phase runs long. */
   progress?: (message: string) => void;
   /**
@@ -736,9 +742,11 @@ export async function runRitual(
         throw new PassDeferred(requestsPerSecond, stop.projectedSeconds, slowStart?.connections);
       }
     }
-    const baseline = await timed("baseline snapshot", () =>
-      requestSnapshot(control, "baseline", options.workDir)
-    );
+    const sampleWith = async (name: "baseline" | "after"): Promise<{ sample: HeapSample; file: string }> =>
+      options.snapshots === false
+        ? { sample: await requestGc(control), file: "" }
+        : requestSnapshot(control, name, options.workDir);
+    const baseline = await timed("baseline snapshot", () => sampleWith("baseline"));
 
     memorySamples.push(baseline.sample);
     baselineSnapshot = baseline.file;
@@ -782,9 +790,7 @@ export async function runRitual(
         // verdict survives, only the diff — and with it the attribution — is
         // lost. Same trade the diff step already makes one stage later.
         try {
-          const after = await timed("after snapshot", () =>
-            requestSnapshot(control, "after", options.workDir)
-          );
+          const after = await timed("after snapshot", () => sampleWith("after"));
           afterSnapshot = after.file;
           memorySamples.push(after.sample);
         } catch (cause) {

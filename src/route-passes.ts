@@ -10,7 +10,7 @@ import { prerenderedPathsFor } from "./route-guidance.js";
 import type { NodeBinary } from "./node-binaries.js";
 import { HeapExhaustedError, PassDeferred, RITUAL_DEFAULTS, SLOW_ROUTE_CONNECTIONS, type WarmupRate } from "./ritual.js";
 import { ACQUITTAL_MAX_GROWTH_MULTIPLE, minGrowthFor, type TrendVerdict } from "./trend.js";
-import { isRevalidationDriven, measureRoute } from "./route-measure.js";
+import { isRevalidationDriven, measureRoute, needsPeakCheck, remeasurePeaks } from "./route-measure.js";
 import type {
   MeasuredRoute,
   MeasurementContext,
@@ -159,7 +159,7 @@ function projectAfterWarmup(
  */
 export type PendingRepetition = {
   /** The first step of the chain still to run; confirmation and settling follow it as ever. */
-  kind: "re-measurement" | "confirmation";
+  kind: "peak check" | "re-measurement" | "confirmation";
   reason: string;
   route: DiscoveredRoute;
   requestPath: string;
@@ -243,16 +243,17 @@ export async function repeatQueued(
   }
   context.progress(`repeating ${route.path} (${position.n}/${position.total} queued): ${pending.reason}`);
   const started = clock(context)();
+  const checked = kind === "peak check" ? await checkPeaks(context, route, requestPath, index, first, "") : first;
   const resolved =
-    kind === "re-measurement"
-      ? await resolveFurther(context, route, requestPath, index, label, first, "", undefined, firstPassMs)
-      : first;
+    kind === "confirmation"
+      ? first
+      : await resolveFurther(context, route, requestPath, index, label, checked, "", undefined, firstPassMs);
   if (isAborted(context)) {
     return resolved;
   }
   return confirmBorderline(context, route, requestPath, index, label, resolved, {
     suffix: "",
-    firstPassMs: kind === "re-measurement" ? firstPassMs + (clock(context)() - started) : firstPassMs,
+    firstPassMs: kind === "confirmation" ? firstPassMs : firstPassMs + (clock(context)() - started),
   });
 }
 
@@ -754,7 +755,7 @@ async function settleDisagreement(
   const started = clock(context)();
   let settled: RouteReport;
   try {
-    settled = await measureRoute(context, route, requestPath, index, {
+    settled = await measureChecked(context, route, requestPath, index, {
       cycles,
       dirSuffix: `${pass.suffix}-settle`,
       ...(pass.heapMb !== undefined && { maxOldSpaceMb: pass.heapMb }),
@@ -983,7 +984,7 @@ async function resolveFurther(
   );
   const heapMb = passHeapMb(first);
   try {
-    return await measureRoute(context, route, requestPath, index, {
+    return await measureChecked(context, route, requestPath, index, {
       cycles,
       dirSuffix: `${repetitionSuffix}-resolve`,
       ...(heapMb !== undefined && { maxOldSpaceMb: heapMb }),
@@ -998,6 +999,65 @@ async function resolveFurther(
     );
     return first;
   }
+}
+
+const PEAK_CHECK_REASON = "its rss peaks were read after a heap snapshot, which raises them";
+
+/**
+ * Reads the peaks of an rss `pressure` again without a snapshot in the process
+ * (see `needsPeakCheck`). It runs under `--ci` too: it corrects what the pass
+ * measured rather than refining it. A check that does not fit or does not
+ * measure leaves the verdict unconfirmed.
+ */
+async function checkPeaks(
+  context: MeasurementContext,
+  route: DiscoveredRoute,
+  requestPath: string,
+  index: number,
+  report: RouteReport,
+  suffix: string,
+  nodePath?: string
+): Promise<RouteReport> {
+  if (!needsPeakCheck(context, report) || context.options.resolveInconclusive === false || isAborted(context)) {
+    return report;
+  }
+  const seconds = passSecondsAt(report.timings, context.options.cycles ?? RITUAL_DEFAULTS.cycles);
+  if (!fitsTimeBudget(context, (seconds ?? 0) * 1000)) {
+    context.progress(
+      `not checking the peaks of ${route.path}: it would end after the ${budgetMinutes(context)} min time budget — ` +
+        `raise --budget, or --all to measure without one`
+    );
+    return unconfirmedFor(report, "the peak check");
+  }
+  await checkpointFor(context, suffix)?.(report);
+  context.progress(
+    `measuring the peaks of ${route.path} again in a process with no snapshot: ${PEAK_CHECK_REASON}` +
+      paceNote(seconds, "at the pace of the first pass")
+  );
+  try {
+    return await remeasurePeaks(context, route, requestPath, index, report, {
+      dirSuffix: `${suffix}-peaks`,
+      ...(nodePath !== undefined && { nodePath }),
+    });
+  } catch (cause) {
+    context.progress(
+      `the peak check of ${route.path} did not measure (${cause instanceof Error ? cause.message : String(cause)}) — ` +
+        `keeping the first pass`
+    );
+    return { ...report, unconfirmed: "the peak check did not measure" };
+  }
+}
+
+/** A pass with its rss peaks checked, for every pass that is not queued. */
+async function measureChecked(
+  context: MeasurementContext,
+  route: DiscoveredRoute,
+  requestPath: string,
+  index: number,
+  pass: NonNullable<Parameters<typeof measureRoute>[4]>
+): Promise<RouteReport> {
+  const report = await measureRoute(context, route, requestPath, index, pass);
+  return checkPeaks(context, route, requestPath, index, report, pass.dirSuffix, pass.nodePath);
 }
 
 async function measureWithResolution(
@@ -1042,7 +1102,21 @@ async function measureWithResolution(
     ).catch((cause: unknown) => {
       throw withHeap(cause, startHeap, startAt);
     });
-    return await resolveFurther(context, route, requestPath, index, label, first, repetitionSuffix, nodePath, elapsedMs(), queue);
+    const firstPassMs = elapsedMs();
+    if (queue !== undefined && needsPeakCheck(context, first) && context.options.resolveInconclusive !== false && !isAborted(context)) {
+      return defer(context, queue, {
+        kind: "peak check",
+        reason: PEAK_CHECK_REASON,
+        route,
+        requestPath,
+        index,
+        label,
+        first,
+        firstPassMs,
+      });
+    }
+    const checked = await checkPeaks(context, route, requestPath, index, first, repetitionSuffix, nodePath);
+    return await resolveFurther(context, route, requestPath, index, label, checked, repetitionSuffix, nodePath, firstPassMs, queue);
   } catch (cause) {
     if (cause instanceof PassDeferred) {
       throw cause;
@@ -1111,7 +1185,7 @@ async function measureWithResolution(
         `(${cause.result.timeouts} of ${cause.result.sent} requests): measuring it again with ` +
         `${SLOW_ROUTE_CONNECTIONS}`
     );
-    return measureRoute(context, route, requestPath, index, {
+    return measureChecked(context, route, requestPath, index, {
       dirSuffix: `${repetitionSuffix}-slow`,
       connections: SLOW_ROUTE_CONNECTIONS,
       ...(startHeap !== undefined && { maxOldSpaceMb: startHeap }),
@@ -1161,7 +1235,7 @@ async function measureWithRoomierHeap(
   // budget these passes are asked after their warm-up like a first pass, and a
   // deferred one starts at this heap (and these connections) after the others.
   const pass = (suffix: string, connections?: number) =>
-    measureRoute(context, route, requestPath, index, {
+    measureChecked(context, route, requestPath, index, {
       dirSuffix: `${dirSuffix}${suffix}`,
       maxOldSpaceMb: roomierMb,
       ...(connections !== undefined && { connections }),

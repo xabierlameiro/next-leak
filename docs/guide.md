@@ -27,7 +27,7 @@ Every report prints the gate it used.
 |---|---|---|
 | `--routes <list>` | all | Only measure these routes (comma-separated templates or prefixes) |
 | `--quick` | off | Fast preset (2000 requests × 4 cycles, 8s idle) — the exact profile the real-app validation ran with. Same cycle count as the default; what it trades away is traffic per cycle, so it sits on the noise floor and is less sensitive to slow leaks. Explicit flags override it. Stops starting routes after 30 minutes, see `--budget` |
-| `--ci` | off | Preset for a CI job: the `--quick` load, and a second pass only where it can change the exit code — on a verdict in `--fail-on` (`leak` when there is none) and on a route the first pass could not call. A `saturating` or low-confidence `stable` first pass is reported as it is, so a slow leak that only shows over 16 cycles is not looked for; run without it when that is the question. Stops starting routes after 30 minutes, see `--budget`. Explicit flags override it |
+| `--ci` | off | Preset for a CI job: the `--quick` load, and a second pass only where it can change the exit code — on a verdict in `--fail-on` (`leak` when there is none) and on a route the first pass could not call. A `pressure` from RSS also has its peaks measured again without a snapshot. A `saturating` or low-confidence `stable` first pass is reported as it is, so a slow leak that only shows over 16 cycles is not looked for; run without it when that is the question. Stops starting routes after 30 minutes, see `--budget`. Explicit flags override it |
 | `--budget <minutes>` | 30 with `--quick` or `--ci`, none otherwise | Stop starting routes after this many minutes; the routes left are reported as not selected. `0` means no limit |
 | `--all` | off | Measure every route, however long it takes: the same as `--budget 0` |
 | `--requests <n>` | 5000 | Requests per cycle. Raises sensitivity as well as duration: the growth gate scales with it, down to a noise floor around 5000 |
@@ -285,6 +285,16 @@ preceded by a forced collection and runs the same traffic, so the peak converges
 on traffic × cost-per-request rather than ramping. Measured on the #92287
 reproduction on 2026-09-24, the rss peaks across four cycles were 1229, 1344,
 1369 and 1379 MB — an asymptote.
+
+Writing the baseline heap snapshot raises the RSS of the measured process for the
+rest of the run. So a `pressure` that comes from RSS is checked before it is
+reported: the route runs once more in a fresh process that takes no snapshot, and
+the verdict is decided on those peaks. Measured on 2026-12-29 on an ISR page that
+retains 40 MB (Next 16.5.3, Node 24, `--ci`), the peaks were 519 to 544 MB with
+the snapshot and 337 to 357 MB without it. The growth, the samples and the
+snapshots are still the first pass's; `run.json` records its highest RSS in
+`peaksRemeasured`. `--no-resolve` turns the check off. A peak note on a route that
+is not `pressure` is not checked, and can include the snapshot's share.
 
 What the route retains, for this ratio, is the **floor** of its post-GC cycle
 samples rather than the last of them. Those samples follow a forced collection

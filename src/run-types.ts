@@ -207,6 +207,11 @@ export type RouteOutcome =
       trend: TrendResult;
       growthPer1000Requests: number;
       baselineSnapshot: string;
+      /**
+       * Set when `peaks` come from a second process that took no heap snapshot,
+       * with the highest rss the first one had reached (bytes).
+       */
+      peaksRemeasured?: { firstPassRss: number };
       afterSnapshot: string;
       /**
        * The route's snapshots were deleted when the run ended: its verdict
