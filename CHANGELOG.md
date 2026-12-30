@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.38.7](https://github.com/xabierlameiro/next-leak/compare/v0.38.6...v0.38.7) (2026-12-30)
+
+
+### Bug Fixes
+
+* judge rss pressure on peaks read without a heap snapshot ([#316](https://github.com/xabierlameiro/next-leak/issues/316)) ([c90f59a](https://github.com/xabierlameiro/next-leak/commit/c90f59a76950ddd04973720aa94fa10b659c0ddb))
+
 ## [0.38.6](https://github.com/xabierlameiro/next-leak/compare/v0.38.5...v0.38.6) (2026-12-28)
 
 
