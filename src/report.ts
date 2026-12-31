@@ -56,8 +56,7 @@ export const VERDICT_ICON = {
 const RSS_MIN_GROWTH_PER_CYCLE = 16 * MB;
 const RSS_MIN_TOTAL_GROWTH = 64 * MB;
 
-function hasSustainedRssGrowth(memorySamples: readonly HeapSample[]): boolean {
-  const rss = memorySamples.map((sample) => sample.rss);
+function hasSustainedRssGrowth(rss: readonly number[]): boolean {
   const first = rss[1];
   const last = rss.at(-1);
   if (first === undefined || last === undefined || rss.length < 4) {
@@ -69,6 +68,24 @@ function hasSustainedRssGrowth(memorySamples: readonly HeapSample[]): boolean {
     classifyTrend(rss, { minGrowthPerCycle: RSS_MIN_GROWTH_PER_CYCLE }).verdict === "leak" &&
     last - first >= RSS_MIN_TOTAL_GROWTH
   );
+}
+
+/**
+ * What the RSS note says of the heap, or null when there is no note.
+ *
+ * An `inconclusive` heap may be growing, and RSS grows with it: there the note
+ * needs RSS to climb by itself, over what the heap and external memory add.
+ */
+function rssNote({ memorySamples, rssPer1000Requests }: MeasuredRouteView, verdict: string): string | null {
+  const growth = formatGrowth(rssPer1000Requests);
+  if (verdict === "inconclusive") {
+    const unexplained = memorySamples.map((sample) => sample.rss - sample.heapUsed - sample.external);
+    return hasSustainedRssGrowth(unexplained) ? `RSS grows ${growth}, more than the heap and external memory do` : null;
+  }
+  if (verdict !== "stable" && verdict !== "saturating" && verdict !== "pressure") {
+    return null;
+  }
+  return hasSustainedRssGrowth(memorySamples.map((sample) => sample.rss)) ? `heap is flat but RSS grows ${growth}` : null;
 }
 
 export function ownerLabel(attribution: FindingAttribution): string | null {
@@ -357,13 +374,11 @@ function memorySourceLines(route: MeasuredRouteView, verdict: string): string[] 
   // definition, so the RSS curve is the only thing in the report that shows
   // where the memory went. `saturating` too: its heap levels off, so RSS that
   // keeps climbing is not the bounded store the verdict describes.
-  if (
-    (verdict === "stable" || verdict === "saturating" || verdict === "pressure") &&
-    hasSustainedRssGrowth(route.memorySamples)
-  ) {
+  const note = rssNote(route, verdict);
+  if (note !== null) {
     const rssCurve = route.memorySamples.map((sample) => formatMb(sample.rss)).join(" → ");
     lines.push(
-      `      note: heap is flat but RSS grows ${formatGrowth(route.rssPer1000Requests)} — ` +
+      `      note: ${note} — ` +
         `not a JS-heap leak (allocator, external buffers or fragmentation): RSS ${rssCurve}`
     );
   }

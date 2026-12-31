@@ -456,6 +456,41 @@ describe("formatReport RSS awareness", () => {
     expect(formatReport(report)).toContain("heap is flat but RSS grows");
   });
 
+  describe("on an inconclusive route, whose heap may be growing too", () => {
+    const inconclusive = (samples: Array<{ rss: number; heapUsed: number; external?: number }>) => {
+      const report = makeRunReport();
+      const route = report.routes[0];
+      if (route?.status !== "measured") throw new Error("fixture broken");
+      route.trend = { ...route.trend, verdict: "inconclusive" };
+      route.memorySamples = samples.map(({ rss, heapUsed, external = 0 }) => ({
+        gcExposed: true,
+        heapUsed: heapUsed * MBs,
+        rss: rss * MBs,
+        external: external * MBs,
+        arrayBuffers: 0,
+      }));
+      route.rssPer1000Requests = 20 * MBs;
+      return formatReport(report);
+    };
+
+    it("flags RSS that climbs by itself, without calling the heap flat", () => {
+      const output = inconclusive([170, 320, 360, 400, 440].map((rss, index) => ({ rss, heapUsed: 34 + index })));
+      expect(output).toContain("RSS grows +20.00 MB/1000 req, more than the heap and external memory do");
+      expect(output).toContain("not a JS-heap leak");
+      expect(output).not.toContain("heap is flat");
+    });
+
+    it("stays quiet when the heap or external memory is what makes RSS grow", () => {
+      const rss = [170, 320, 360, 400, 440];
+      expect(inconclusive(rss.map((value, index) => ({ rss: value, heapUsed: 34 + index * 40 })))).not.toContain("RSS grows");
+      expect(inconclusive(rss.map((value, index) => ({ rss: value, heapUsed: 34, external: index * 40 })))).not.toContain("RSS grows");
+    });
+
+    it("stays quiet on the growth a short run shows by itself", () => {
+      expect(inconclusive([164, 322, 335, 339, 341].map((rss) => ({ rss, heapUsed: 34 })))).not.toContain("RSS grows");
+    });
+  });
+
   it("requires sustained growth, not one big jump", () => {
     const output = withRss([100 * MBs, 900 * MBs, 905 * MBs, 902 * MBs], 30 * MBs);
     expect(output).not.toContain("RSS grows");
