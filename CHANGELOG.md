@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.39.0](https://github.com/xabierlameiro/next-leak/compare/v0.38.7...v0.39.0) (2026-12-31)
+
+
+### Features
+
+* **scan:** report DOMPurify on jsdom 27 and 28, and Sentry local variables ([#318](https://github.com/xabierlameiro/next-leak/issues/318)) ([643f420](https://github.com/xabierlameiro/next-leak/commit/643f420cd780d740cd88c327cffdcd2f3b963ffe))
+
+
+### Bug Fixes
+
+* say when RSS grows by itself on an inconclusive route ([#320](https://github.com/xabierlameiro/next-leak/issues/320)) ([671873e](https://github.com/xabierlameiro/next-leak/commit/671873e21b328ff2c31c3deb07fbc0a719778c81))
+
 ## [0.38.7](https://github.com/xabierlameiro/next-leak/compare/v0.38.6...v0.38.7) (2026-12-30)
 
 
