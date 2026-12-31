@@ -4,7 +4,6 @@ import type { AbandonOrigin } from "./abandon-load.js";
 import type { FindingAttribution } from "./attribution.js";
 import { noiseSentence } from "./harness-noise.js";
 import { gapCauseOfMany } from "./attribution-gap.js";
-import type { HeapSample } from "./control-server.js";
 import { classifyTrend, type TrendResult, type TrendVerdict } from "./trend.js";
 import { alikeNote, enclosingNote, shownFindings } from "./finding-selection.js";
 import { nodeComparisonText } from "./node-comparison.js";
