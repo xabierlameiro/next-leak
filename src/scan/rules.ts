@@ -121,6 +121,48 @@ const CATALOG: ScanRule[] = [
     status: "active",
   },
   {
+    id: "dompurify-shared-jsdom",
+    title: "DOMPurify on one jsdom 27 or 28 window for the whole process",
+    pattern:
+      "an import of isomorphic-dompurify, or of dompurify and jsdom in a module that calls new JSDOM at top level, when the installed jsdom is 27.x or 28.x. The version is read from the package.json in node_modules. A window made per call does not match.",
+    reason:
+      "With jsdom 27 and 28 each sanitize call leaves objects behind in the window it runs on, and a window made once is never released. jsdom 24 to 26 and 29 to 31 do not do it.",
+    measuredCase: {
+      where: "mitodl/mit-learn#4425 (production servers out of heap about once a week), and a Next 16.5.3 app that sanitizes one paragraph per request",
+      figures: "mit-learn measured 2,020 bytes per call on jsdom 28.1; the app reads +6.90 MB per 1000 requests with isomorphic-dompurify 2.36.0, attributed to jsdom",
+      afterFix: "mit-learn measured 14 bytes per call on jsdom 31.0; the app reads +0.44 MB with isomorphic-dompurify 4.11.0, against +0.33 for a page that does not sanitize",
+      synthetic: false,
+    },
+    falsePositives: [
+      "sanitize is only called in the browser (an event handler or an effect)",
+      "sanitize runs a fixed number of times, not once per request",
+      "the app replaces the window from time to time, with clearWindow of isomorphic-dompurify",
+    ],
+    fix: "Update to jsdom 29 or later: isomorphic-dompurify 3.4.0 is the first version that asks for it.",
+    status: "active",
+  },
+  {
+    id: "sentry-local-variables",
+    title: "Sentry includeLocalVariables on in the server",
+    pattern:
+      "an init call with includeLocalVariables: true written in its options, in a module that imports @sentry/nextjs, @sentry/node or @sentry/node-core. instrumentation and sentry.server.config are read for this rule; sentry.edge.config and sentry.client.config are not. A value that is not the literal true does not match.",
+    reason:
+      "Sentry reads the variables of every exception, caught ones too, with a script of its own, and V8 keeps the source of each script outside the JS heap while the debugger is on. Heap snapshots do not show it.",
+    measuredCase: {
+      where: "getsentry/sentry-javascript#27233 (a Next.js server), and a Next 16.5.3 app with @sentry/nextjs 10.67.0 and its limit of 50 exceptions per second lifted",
+      figures: "the issue reports resident memory from 178 MB to 3.3 GB in 33 days with a flat heap; the app went from 132 to 190 MB over 5000 caught exceptions",
+      afterFix: "77 to 81 MB in the same app with the option off",
+      synthetic: false,
+    },
+    falsePositives: [
+      "the server throws few exceptions, or is restarted often",
+      "localVariablesIntegration is set to captureAllExceptions: false, so caught exceptions are not read",
+      "a Sentry version that limits what the debugger keeps (11.30.0 does not)",
+    ],
+    fix: "Turn includeLocalVariables off in the server.",
+    status: "active",
+  },
+  {
     id: "module-collection-only-added",
     title: "module-level Map, Set or array that is only added to",
     pattern:

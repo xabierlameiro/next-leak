@@ -14,8 +14,13 @@ const base: ScanRule = {
 };
 
 describe("rule catalog", () => {
-  it("has the two active rules and the candidates, each with a matcher", () => {
-    expect(ACTIVE_RULES.map((rule) => rule.id)).toEqual(["perf-entries-uncleared", "axios-signal-in-proxy"]);
+  it("has the active rules and the candidates, each with a matcher", () => {
+    expect(ACTIVE_RULES.map((rule) => rule.id)).toEqual([
+      "perf-entries-uncleared",
+      "axios-signal-in-proxy",
+      "dompurify-shared-jsdom",
+      "sentry-local-variables",
+    ]);
     expect(CANDIDATE_RULES.length).toBeGreaterThanOrEqual(4);
     for (const rule of RULES) expect(MATCHERS[rule.id], rule.id).toBeTypeOf("function");
   });
