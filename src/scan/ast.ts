@@ -128,14 +128,19 @@ export function columnOf(node: Node): number {
   return (node.loc?.start.column ?? 0) + 1;
 }
 
+/** The value under `true as const` or `true satisfies boolean`. */
+export function withoutTypes(node: Node): Node {
+  let value = node;
+  while (/^TS\w+Expression$/.test(value.type) && isNode(value.expression)) value = value.expression;
+  return value;
+}
+
 /** Whether an object literal anywhere in the file sets `name` to exactly `value`. Comments and strings do not count. */
 export function setsBoolean(program: Node, name: string, value: boolean): boolean {
   let found = false;
   walk(program, (node) => {
     if (node.type !== "ObjectProperty" || (identifierName(node.key) ?? stringValue(node.key)) !== name) return;
-    let set = node.value as Node;
-    // `true as const`, `true satisfies boolean`
-    while (/^TS\w+Expression$/.test(set.type) && isNode(set.expression)) set = set.expression;
+    const set = withoutTypes(node.value as Node);
     if (set.type === "BooleanLiteral" && set.value === value) found = true;
   });
   return found;
@@ -167,12 +172,14 @@ function specifierOf(node: Node): string | null {
   return null;
 }
 
-/** Every static module specifier a file names: import, export-from, import(), require(). */
-export function moduleSpecifiers(program: Node): string[] {
-  const found: string[] = [];
+/** Every static module specifier a file names (import, export-from, import(), require()), with the first node naming it. */
+export function moduleReferences(program: Node): Map<string, Node> {
+  const found = new Map<string, Node>();
   walk(program, (node) => {
     const value = specifierOf(node);
-    if (value !== null) found.push(value);
+    if (value !== null && !found.has(value)) found.set(value, node);
   });
   return found;
 }
+
+export const moduleSpecifiers = (program: Node): string[] => [...moduleReferences(program).keys()];

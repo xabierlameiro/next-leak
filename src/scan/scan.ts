@@ -6,6 +6,7 @@ import { aliasCandidates, readAliases, type AliasMap } from "./aliases.js";
 import { moduleSpecifiers, parseSource, setsBoolean, SOURCE_EXTENSIONS, type Node } from "./ast.js";
 import { importedAxiosNames, type AxiosModule } from "./axios-imports.js";
 import { MATCHERS } from "./matchers.js";
+import { installedVersion } from "./packages.js";
 import { compareOrdinal, isIgnoredIn } from "./project.js";
 import {
   appRoute,
@@ -172,6 +173,8 @@ type Entries = {
   metadata: Set<string>;
   proxyFile: string | null;
   files: Set<string>;
+  /** Files Next or Sentry runs once when the server starts. */
+  startup: Set<string>;
 };
 
 const LAYOUT_EXTENSIONS = [".tsx", ".jsx", ".ts", ".js"];
@@ -243,6 +246,13 @@ function findProxyFile(appDir: string): string | null {
   return null;
 }
 
+function findStartupFiles(appDir: string): Set<string> {
+  const names = ["instrumentation", "sentry.server.config"];
+  const bases = [appDir, path.join(appDir, "src")];
+  const found = bases.flatMap((base) => names.flatMap((name) => SOURCE_EXTENSIONS.map((extension) => path.join(base, name + extension))));
+  return new Set(found.filter(isFile));
+}
+
 function collectEntries(appDir: string): Entries {
   const files = new Set<string>();
   const roots = new Map<string, string[]>();
@@ -258,7 +268,7 @@ function collectEntries(appDir: string): Entries {
   }
   const proxyFile = findProxyFile(appDir);
   if (proxyFile !== null) files.add(proxyFile);
-  return { roots, metadata, proxyFile, files };
+  return { roots, metadata, proxyFile, files, startup: findStartupFiles(appDir) };
 }
 
 type ParseState = {
@@ -368,7 +378,22 @@ function scopeHoistingOff(appDir: string): boolean {
 
 export const SKIP_REASONS: Record<string, string> = {
   "axios-signal-in-proxy": "next.config sets experimental.turbopackScopeHoisting to false, the measured workaround for this pattern",
+  "dompurify-shared-jsdom": "a file uses DOMPurify on jsdom, and the installed jsdom version could not be read; install the dependencies first",
 };
+
+/** The one rule about code that runs once: the others look for what each request adds. */
+const STARTUP_RULE = "sentry-local-variables";
+const SENTRY_NOTE =
+  "a load test can miss this: past 50 exceptions per second Sentry stops capturing for a while. Compare the resident memory (RSS) of the running server over days, with the option on and off";
+/** Sentry options for the browser and the edge runtime, where this option does nothing. */
+const NOT_NODE_CONFIG = /^sentry\.(?:edge|client)\.config\./;
+
+/** Files only the start of the server reaches: no route, proxy or file under app/ or pages/ imports them. */
+function startupOnly(entries: Entries, modules: Map<string, Module>): Set<string> {
+  const reachedFrom = (files: Set<string>) => new Set(routesReaching(new Map([["", [...files]]]), modules).keys());
+  const perRequest = reachedFrom(entries.files);
+  return new Set([...reachedFrom(entries.startup)].filter((file) => !perRequest.has(file)));
+}
 
 export async function scanApp(options: ScanOptions): Promise<ScanReport> {
   const started = performance.now();
@@ -376,7 +401,7 @@ export async function scanApp(options: ScanOptions): Promise<ScanReport> {
   const aliases = readAliases(appDir);
   const entries = collectEntries(appDir);
   const notParsed: ScanReport["notParsed"] = [];
-  const modules = await parseAll(appDir, entries.files, aliases, notParsed, options.signal);
+  const modules = await parseAll(appDir, new Set([...entries.files, ...entries.startup]), aliases, notParsed, options.signal);
   const reached = routesReaching(entries.roots, modules);
   // A matcher is confirmed on a page or handler, not on an icon.
   const allRoutes = [...entries.roots.keys()].filter((route) => !entries.metadata.has(route));
@@ -396,13 +421,34 @@ export async function scanApp(options: ScanOptions): Promise<ScanReport> {
 
   const proxyAxios = entries.proxyFile === null ? new Set<string>() : importedAxiosNames(entries.proxyFile, modules);
 
+  const atStartup = startupOnly(entries, modules);
+  const appliesTo = (rule: ScanRule, file: string): boolean =>
+    rule.id === STARTUP_RULE ? !NOT_NODE_CONFIG.test(path.basename(file)) : !atStartup.has(file);
+  const jsdomUnread = new Set<string>();
+  const jsdomVersion = (file: string, through?: string): string | null => {
+    const version = installedVersion("jsdom", file, through);
+    if (version === null) jsdomUnread.add(file);
+    return version;
+  };
+
   const run = (rules: ScanRule[]): Finding[] => {
     const out: Finding[] = [];
     for (const [file, module] of [...modules].sort(([a], [b]) => a.localeCompare(b))) {
       const isProxy = file === entries.proxyFile;
+      const context = {
+        program: module.program,
+        isProxy,
+        jsdomVersion: (through?: string) => jsdomVersion(file, through),
+        ...(isProxy && { importedAxios: proxyAxios }),
+      };
       for (const rule of rules) {
-        for (const hit of MATCHERS[rule.id]?.({ program: module.program, isProxy, ...(isProxy && { importedAxios: proxyAxios }) }) ?? []) {
-          out.push({ rule: rule.id, file: portable(path.relative(appDir, file)), ...hit, ...describe(file, isProxy) });
+        if (!appliesTo(rule, file)) continue;
+        for (const hit of MATCHERS[rule.id]?.(context) ?? []) {
+          const reach =
+            rule.id === STARTUP_RULE
+              ? { routes: [], command: confirmation(options.appPath, []).command, note: SENTRY_NOTE }
+              : describe(file, isProxy);
+          out.push({ rule: rule.id, file: portable(path.relative(appDir, file)), ...hit, ...reach });
         }
       }
     }
@@ -433,10 +479,15 @@ export async function scanApp(options: ScanOptions): Promise<ScanReport> {
   const keep = (list: Finding[]): Finding[] =>
     changed === undefined ? list : list.filter((finding) => changed.has(path.resolve(appDir, finding.file)));
   const findings = keep(run(applied));
+  if ([...jsdomUnread].some((file) => changed === undefined || changed.has(file))) {
+    skipped.push({ rule: "dompurify-shared-jsdom", reason: SKIP_REASONS["dompurify-shared-jsdom"] as string });
+  }
+  // A rule skipped for one file still counts as applied when it found something in another.
+  const ran = applied.filter(({ id }) => !skipped.some((skip) => skip.rule === id) || findings.some((finding) => finding.rule === id));
   const report: ScanReport = {
     schemaVersion: 1,
     appDir,
-    rules: applied.map((rule) => rule.id),
+    rules: ran.map((rule) => rule.id),
     findings,
     notParsed: notParsed.toSorted((a, b) => a.file.localeCompare(b.file)),
     skipped,

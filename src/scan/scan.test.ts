@@ -97,7 +97,7 @@ describe("axios-signal-in-proxy", () => {
   it("is skipped, and says why, when next.config turns scope hoisting off", async () => {
     const report = await scan("axios-skipped");
     expect(report.findings).toEqual([]);
-    expect(report.rules).toEqual(["perf-entries-uncleared"]);
+    expect(report.rules).toEqual(["perf-entries-uncleared", "dompurify-shared-jsdom", "sentry-local-variables"]);
     expect(report.skipped).toEqual([
       { rule: "axios-signal-in-proxy", reason: expect.stringContaining("turbopackScopeHoisting") },
     ]);
@@ -189,7 +189,7 @@ describe("runScan", () => {
     expect(withFinding.stdout).toContain("possible retention in lib/perf.ts:");
     expect(withFinding.stdout).toContain("(rule perf-entries-uncleared)");
     const clean = await runScan(options({ dir: fixture("perf-cleared") }));
-    expect(clean.stdout).toContain("none of the 2 active rules applies; this does not rule out leaks");
+    expect(clean.stdout).toContain("none of the 4 active rules applies; this does not rule out leaks");
     expect(clean.stdout).toContain("npx next-leak");
   });
 
@@ -218,7 +218,7 @@ describe("runScan", () => {
   it("never counts candidates toward the exit code or the clean message", async () => {
     const outcome = await runScan(options({ dir: fixture("candidate-array"), candidates: true, failOn: ["any"] }));
     expect(outcome.exitCode).toBe(0);
-    expect(outcome.stdout).toContain("none of the 2 active rules applies");
+    expect(outcome.stdout).toContain("none of the 4 active rules applies");
     expect(outcome.stdout).toContain("candidates (not measured)");
     expect(outcome.stdout.indexOf("candidates (not measured)")).toBeGreaterThan(outcome.stdout.indexOf("none of the"));
   });
@@ -263,7 +263,7 @@ describe("runScan", () => {
     expect(web.exitCode).toBe(0);
     expect(web.stdout).toContain("possible retention in");
     const docs = await runScan(options({ dir: root, app: "apps/docs" }));
-    expect(docs.stdout).toContain("none of the 2 active rules applies");
+    expect(docs.stdout).toContain("none of the 4 active rules applies");
     expect((await runScan(options({ dir: root, app: "apps/nope" }))).exitCode).toBe(1);
   });
 

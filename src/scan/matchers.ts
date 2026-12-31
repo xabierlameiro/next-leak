@@ -5,9 +5,11 @@ import {
   isFunctionNode,
   isNode,
   lineOf,
+  moduleReferences,
   propertyName,
   stringValue,
   walk,
+  withoutTypes,
   type Node,
 } from "./ast.js";
 
@@ -18,6 +20,8 @@ export type ModuleContext = {
   isProxy: boolean;
   /** Names the module imports from local modules that are axios or an instance of it. */
   importedAxios?: ReadonlySet<string>;
+  /** The jsdom version this module gets, directly or through a package it imports; null when it cannot be read. */
+  jsdomVersion?: (through?: string) => string | null;
 };
 
 export type RawFinding = { line: number; column: number };
@@ -438,9 +442,61 @@ const abortSignalPerRequestProxy: Matcher = ({ program, isProxy, importedAxios }
   return found.map(at);
 };
 
+/** `new JSDOM(...)` that runs once, when the module loads. */
+function makesSharedWindow(program: Node): boolean {
+  let found = false;
+  walk(program, (node, ancestors) => {
+    if (node.type !== "NewExpression" || calleeName(node.callee as Node) !== "JSDOM") return;
+    // A class field that is not static is set again for each instance.
+    const perInstance = ancestors.some((ancestor) => /^Class\w*Property$/.test(ancestor.type) && ancestor.static !== true);
+    if (!perInstance && !insideFunction(ancestors)) found = true;
+  });
+  return found;
+}
+
+const AFFECTED_JSDOM = /^2[78]\./;
+
+const dompurifySharedJsdom: Matcher = ({ program, jsdomVersion }) => {
+  const references = moduleReferences(program);
+  const affected = (through?: string): boolean => AFFECTED_JSDOM.test(jsdomVersion?.(through) ?? "");
+  const isomorphic = references.get("isomorphic-dompurify");
+  if (isomorphic !== undefined) return affected("isomorphic-dompurify") ? [at(isomorphic)] : [];
+  const jsdom = references.get("jsdom");
+  if (jsdom === undefined || !references.has("dompurify") || !makesSharedWindow(program)) return [];
+  return affected() ? [at(jsdom)] : [];
+};
+
+const SENTRY_SERVER = ["@sentry/nextjs", "@sentry/node", "@sentry/node-core"];
+
+/** The `includeLocalVariables: true` of an options object. */
+function localVariablesOption(argument: unknown): Node | undefined {
+  const options = isNode(argument) ? withoutTypes(argument) : undefined;
+  if (options?.type !== "ObjectExpression") return undefined;
+  return ((options.properties as Node[]) ?? []).find((property) => {
+    if (property.type !== "ObjectProperty") return false;
+    const value = withoutTypes(property.value as Node);
+    const name = identifierName(property.key) ?? stringValue(property.key);
+    return name === "includeLocalVariables" && value.type === "BooleanLiteral" && value.value === true;
+  });
+}
+
+const sentryLocalVariables: Matcher = ({ program }) => {
+  const references = moduleReferences(program);
+  if (!SENTRY_SERVER.some((name) => references.has(name))) return [];
+  const found: Node[] = [];
+  walk(program, (node) => {
+    if (node.type !== "CallExpression" || calleeName(node.callee as Node) !== "init") return;
+    const option = localVariablesOption((node.arguments as unknown[])[0]);
+    if (option !== undefined) found.push(option);
+  });
+  return found.map(at);
+};
+
 export const MATCHERS: Record<string, Matcher> = {
   "perf-entries-uncleared": perfEntriesUncleared,
   "axios-signal-in-proxy": axiosSignalInProxy,
+  "dompurify-shared-jsdom": dompurifySharedJsdom,
+  "sentry-local-variables": sentryLocalVariables,
   "module-collection-only-added": moduleCollectionOnlyAdded,
   "interval-never-cleared": intervalNeverCleared,
   "listener-per-request": listenerPerRequest,
